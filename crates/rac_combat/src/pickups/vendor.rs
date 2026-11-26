@@ -1,7 +1,17 @@
-//! The vendor (PLAN.md P1.10): a pad that opens a hero's menu as he steps onto it, where he
-//! buys guns, rounds for the guns he owns, all their rounds at once and Mega upgrades, by
-//! UYA's weapons menu (`weapons.md`, "The vendor's menu": `vendor_weapon_list`,
+//! The vendor (PLAN.md P1.10): UYA's (`weapons.md`, "The vendor moby": `vendor_update`)
+//! [code], a pedestal whose screen wakes as a hero comes near and whose prompt opens his
+//! menu, where he buys guns, rounds for the guns he owns, all their rounds at once and Mega
+//! upgrades, by UYA's weapons menu ("The vendor's menu": `vendor_weapon_list`,
 //! `vendor_list_buttons` and `vendor_buy`) [code].
+//! - Every 8th tick a sleeping vendor wakes when a living hero is within 16 u across and
+//!   8 u up or down, and an awake one sleeps once none is within 18 u and 10 u; one
+//!   standing on it (more than 1 u up, within 0.8 u) puts it to sleep at once. Its screen
+//!   fades in by 0.1 a tick while it is awake, and out otherwise.
+//! - An awake vendor prompts a hero ([`VendorMenu::prompt`]) within 4 u across and 2 u up
+//!   or down who faces it, within 90° of the way to it, standing, walking, skidding or
+//!   crouching. While the prompt shows, quick select (Triangle) doesn't open the ring
+//!   (0x503B68 tests UYA's prompt); pressed after a tick of it, it starts the vendor's
+//!   screen fading out, and his menu opens as it reaches 0.
 //!
 //! UYA stops the world while its vendor is open. The kit runs the menu over the world, so
 //! that co-op peers stay in step, as it does the quick-select ring (PLAN.md §5,
@@ -22,26 +32,34 @@
 //!   and every tick from 48); the other rows ask once more. Jump buys and quick select
 //!   (Triangle) backs out; quick select in the list closes the menu.
 //!
-//! The pad, opening as a living hero's feet come onto it and not again until he steps off
-//! and on, and the menu closing as he dies, are the kit's own [placeholder]: what UYA's
-//! vendor moby needs to open isn't read. Not done: UYA's stock, which grows with the story
-//! (the kit sells every gun with a price), the 9/10 prices of 0x244EBC, and the last
-//! special row [not read].
+//! The kit's own: in co-op a vendor serves each hero, waking for either; no prompt while
+//! his ring is open or he waits on a vendor; the menu closing as he dies. UYA's prompt
+//! also waits for any help message to go, which the kit's HUD times [simplified]. Not
+//! done: UYA's stock, which grows with the levels played (the kit sells every gun with a
+//! price; "What the vendor stocks"), the 9/10 prices an R&C1 save earns, and the
+//! read-the-memory-card row ("The loyalty rewards"), which a kit has no use for.
 
 use bevy::prelude::*;
-use rac_hero::{Hero, HeroBody, HeroState};
+use rac_hero::{Hero, HeroBody, HeroMotion, HeroState};
 use rac_input::{Action, PlayerInput, PlayerInputs};
+use rac_sim::{SimId, SimTick};
 use serde::{Deserialize, Serialize};
 
 use super::{Bolts, PickupSound, PickupSoundKind};
 use crate::weapons::{Armory, Arsenal, WeaponId};
 
-/// A hero whose feet come into this box opens his vendor menu; it is centred on the
-/// entity's `Transform`, as a `rac_hero::Checkpoint` is.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-#[require(rac_sim::SimId)]
+/// A vendor, its origin on the ground at the entity's `Transform` (UYA's class 0xB). The
+/// game spawns its pedestal's collision and model; this is its simulation.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq)]
+#[require(SimId)]
 pub struct Vendor {
-    pub half_extents: Vec3,
+    /// A hero came near (`vendor_update`'s state 2).
+    pub awake: bool,
+    /// Its screen's fade, 0 hidden to 1 shown (pvar +0x90); left unclamped, as the game
+    /// leaves it, so its steps take the game's ticks.
+    pub screen: f32,
+    /// A hero's menu is open at it, or opening (states 4 and 3).
+    pub in_use: bool,
 }
 
 /// How the menu is worked, UYA's by default (`weapons.md`, "The vendor's menu").
@@ -62,6 +80,24 @@ pub struct VendorTuning {
     pub stick: i8,
     /// Sells upgrades to the bought level, as UYA does only in challenge mode [code].
     pub upgrades: bool,
+    /// A vendor checks whether to wake or sleep on ticks that are multiples of this
+    /// (`vendor_update`: the frame count & 7) [code].
+    pub check_every: u64,
+    /// It wakes with a hero this near across and up or down, and sleeps once none is
+    /// within the sleep pair (16, 8, 18 and 10 u) [code].
+    pub wake_reach: f32,
+    pub wake_height: f32,
+    pub sleep_reach: f32,
+    pub sleep_height: f32,
+    /// A hero more than `on_top_height` above its origin and within `on_top_reach` across
+    /// stands on it (1 and 0.8 u) [code].
+    pub on_top_height: f32,
+    pub on_top_reach: f32,
+    /// It prompts a hero this near across and up or down (4 and 2 u) [code].
+    pub reach: f32,
+    pub reach_height: f32,
+    /// Its screen fades in and out by this each tick (0.1) [code].
+    pub fade_step: f32,
 }
 
 impl Default for VendorTuning {
@@ -74,8 +110,44 @@ impl Default for VendorTuning {
             count_fast_after: 47,
             stick: 64,
             upgrades: false,
+            check_every: 8,
+            wake_reach: 16.0,
+            wake_height: 8.0,
+            sleep_reach: 18.0,
+            sleep_height: 10.0,
+            on_top_height: 1.0,
+            on_top_reach: 0.8,
+            reach: 4.0,
+            reach_height: 2.0,
+            fade_step: 0.1,
         }
     }
+}
+
+/// Where a hero stands from a vendor at `at`: how far across, and how far his feet are
+/// above its origin.
+fn offset(hero: &HeroMotion, at: Vec3) -> (f32, f32) {
+    let to = hero.position - at;
+    (Vec2::new(to.x, to.z).length(), to.y)
+}
+
+fn stands_on(hero: &HeroMotion, at: Vec3, tuning: &VendorTuning) -> bool {
+    let (across, up) = offset(hero, at);
+    up > tuning.on_top_height && across < tuning.on_top_reach
+}
+
+/// Whether a vendor at `at` prompts the hero (`vendor_update`'s state 2) [code].
+pub fn prompts(hero: &HeroMotion, at: Vec3, tuning: &VendorTuning) -> bool {
+    let (across, up) = offset(hero, at);
+    let standing = matches!(
+        hero.state,
+        HeroState::Idle | HeroState::Look | HeroState::Walk | HeroState::Skid | HeroState::Crouch
+    );
+    let to = at - hero.position;
+    let facing = hero.facing();
+    // Within 90° of the way to it.
+    let faces = facing.x * to.x + facing.z * to.z >= 0.0;
+    standing && across <= tuning.reach && up.abs() <= tuning.reach_height && faces
 }
 
 /// A row of the menu.
@@ -165,8 +237,13 @@ impl OpenMenu {
 #[derive(Component, Debug, Default, Clone, PartialEq)]
 pub struct VendorMenu {
     pub open: Option<OpenMenu>,
-    /// His feet were on a vendor's pad last tick.
-    on_pad: bool,
+    /// A vendor's prompt shows him ("Activate Vendor"), as it does while one opens for
+    /// him; it holds quick select off.
+    pub prompt: bool,
+    /// The vendor opening for him, until its screen has faded out.
+    waiting: Option<SimId>,
+    /// The vendor his menu is open at.
+    at: Option<SimId>,
     /// Ticks Left and Right have been held (UYA's 0x1E1008 and 0x1E100C).
     left: u32,
     right: u32,
@@ -469,13 +546,16 @@ fn refresh(
     }
 }
 
-/// Opens each living hero's menu as his feet come onto a vendor's pad, closes it as he
-/// dies, and works each open menu by his input, in player order.
+/// Wakes and sleeps the vendors, shows each living hero the prompt of one he stands
+/// before, opens his menu at it on quick select, closes it as he dies, and works each open
+/// menu by his input, in player order.
+#[allow(clippy::type_complexity)]
 pub(crate) fn run_vendors(
     tuning: Res<super::PickupTuning>,
     armory: Res<Armory>,
     inputs: Res<PlayerInputs>,
-    vendors: Query<(&Vendor, &Transform)>,
+    tick: Res<SimTick>,
+    mut vendors: Query<(&SimId, &mut Vendor, &Transform)>,
     mut heroes: Query<(&Hero, &HeroBody, &mut Arsenal, &mut Bolts, &mut VendorMenu)>,
     mut sounds: MessageWriter<PickupSound>,
 ) {
@@ -487,38 +567,110 @@ pub(crate) fn run_vendors(
         });
     };
     let tuning = &tuning.vendor;
+    let mut vendors: Vec<_> = vendors.iter_mut().collect();
+    vendors.sort_by_key(|(id, ..)| **id);
     let mut heroes: Vec<_> = heroes.iter_mut().collect();
     heroes.sort_by_key(|(hero, ..)| hero.player);
+
     for (hero, body, arsenal, bolts, menu) in &mut heroes {
-        let alive = body.0.state != HeroState::Dead;
-        let feet = body.0.position;
-        let on = alive
-            && vendors.iter().any(|(vendor, transform)| {
-                (feet - transform.translation)
-                    .abs()
-                    .cmple(vendor.half_extents)
-                    .all()
-            });
-        let stepped_on = on && !menu.on_pad;
-        menu.on_pad = on;
-        if !alive {
-            menu.open = None;
-        }
+        let motion = &body.0;
         let input = inputs.get(hero.player);
-        if stepped_on && menu.open.is_none() {
-            // Nothing pressed as it opens counts.
-            menu.hold(&input, tuning);
-            menu.open = Some(OpenMenu {
-                rows: rows(arsenal, &armory, tuning),
-                selected: 0,
-                stage: Stage::List,
-                said: None,
-            });
-            sound(VendorSound::Opened);
+        if motion.state == HeroState::Dead {
+            menu.open = None;
+            menu.waiting = None;
+            menu.at = None;
+            menu.prompt = false;
             continue;
         }
-        for kind in menu.update(&input, arsenal, bolts, &armory, tuning) {
-            sound(kind);
+        if menu.open.is_some() {
+            for kind in menu.update(&input, arsenal, bolts, &armory, tuning) {
+                sound(kind);
+            }
+            if menu.open.is_none() {
+                menu.at = None;
+            }
+            menu.prompt = false;
+            continue;
+        }
+        if let Some(waiting) = menu.waiting {
+            match vendors.iter().find(|(id, ..)| **id == waiting) {
+                Some((_, vendor, _)) if vendor.screen <= 0.0 => {
+                    // Nothing pressed as it opens counts.
+                    menu.hold(&input, tuning);
+                    menu.open = Some(OpenMenu {
+                        rows: rows(arsenal, &armory, tuning),
+                        selected: 0,
+                        stage: Stage::List,
+                        said: None,
+                    });
+                    menu.waiting = None;
+                    menu.at = Some(waiting);
+                    menu.prompt = false;
+                    sound(VendorSound::Opened);
+                }
+                Some(_) => menu.prompt = true,
+                None => {
+                    menu.waiting = None;
+                    menu.prompt = false;
+                }
+            }
+            continue;
+        }
+        let before = (arsenal.quick.open.is_none())
+            .then(|| {
+                vendors.iter().find(|(_, vendor, transform)| {
+                    vendor.awake && prompts(motion, transform.translation, tuning)
+                })
+            })
+            .flatten()
+            .map(|(id, ..)| **id);
+        // Quick select opens it only once the prompt has shown a tick, so the ring, which
+        // reads the prompt before this runs, never opens with it.
+        if menu.prompt
+            && let Some(vendor) = before
+            && input.pressed(Action::QuickSelect)
+        {
+            menu.waiting = Some(vendor);
+            if let Some((_, vendor, _)) = vendors.iter_mut().find(|(id, ..)| **id == vendor) {
+                vendor.in_use = true;
+            }
+        }
+        menu.prompt = before.is_some();
+    }
+
+    let check = tick.0.is_multiple_of(tuning.check_every.max(1));
+    for (id, vendor, transform) in &mut vendors {
+        let at = transform.translation;
+        let living = || {
+            heroes
+                .iter()
+                .map(|(_, body, ..)| &body.0)
+                .filter(|motion| motion.state != HeroState::Dead)
+        };
+        let on_top = living().any(|motion| stands_on(motion, at, tuning));
+        let within = |reach: f32, height: f32| {
+            living().any(|motion| {
+                let (across, up) = offset(motion, at);
+                across <= reach && up.abs() <= height && !stands_on(motion, at, tuning)
+            })
+        };
+        if vendor.awake {
+            if on_top || (check && !within(tuning.sleep_reach, tuning.sleep_height)) {
+                vendor.awake = false;
+            }
+        } else if check && within(tuning.wake_reach, tuning.wake_height) {
+            vendor.awake = true;
+        }
+        vendor.in_use = heroes
+            .iter()
+            .any(|(.., menu)| menu.waiting == Some(**id) || menu.at == Some(**id));
+        // The game steps the fade without clamping it (`vendor_update`).
+        if vendor.awake && !vendor.in_use {
+            if vendor.screen < 1.0 {
+                vendor.screen += tuning.fade_step;
+            }
+        } else if vendor.screen > 0.0 {
+            vendor.screen -= tuning.fade_step;
         }
     }
 }
@@ -886,6 +1038,44 @@ mod tests {
         assert_eq!(tick(&mut menu, press(&[Action::Jump])), [Bought]);
         assert_eq!(tick(&mut menu, PlayerInput::default()), []);
         assert_eq!(tick(&mut menu, press(&[Action::QuickSelect])), [Closed]);
+    }
+
+    #[test]
+    fn the_prompt_wants_him_near_level_facing_it_and_on_his_feet() {
+        let tuning = VendorTuning::default();
+        // Facing -z at the origin.
+        let mut hero = HeroMotion::new(Vec3::ZERO, 0.0);
+        let ahead = |across: f32, up: f32| Vec3::new(0.0, -up, -across);
+        assert!(prompts(&hero, ahead(4.0, 0.0), &tuning));
+        assert!(!prompts(&hero, ahead(4.01, 0.0), &tuning));
+        assert!(prompts(&hero, ahead(1.0, 2.0), &tuning));
+        assert!(!prompts(&hero, ahead(1.0, 2.01), &tuning));
+        // Square to his facing counts; behind him doesn't.
+        assert!(prompts(&hero, Vec3::new(3.0, 0.0, 0.0), &tuning));
+        assert!(!prompts(&hero, Vec3::new(1.0, 0.0, 0.5), &tuning));
+        for state in [
+            HeroState::Look,
+            HeroState::Walk,
+            HeroState::Skid,
+            HeroState::Crouch,
+        ] {
+            hero.state = state;
+            assert!(prompts(&hero, ahead(2.0, 0.0), &tuning), "{state:?}");
+        }
+        for state in [
+            HeroState::Fall,
+            HeroState::Glide,
+            HeroState::Hit,
+            HeroState::Dead,
+        ] {
+            hero.state = state;
+            assert!(!prompts(&hero, ahead(2.0, 0.0), &tuning), "{state:?}");
+        }
+        // On it: more than 1 u above its origin within 0.8 u.
+        hero.position = Vec3::new(0.5, 1.01, 0.0);
+        assert!(stands_on(&hero, Vec3::ZERO, &tuning));
+        hero.position.y = 1.0;
+        assert!(!stands_on(&hero, Vec3::ZERO, &tuning));
     }
 
     #[test]

@@ -130,6 +130,13 @@ impl Buttons {
         }
     }
 
+    /// Takes `action` out. Does nothing for actions that aren't gameplay.
+    pub fn remove(&mut self, action: Action) {
+        if let Some(bit) = action.bit() {
+            self.0 &= !bit;
+        }
+    }
+
     pub fn is_empty(self) -> bool {
         self.0 == 0
     }

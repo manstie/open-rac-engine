@@ -275,26 +275,82 @@ fn menu(app: &App, hero: Entity) -> Option<OpenMenu> {
     app.world().get::<VendorMenu>(hero).unwrap().open.clone()
 }
 
+fn vendor(app: &App, vendor: Entity) -> Vendor {
+    *app.world().get::<Vendor>(vendor).unwrap()
+}
+
+fn prompted(app: &App, hero: Entity) -> bool {
+    app.world().get::<VendorMenu>(hero).unwrap().prompt
+}
+
 #[test]
-fn stepping_onto_a_vendor_s_pad_opens_a_menu_that_holds_his_input_and_sells_rounds() {
+fn a_vendor_wakes_near_him_and_its_prompt_opens_a_menu_on_quick_select_not_the_ring() {
     let mut app = app();
     let hero = hero(&mut app, 0, Vec3::ZERO, 140, 100);
-    let vendor = app
+    // Ahead of him (he faces -z), beyond waking.
+    let vendor_at = app
         .world_mut()
-        .spawn((
-            Vendor {
-                half_extents: Vec3::new(1.5, 2.0, 1.5),
-            },
-            Transform::from_xyz(10.0, 0.0, 0.0),
-        ))
+        .spawn((Vendor::default(), Transform::from_xyz(0.0, 0.0, -20.0)))
         .id();
     ticks(&mut app, 30);
-    assert_eq!(menu(&app, hero), None);
+    assert!(!vendor(&app, vendor_at).awake);
+    assert!(!prompted(&app, hero));
+
+    // Within 16 u it wakes on the next check, its screen fades in, but 10 u is too far
+    // for its prompt.
     app.world_mut()
-        .get_mut::<Transform>(vendor)
+        .get_mut::<Transform>(vendor_at)
         .unwrap()
-        .translation = Vec3::ZERO;
+        .translation = Vec3::new(0.0, 0.0, -10.0);
+    ticks(&mut app, 8);
+    assert!(vendor(&app, vendor_at).awake);
+    ticks(&mut app, 12);
+    assert!(vendor(&app, vendor_at).screen >= 1.0);
+    assert!(!prompted(&app, hero));
+
+    // 3 u ahead it prompts him; behind him it wouldn't.
+    app.world_mut()
+        .get_mut::<Transform>(vendor_at)
+        .unwrap()
+        .translation = Vec3::new(0.0, 0.0, 3.0);
     app.update();
+    assert!(!prompted(&app, hero));
+    app.world_mut()
+        .get_mut::<Transform>(vendor_at)
+        .unwrap()
+        .translation = Vec3::new(0.0, 0.0, -3.0);
+    app.update();
+    assert!(prompted(&app, hero));
+
+    // Quick select opens the vendor, not the ring: its screen fades out over 10 ticks,
+    // then his menu opens.
+    input(&mut app, &[Action::QuickSelect]);
+    app.update();
+    input(&mut app, &[]);
+    assert!(
+        app.world()
+            .get::<Arsenal>(hero)
+            .unwrap()
+            .quick
+            .open
+            .is_none()
+    );
+    assert!(vendor(&app, vendor_at).in_use);
+    let mut waited = 1;
+    while menu(&app, hero).is_none() {
+        app.update();
+        waited += 1;
+        assert!(waited < 20, "the menu never opened");
+        assert!(
+            app.world()
+                .get::<Arsenal>(hero)
+                .unwrap()
+                .quick
+                .open
+                .is_none()
+        );
+    }
+    assert!((10..=12).contains(&waited), "{waited}");
     assert_eq!(menu(&app, hero).unwrap().row(), Row::Rounds(N60));
 
     // Jump asks how many rounds rather than jumping: as many as fit.
@@ -312,16 +368,49 @@ fn stepping_onto_a_vendor_s_pad_opens_a_menu_that_holds_his_input_and_sells_roun
     let price = Armory::uya().get(N60).unwrap().level(0).round_price;
     assert_eq!(app.world().get::<Bolts>(hero).unwrap().0, 100 - 10 * price);
 
-    // Quick select closes it, and it stays shut while he stands on the pad.
+    // Quick select closes it; the vendor wakes its screen again and prompts him, and the
+    // ring stays shut.
     input(&mut app, &[]);
     app.update();
     input(&mut app, &[Action::QuickSelect]);
     app.update();
     assert_eq!(menu(&app, hero), None);
     input(&mut app, &[]);
-    ticks(&mut app, 30);
+    ticks(&mut app, 12);
     assert_eq!(menu(&app, hero), None);
+    assert!(!vendor(&app, vendor_at).in_use);
+    assert!(prompted(&app, hero));
+    assert!(
+        app.world()
+            .get::<Arsenal>(hero)
+            .unwrap()
+            .quick
+            .open
+            .is_none()
+    );
     assert!(!app.world().get::<HeroBody>(hero).unwrap().0.gun.selecting);
+}
+
+#[test]
+fn without_a_prompt_quick_select_opens_the_ring() {
+    let mut app = app();
+    let hero = hero(&mut app, 0, Vec3::ZERO, 140, 100);
+    // Awake and close, but behind him.
+    app.world_mut()
+        .spawn((Vendor::default(), Transform::from_xyz(0.0, 0.0, 3.0)));
+    ticks(&mut app, 20);
+    assert!(!prompted(&app, hero));
+    input(&mut app, &[Action::QuickSelect]);
+    app.update();
+    assert!(
+        app.world()
+            .get::<Arsenal>(hero)
+            .unwrap()
+            .quick
+            .open
+            .is_some()
+    );
+    assert_eq!(menu(&app, hero), None);
 }
 
 /// An explosive crate of the demo's size whose middle is `centre`, solid to the hero.

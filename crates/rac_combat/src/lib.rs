@@ -202,6 +202,7 @@ fn register_rollback(app: &mut App) {
         })
         .roll_back_component::<pickups::BoltMultiplier>()
         .roll_back_component::<VendorMenu>()
+        .roll_back_component::<Vendor>()
         .roll_back_component::<Pickup>()
         .roll_back_component::<pickups::NanotechOrbs>()
         .roll_back_component::<pickups::Fuse>()

@@ -86,7 +86,10 @@
     // rows again past 15 ticks on each 1 modulo 10, and changes the count of rounds again
     // past 15 on each multiple of 8 and on every tick past 47. Upgrades to Mega are UYA's
     // in challenge mode only. The stick's push that counts as Left or Right is the
-    // kit's [placeholder].
+    // kit's [placeholder]. The vendor itself ("The vendor moby") [code]: it checks every
+    // 8th tick whether to wake (a hero within 16 u across, 8 u up or down) or sleep (none
+    // within 18 and 10); a hero over 1 u up within 0.8 u stands on it; it prompts within
+    // 4 u and 2 u; its screen fades by 0.1 a tick.
     vendor: (
         row_after: 15,
         row_every: 10,
@@ -95,5 +98,15 @@
         count_fast_after: 47,
         stick: 64,
         upgrades: false,
+        check_every: 8,
+        wake_reach: 16.0,
+        wake_height: 8.0,
+        sleep_reach: 18.0,
+        sleep_height: 10.0,
+        on_top_height: 1.0,
+        on_top_reach: 0.8,
+        reach: 4.0,
+        reach_height: 2.0,
+        fade_step: 0.1,
     ),
 )

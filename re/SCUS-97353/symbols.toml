@@ -1712,7 +1712,7 @@ name = "vendor_open"
 address = 0x004B7948
 kind = "function"
 confidence = "medium"
-note = "(kind): opens a vendor; its mode at 0x244790 is 0 weapons, 2 Ship Upgrades, 3 armor, 5 skins. The list is at 0x244880, 16 bytes per item (the armor or skin entry at +8)."
+note = "(kind or moby): opens a vendor; its mode at 0x244790 is 0 weapons, 2 Ship Upgrades, 3 armor, 5 skins. A kind under 7 spawns a vendor (class 0xB) in front of the camera: 0 weapons, 2 ship, 3 armor, 5 skins, 4 weapons with rounds at row +0x86 (0x24479C), 6 the GC list (vendor_gc_mode). Else a moby: class 0xB by its pvar +0x94 (0 weapons, 4 ship, 2 armor, 5 skins, 3 the GC list), class 0x1D99 ship. The list is at 0x244880, 0x14 bytes per row. Game mode 5 calls it (game_mode_apply)."
 
 [[symbol]]
 name = "vendor_preview"
@@ -6041,3 +6041,189 @@ address = 0x00439610
 kind = "function"
 confidence = "medium"
 note = "Updates a moby's matrix and bounding sphere for drawing: the matrix from its rotation (+0xF0), or with +0x34 bit 0x100 as set at +0xC0; the sphere its class's, by its scale (+0x2C), through the matrix. Called by most updates as they end."
+
+# 2026-11-26, the vendor moby, the stock's growth and the loyalty rewards: read by static
+# analysis of the Veldin image (PLAN.md P1.10; docs/research/weapons.md, "The vendor's
+# menu", "The vendor moby", "What the vendor stocks" and "The loyalty rewards").
+
+[[symbol]]
+name = "vendor_update"
+address = 0x00336750
+kind = "function"
+confidence = "high"
+note = "Class 0xB's update (class_update_table), the vendor: wakes within 16 u (x and y) and 8 u up, shows the Activate prompt within 4 u, 2 u up, facing it, and on Triangle fades out and asks for game mode 5 with itself as vendor_open's argument. Pvar +0x94 its kind, +0x98 challenge-only, +0x90 its screen's fade, +0x0C its screen (class 0x477)."
+
+[[symbol]]
+name = "pda_update"
+address = 0x003DD310
+kind = "function"
+confidence = "low"
+note = "Class 0x1DF6's update: in game mode 0, with the item in hand over 22 frames and its button pressed, asks for game mode 5 with vendor kind 4 (rounds at row +0x86). Taken to be the PDA (item 0x23) by its place among the gadgets' classes and the dearer rounds."
+
+[[symbol]]
+name = "vendor_stock_levels"
+address = 0x002D1580
+kind = "data"
+confidence = "high"
+note = "{item, level} u32 pairs ending in item 0: the level each gun goes on sale from (20 on Veldin's build; the RY3NO's level is -2, never). Level data, read from Veldin's overlay."
+
+[[symbol]]
+name = "level_reached"
+address = 0x001D5570
+kind = "data"
+confidence = "medium"
+note = "Byte per level, set once it has been played (Veldin's image: 1 and 40). item_for_sale sells an item from vendor_stock_levels once its level's byte is set."
+
+[[symbol]]
+name = "item_for_sale"
+address = 0x004175C8
+kind = "function"
+confidence = "high"
+note = "(item, level): in challenge mode every item; else the Holo Shield Glove (0x67) only while 0x14271D is set, other items when listed in vendor_stock_levels with this level or one already reached."
+
+[[symbol]]
+name = "item_in_stock_table"
+address = 0x00417670
+kind = "function"
+confidence = "high"
+note = "(item): whether vendor_stock_levels lists it."
+
+[[symbol]]
+name = "vendor_stock_add"
+address = 0x00416BF8
+kind = "function"
+confidence = "high"
+note = "(item): for an item whose row has a level and a price (+0x7C) or a price a round (+0x84), writes it into vendor_stock (its own slot unless bit 14 is set there, else the first free), with bit 15 if owned."
+
+[[symbol]]
+name = "vendor_stock_prune"
+address = 0x0041FF98
+kind = "function"
+confidence = "high"
+note = "Drops vendor_stock entries that item_in_stock_table doesn't list, and item 0, closing the gaps."
+
+[[symbol]]
+name = "vendor_stock_for_level"
+address = 0x00420180
+kind = "function"
+confidence = "high"
+note = "(level): vendor_stock_add for every item 1-0x9B that item_for_sale allows."
+
+[[symbol]]
+name = "level_start_items"
+address = 0x004200A8
+kind = "function"
+confidence = "medium"
+note = "At a level's start: gives the starting items not yet owned (0x17, 0x06, 0x24-0x26, 0x03), prunes the stock and fills it for level_current."
+
+[[symbol]]
+name = "challenge_mode"
+address = 0x00417EA0
+kind = "function"
+confidence = "high"
+note = "Returns whether 0x142692 is set: challenge mode, as help_measure and the vendor treat it."
+
+[[symbol]]
+name = "loyalty_flags"
+address = 0x001426A8
+kind = "data"
+confidence = "high"
+note = "u32, saved: rewards read from older games' saves by memcard_task. 0x40 an R&C1 save found, 0x01 its Gadgetron discount; 0x80 a Going Commando save found, then one bit per GC gun owned there: 0x02 Miniturret Glove (0x15), 0x04 Lava Gun (0x11), 0x08 Bouncer (0x13), 0x10 Shield Charger (0x16), 0x20 Plasma Coil (0x10)."
+
+[[symbol]]
+name = "memcard_task"
+address = 0x004304B0
+kind = "function"
+confidence = "medium"
+note = "The memory card's state machine (state 0x14258C). States 0x19-0x1B read each slot's R&C1 saves (BASCUS-97199, BESCES-50916, BISCPS-15037), 0x1C-0x1F Going Commando's (BASCUS-97268, BESCES-51607, BISCPS-15056, BASCKA-20011), 0x2800 bytes each, and set loyalty_flags from their tag-10 block."
+
+[[symbol]]
+name = "vendor_discount"
+address = 0x00244EBC
+kind = "data"
+confidence = "high"
+note = "Set from loyalty_flags bit 0 by vendor_discount_update; vendor_price then takes 9/10."
+
+[[symbol]]
+name = "vendor_gc_mode"
+address = 0x00244E84
+kind = "data"
+confidence = "high"
+note = "1 for the vendor's Going Commando list (vendor_open kind 6, or a vendor moby of kind 3): only GC's five guns in stock, and vendor_gc_lines in place of vendor_lines."
+
+[[symbol]]
+name = "vendor_discount_update"
+address = 0x004BBD58
+kind = "function"
+confidence = "high"
+note = "Sets vendor_discount from loyalty_flags bit 0; returns 1 if it changed (so the list is rebuilt)."
+
+[[symbol]]
+name = "vendor_gc_rewards"
+address = 0x004BBAF0
+kind = "function"
+confidence = "high"
+note = "Marks the rows of the GC guns loyalty_flags names free (row +0x10, vendor_gc_free), counts the free ones not owned (0x244EB8), and sets 0x244EB0 when each GC gun listed is owned or rewarded (the read-the-card row then goes)."
+
+[[symbol]]
+name = "vendor_gc_free"
+address = 0x004BBA70
+kind = "function"
+confidence = "high"
+note = "(item): sets +0x10 on that item's rows, which vendor_price makes cost 0."
+
+[[symbol]]
+name = "vendor_rewards_update"
+address = 0x004BBAB8
+kind = "function"
+confidence = "high"
+note = "vendor_gc_rewards in the GC list, vendor_discount_update otherwise."
+
+[[symbol]]
+name = "vendor_lines"
+address = 0x004BE628
+kind = "function"
+confidence = "high"
+note = "The weapons vendor's memory-card dialogue (state 0x244778): reads slot 1 then slot 2 for an R&C1 save, says 0x17F7 (the discount), 0x17F8 (no discount) or 0x5C5 (none found), and on the discount unlocks a skin once (0x4B7588(5), message 0x17F9)."
+
+[[symbol]]
+name = "vendor_gc_lines"
+address = 0x004BE2F8
+kind = "function"
+confidence = "high"
+note = "The GC list's memory-card dialogue: reads slots 1 and 2 for a Going Commando save and says 0x17FE (free guns), 0x17FF (one), 0x1800 (none left) or 0x17FC (none found)."
+
+[[symbol]]
+name = "vendor_say"
+address = 0x004BE190
+kind = "function"
+confidence = "medium"
+note = "(text): shows one of the vendor's memory-card messages, each with its own size and box."
+
+[[symbol]]
+name = "vendor_row"
+address = 0x004B6D60
+kind = "function"
+confidence = "high"
+note = "(row, item, rounds, mega): writes a vendor_rows row: +0x04 rounds, +0x11 Mega; clears +0x10 (free) and +0x12."
+
+[[symbol]]
+name = "vendor_special_row"
+address = 0x004B6DA8
+kind = "function"
+confidence = "high"
+note = "(row, which): 0 the buy-all row (+0x12, and +0x04 set), 1 the read-the-memory-card row (+0x13)."
+
+[[symbol]]
+name = "vendor_visited"
+address = 0x004BD380
+kind = "function"
+confidence = "medium"
+note = "(level, kind): sets bit kind of 0x1426E0[slot of level], as a vendor wakes."
+
+[[symbol]]
+name = "help_say"
+address = 0x00417F60
+kind = "function"
+confidence = "medium"
+note = "(text, help entry): shows a voiced help message unless one is showing or its entry (0x1A7E18 + 24 x entry) is spent; the vendor's calls for GC guns use it."

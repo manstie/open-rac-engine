@@ -38,8 +38,8 @@ pub enum Surface {
     Checkpoint,
     /// Water to swim in, its top the surface.
     Water,
-    /// A box that opens the vendor's menu for a hero stepping into it
-    /// (`rac_combat::Vendor`), shown as a pad at its centre.
+    /// A vendor's pedestal, solid, with the vendor (`rac_combat::Vendor`) at the middle of
+    /// its base and its screen above.
     Vendor,
 }
 
@@ -54,7 +54,7 @@ impl Surface {
     }
 
     /// Whether the hero collides with it. Rails, zip lines and swing targets wait for
-    /// their moves, and checkpoints, water and vendors are only volumes.
+    /// their moves, and checkpoints and water are only volumes.
     pub fn is_solid(self) -> bool {
         !matches!(
             self,
@@ -63,7 +63,6 @@ impl Surface {
                 | Surface::SwingTarget
                 | Surface::Checkpoint
                 | Surface::Water
-                | Surface::Vendor
         )
     }
 }
@@ -395,15 +394,16 @@ pub fn greybox_level() -> Vec<Piece> {
         )
     });
 
-    // A vendor's pad beside the melee yard (P1.10): stepping onto it opens the vendor's
-    // menu, where bolts buy guns and rounds.
+    // A vendor beside the melee yard (P1.10): its prompt shows a hero who faces it close
+    // by, and quick select opens its menu, where bolts buy guns and rounds. A pedestal 1 u
+    // tall, as UYA's is: a hero over 1 u up stands on it ("The vendor moby").
     pieces.push(Piece::new(
-        "vendor pad",
+        "vendor",
         Surface::Vendor,
         Shape::Box {
-            half_extents: Vec3::new(1.5, 2.0, 1.5),
+            half_extents: Vec3::new(0.7, 0.5, 0.7),
         },
-        Vec3::new(-9.0, 0.0, 3.0),
+        Vec3::new(-9.0, 0.5, 3.0),
     ));
 
     // A pad that hurts, to try getting hit.
@@ -1035,8 +1035,8 @@ mod tests {
         assert!(crates(CrateKind::Nanotech, yard) >= 1);
         assert!(crates(CrateKind::Doubler, yard) >= 1);
         let pieces = greybox_level();
-        let vendor = find(&pieces, "vendor pad");
-        assert!(!vendor.surface.is_solid());
+        let vendor = find(&pieces, "vendor");
+        assert!(vendor.surface.is_solid());
         assert!(vendor.translation.distance(Vec3::ZERO) < 12.0);
     }
 

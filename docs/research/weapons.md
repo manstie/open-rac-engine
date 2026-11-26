@@ -303,13 +303,18 @@ kills, so few are lost.
 ### The vendor's menu [code, UYA NTSC, 2026-10-30]
 
 Read for the kit's vendor (PLAN P1.10) in Veldin's build; decompiles in
-`cache/ghidra/out/vendor/`.
+`cache/ghidra/out/vendor/` and (2026-11-26) `cache/ghidra/out/vendor2/`.
 
-- **Opening** (`vendor_open`, 0x4B7948, called by the vendor moby's code at 0x456C70):
-  the vendor has four modes in 0x244790, 0 weapons, 2 ship upgrades, 3 armor and 5 skins,
-  chosen by its kind or the moby's pvars; kind 4 is weapons with rounds priced at row
-  +0x86 (`vendor_round_mode`). It sets game mode 5, so the world stops while it is open,
-  and puts its own camera in front of the vendor.
+- **Opening** (`vendor_open`, 0x4B7948, run by `game_mode_apply` for game mode 5): the
+  vendor has four modes in 0x244790, 0 weapons, 2 ship upgrades, 3 armor and 5 skins. Its
+  argument is either a vendor moby or a kind under 7 [code, 2026-11-26]:
+  - a vendor moby (class 0xB) gives its mode by pvar +0x94: 0 weapons, 2 armor, 3 the GC
+    list (below), 4 ship upgrades, 5 skins; class 0x1D99 opens ship upgrades;
+  - a kind spawns a vendor (class 0xB) in front of the camera: 0 weapons, 2 ship upgrades,
+    3 armor, 5 skins, 6 the GC list, and 4 weapons with rounds priced at row +0x86
+    (`vendor_round_mode`).
+  It sets game mode 5, so the world stops while it is open, and puts its own camera in
+  front of the vendor. Who opens it is in "The vendor moby", below.
 - **The weapons list** (0x4B6E88, rebuilt after each purchase) fills 0x244880, 0x14 bytes
   a row (0x4B6D60: +0x00 the item, +0x04 the kind, 1 rounds and 0 an item, +0x0C text
   0xCDB, +0x11 the Mega flag; 0x4B6DA8 writes the two special rows, setting +0x12 on the
@@ -319,18 +324,21 @@ Read for the kit's vendor (PLAN P1.10) in Veldin's build; decompiles in
   - a **rounds row** for each owned gun that has a price a round (+0x84) and isn't full
     (ammo 0x1427F0 under the maximum, +0x8A); kind 4 leaves out items 0x10, 0x11, 0x13,
     0x15 and 0x16;
-  - the first special row (item 0, kind 1, +0x12 set; what it does isn't read);
-  - an **item row** for each gun for sale, not owned and without bit 14; items 0x10,
-    0x11, 0x13, 0x15 and 0x16 only when 0x417EA0 holds (taken to be challenge mode), and
-    then also a **Mega row** (+0x11 set) for each owned gun at level 4 except item
-    0x97;
-  - unless a condition on 0x244EBC and 0x1D545C holds, the last special row (item 1,
-    kind 0, +0x13 set; not read).
+  - the **buy-all row** (`vendor_special_row` 0: item 0, kind 1, +0x12 set);
+  - an **item row** for each gun for sale, not owned and without bit 14; Going
+    Commando's five (0x10, 0x11, 0x13, 0x15, 0x16) only in challenge mode
+    (`challenge_mode`, 0x417EA0: 0x142692 is set), as outside it they have a list of their
+    own ("The loyalty rewards"), and then also a **Mega row** (+0x11 set) for each owned
+    gun at level 4 except item 0x97;
+  - on the Starship Phoenix (levels 3 and 6) only, the **read-the-memory-card row**
+    (`vendor_special_row` 1: item 1, +0x13 set), until the discount is had and the skin it
+    unlocks is unlocked ("The loyalty rewards").
   The selection stays on the item it was on when the list is rebuilt.
 - **The per-frame menu** (0x4BA3E0, while 0x244740 is 1) counts how long Left and Right
   are held (0x1E1008, 0x1E100C), runs the list's buttons (0x4B9A80 for weapons, armor and
-  ship upgrades), the confirm screen (`vendor_confirm`, 0x4B9910) and the vendor's lines
-  (0x4BE2F8), then draws. Buttons are the game's mask (libuya's pad bits byte-swapped:
+  ship upgrades), the confirm screen (`vendor_confirm`, 0x4B9910) and the memory-card
+  dialogue (`vendor_lines` 0x4BE628, or `vendor_gc_lines` 0x4BE2F8 in the GC list), then
+  draws. Buttons are the game's mask (libuya's pad bits byte-swapped:
   Left 0x8000, Right 0x2000, Cross 0x40, Triangle 0x10, Square 0x80), new presses from the
   pad's +0x1C4 and held ones from +0x1C0.
 - **Moving between rows:** Right selects the next row and Left the one before (0x2447C0),
@@ -342,9 +350,12 @@ Read for the kit's vendor (PLAN P1.10) in Veldin's build; decompiles in
   - an item or Mega row when its price is at most the bolts (0x142660);
   - a rounds row when the gun isn't full and the bolts cover one round (+0x84);
   - the buy-all row when its total is above 0 and at most the bolts.
-  Otherwise it sets 0x2447C4, the confirm stage, which stops the rows from moving.
-- **Triangle** closes the menu (0x4B95D8). Square, when 0x1D545C is 3, closes it too and
-  keeps the row's item at 0x244E9C (not read further).
+  Otherwise it sets 0x2447C4, the confirm stage, which stops the rows from moving. On
+  the read-the-memory-card row, `vendor_confirm` starts the card's reading instead, if a
+  card is in slot 1 or 2 and the card task is idle.
+- **Triangle** closes the menu (0x4B95D8). Square, on the Starship Phoenix (level 3),
+  closes it too and keeps the row's item at 0x244E9C, with 0x244E98 set, which makes the
+  vendor moby open its menu again at once (not read further).
 - **Buying rounds** (`vendor_buy` states 2 and 4): a count from 1 that Left lowers and
   Right raises, up to the room left or what the bolts buy at the price a round, whichever
   is less; held, it steps again every 8 frames after 16 and every frame after 48, ticking
@@ -355,14 +366,169 @@ Read for the kit's vendor (PLAN P1.10) in Veldin's build; decompiles in
   (0x4BEED8), is the sum over every owned gun with a price a round of (maximum − ammo) ×
   that price (+0x86 instead in `vendor_round_mode`, which leaves out the five items above).
   Cross fills them all for that total.
-- **Buying an item or its Mega upgrade:** priced by 0x4B6C98: the gun's row +0x7C, or for a
-  Mega row its level-5 row's +0x7C; 9/10 of that when 0x244EBC is set (from bit 0 of
-  0x1426A8 by 0x4BBD58; what sets that isn't read). Given with `item_give` or
-  `weapon_buy_mega` (0x4176F8), then the list is rebuilt.
+- **Buying an item or its Mega upgrade:** priced by `vendor_price` (0x4B6C98): the gun's
+  row +0x7C, 0 for a row marked free (+0x10, the GC rewards), or for a Mega row its
+  level-5 row's +0x7C; then 9/10 of that (rounded down) when `vendor_discount` (0x244EBC)
+  is set, which comes from an R&C1 save ("The loyalty rewards"). Rounds keep their price.
+  Given with `item_give` or `weapon_buy_mega` (0x4176F8), then the list is rebuilt.
 - **The screen** (0x4BEED8) shows the row's name, description and price, the bolts, and
   greys the price when the bolts fall short; a rounds row shows ammo / maximum.
-- Not read: the last special row and the vendor's lines (0x4BE2F8, on 0x244E84), what the
-  vendor moby (0x456C70) needs to open, and the screens' layout.
+- Not read: the screens' layout, and the armor, ship and skin modes' own buttons.
+
+### The vendor's screen [code, data, UYA NTSC, 2026-11-26; seen on Florana]
+
+The weapons screen is a page of the game's widget system, page 0x48: widgets with ids
+0x48xxxx, each found by id (0x511368) and changed through its type's methods (text
+0x512FE8, image 0x5131A0, shown 0x512AB0, colour 0x5130C8, scale 0x513548). The weapons
+mode builds it (0x4BE9A0) from a table of 0x30-byte records in level data (Veldin's at
+0x2F1D58, read by 0x4BD480): +0x00 the id, +0x04 its parent, +0x08 its type, +0x0C its
+colour, +0x10–0x1C x, y, width and height as fractions of the screen (x and y its middle;
+a negative size mirrors it), +0x20 alignment, +0x24 a texture, text number or text
+buffer, +0x28 a scale, +0x2C flags (4: +0x24 is a text number). Colours are RGBA with red
+in the low byte and 0x80 for opaque: the screen's amber is (0xFF, 0xCC, 0x66), greyed
+(0x70, 0x70, 0x70).
+
+- **Types:** 0 a group; 1 a sprite from the HUD's texture set by number (0x5147F0,
+  texture through 0x4179C8); 2 a panel, plain or an image by a 16-bit id (0x514A38); 3 an
+  outline (0x514B70); 4 a line of text (0x5149B8); 5 a wrapped text box (0x514C58).
+- **What Veldin's table holds** (x, y, w, h):
+  - a black wash over the whole screen (alpha 0x70);
+  - the frame: sprites 0x13, 0x15, 0x16 and 0x14, 0x6C, 0x6D, each drawn four or two times
+    mirrored about (0.5, 0.45), in brown (0xB7, 0x65, 0x14) and orange (0xDE, 0x99, 0x22)
+    at alphas 0x33 and 0x50, and sprite 0x6E;
+  - panels: the back (0.5, 0.355, 0.84, 0.56), the description's (0.303, 0.331, 0.387,
+    0.35), the price bar (0.498, 0.56, 0.59, 0.045) and the picture's (0.707, 0.334, 0.35,
+    0.35), where 0x48001E shows the gun (a 3D model on a ring backdrop; for some guns, as
+    the Plasma Whip, a flat picture);
+  - two icons at (0.135, 0.575) and (0.865, 0.575), 0.07 × 0.086: the left the row's
+    (its weapon row +0x38; 0x755D for buy-all, 0xED41 for the memory-card row), the right
+    image 0xED26;
+  - texts: the title at (0.5, 0.12), scaled 1.1 (0.88 for buy-all at some screen sizes);
+    "Cost:" (text 0x8F5) right-aligned at (0.45, 0.562) and the price left-aligned at
+    (0.5, 0.558), amber or grey when the bolts fall short; the ammo (0.2, 0.606) and the
+    bolts (0.8, 0.606); "✕ BUY" (0x8CC) at (0.3, 0.895) and "△ EXIT" (0x100) at (0.7,
+    0.895); "You're maxed out!" (0x8CD) in place of the price; the description in a box at
+    (0.32, 0.89), 0.36 × 0.32; on the Starship Phoenix "□ Test Weapon In VR Arena"
+    (0xBF1) at (0.707, 0.445);
+  - the memory-card dialogue: a box at (0.5, 0.5), 0.75 × 0.3, with its text (0x1283)
+    and "✕ to continue" (0x8D2).
+- **Seen** [Florana, 2026-11-26, screenshots in `cache/pcsx2/vendor-shots/` from
+  `uyantsc-florana-vendor.sh`]: as the table says, and a strip of the rows' icons along
+  the bottom with the selected one framed, which the table doesn't hold (drawn by
+  0x4BD8B8 or 0x4BEB70, not read). BUY shows only on a row that can be bought. Triangle
+  on a row closes the whole menu.
+- **Per level:** the vendor's code and data are in each level's overlay, so its addresses
+  move: on Florana, Veldin's 0x244880 (the rows) holds other data. Read Florana's from its
+  own image before peeking there.
+- **The sprites are meshes** [data, code; 2026-11-26]: type 1's set is `*0x1D67C8 +
+  0x7090` (0x4179C8), a resource tagged "BE_HW3D" (version 3) that UYA stores uncompressed
+  in global WAD 7 (header 0x2AB0, first sector 1142849; taken to be the HUD's), as the
+  entry `{10226, 45}` (in sectors) at header offset 6264, and loads whole. Its header:
+  the tag (8 bytes), 3, 0x1B, 0x7D4, 0x2A, 0x92, 0; then 0x2A `{offset, number}` pairs
+  (numbers 1–42, offsets from its start, made pointers as it loads), then more pairs
+  from number 0x2B. Each part is a small 2D mesh, not an image: part 0x13 holds a count
+  and flags, colours (0x80808080), packed coordinates, a list of indices (0, 1, 2, … 10)
+  and 0x1000 and 0x7FFF fixed-point fields. Its layout isn't read.
+- Not read: the HW3D parts' layout, the 16-bit image ids (icons) and where their images
+  live, the icon strip, the font, and the gun's picture (a 3D model drawn into the
+  panel).
+
+### The vendor moby [code, data, UYA NTSC, 2026-11-26]
+
+`vendor_update` (0x336750, class 0xB's entry in `class_update_table`). Its pvars: +0x0C its
+screen (a moby of class 0x477 it spawns 1.95 u above itself), +0x90 the screen's fade (0
+to 1), +0x94 its kind (as `vendor_open` reads it), +0x98 challenge only. Distances are in x
+and y (0x40BFE8); heights are the hero's feet (0x1A4C60) against the vendor's origin.
+
+- **Placed** [data]: every vendor in UYA's single-player levels is kind 0, weapons, with
+  all-zero pvars on the disc (`openrac-tool mobys --class b`: 42 in 17 levels, from four
+  on Florana to seven in the Aquatos sewers), and the three savestates read agree. The
+  other kinds come from code (below).
+- **State 0, set-up:** a challenge-only vendor (+0x98) outside challenge mode removes
+  itself. Otherwise it spawns its screen (fade 0.3) and goes to state 1. A kind-3 vendor's
+  screen is sunk 30 u, out of sight, and isn't animated.
+- **State 1, asleep:** the screen fades out by 0.1 a frame and hides at 0. Every 8th frame
+  it wakes (state 2) when the hero is within 16 u and 8 u up or down, unless he stands on
+  it (feet more than 1 u above its origin and within 0.8 u). Waking marks the vendor seen
+  for the level (`vendor_visited`) and, for kind 2, makes armors 1–4 available as the
+  story allows (0x4B73B8, through `skin_unlock`, whose bits the armor list reads).
+- **State 2, awake:** the screen fades in by 0.1 a frame and its animation stops while he
+  is within 1.08 u. Every 8th frame it sleeps again past 18 u or 10 u up or down. Standing
+  on it sends it back to sleep.
+  - **Calls:** awake, it may say a voiced help line once (`help_say`): on Koros (14) for
+    the Plasma Coil, Qwark's Hideout (19) for the Bouncer and the Command Center (22) for
+    the Shield Charger, each while that gun isn't owned (texts 0x13C4, 0x13C3, 0x13C2:
+    "Today's special offer is a Plasma Coil"); on Florana (2) another line in challenge
+    mode (text 0x1041, not in Veldin's table).
+  - **The prompt** ("Activate Vendor", text 0x856; 0x8BB for kind 2's armor and 0x8BC for
+    kind 4's ships) shows while all of these hold: the hero is within 4 u and 2 u up or
+    down; faces it, within 90° of the way to it (his yaw 0x1A4C78); is Ratchet, not Clank
+    (0x1A71C4 = 0); is idle or walking (state type 0 or 1) or skidding or crouching
+    (states 3, 4), but not in state 28 or 49 (the vehicle); 0x1A746C is 0; no game-mode
+    change to 1 or 2 is under way; and no help message is up (0x2E5F70, 0x2E5F94).
+  - **Triangle** (newly pressed) while the prompt shows goes to state 4.
+- **State 4, opening:** the screen fades out by 0.1 a frame; at 0 it asks for game mode 5
+  (`game_mode_push`) with itself as the argument and goes to state 3, where it waits while
+  the menu is open. When `hero_camera_allowed` returns a camera option (the lock-strafe
+  or first-person camera, while it may run) it asks with kind 0 instead, a vendor
+  spawned before the camera, and goes back to state 2.
+- **Other ways in:**
+  - class 0x1DF6 (`pda_update`, 0x3DD310): in game mode 0, with its item in hand for over
+    22 frames and its button pressed, opens kind 4, rounds at the dearer +0x86. By its
+    place among the gadgets' classes and the price, taken to be the PDA (item 0x23)
+    [inferred];
+  - class 0x10D5 (0x329D10, a level object that also gives items by level, not
+    identified) opens kind 6, the GC list, as it ends when its pvars +0x3B and +0x94 are
+    set as it expects.
+
+### What the vendor stocks [code, data, UYA NTSC, 2026-11-26]
+
+- **The stock** (`vendor_stock`, 0x1D54D8, saved) grows at each level's start
+  (`level_start_items`, 0x4200A8): it drops entries the level table doesn't list
+  (`vendor_stock_prune`), then adds every item `item_for_sale` allows for the level
+  (`vendor_stock_for_level`, `vendor_stock_add`). `item_give` adds an item too, as owned.
+- **`item_for_sale`** (0x4175C8): in challenge mode, everything. Otherwise the Holo Shield
+  Glove while 0x14271D is set, and any item that `vendor_stock_levels` (0x2D1580, level
+  data) pairs with this level or one already played (`level_reached`, 0x1D5570).
+- **The table** [data, Veldin's build]: Shock Blaster and Nitro Launcher 1 (Veldin, price
+  0); N60 Storm and Plasma Whip 2 (Florana); Infector and Suck Cannon 3 (Starship
+  Phoenix); Spitting Hydra 4 (Marcadia); Agents of Doom 7 (Annihilation Nation); Flux
+  Rifle 8 (Aquatos); Annihilator and Holo Shield Glove 9 (Tyhrranosis); Disc Blade Gun 11
+  (Obani Gemini); Rift Inducer 13 (Holostar Studios); Qwack-O-Ray 18 (Aridia); RY3NO −2,
+  never. Going Commando's: Miniturret Glove and Lava Gun 8 (Aquatos), Plasma Coil 14
+  (Koros), Bouncer 19 (Qwark's Hideout), Shield Charger 22 (Command Center), sold in the GC
+  list. Other levels' builds may carry another copy of the table; not compared.
+- **Challenge mode** keeps the stock: starting it (0x47F7E0) copies `vendor_stock` aside
+  over the reset (0x4303A0) and back.
+
+### The loyalty rewards [code, data, UYA NTSC, 2026-11-26]
+
+UYA rewards a memory card holding saves of the two earlier games, through the vendor.
+The texts are the game's (Veldin's text table, 0x1DFD40).
+
+- **Reading the card** (`memcard_task`, 0x4304B0, its state 0x14258C): asked for by the
+  read-the-memory-card row, it reads each save (0x2800 bytes) of R&C1 (BASCUS-97199,
+  BESCES-50916, BISCPS-15037) or Going Commando (BASCUS-97268, BESCES-51607, BISCPS-15056,
+  BASCKA-20011) in slot 1, then slot 2, and sets `loyalty_flags` (0x1426A8, saved) from
+  each save's block tagged 10:
+  - an R&C1 save: 0x40, and 0x01 when the block's byte +0x27 is set (what that byte is in
+    R&C1's save isn't read);
+  - a Going Commando save: 0x80, and a bit for each GC gun its block marks (bytes +0x24,
+    +0x25, +0x2D, +0x31, +0x35): 0x20 Plasma Coil, 0x04 Lava Gun, 0x08 Bouncer, 0x02
+    Miniturret Glove, 0x10 Shield Charger.
+- **The discount** (the weapons list, `vendor_lines`, 0x4BE628): bit 0x01 sets
+  `vendor_discount`, 9/10 off every gun and Mega upgrade: "Our records show that at one
+  time you have been employed by Gadgetron! We're pleased to give you a 10% discount on all
+  Gadgetron weapons." With an R&C1 save but no bit: "You do not qualify to receive a
+  discount. Only former Gadgetron employees are eligible". Granting it once unlocks a skin
+  (0x4B7588(5)) with "You unlocked a new skin!", and marks 0x1427C2.
+- **The GC list** (`vendor_gc_mode` 0x244E84, opened as kind 6 or by a kind-3 vendor
+  moby; `vendor_gc_lines`, 0x4BE2F8): only Going Commando's five in the stock, each
+  row's +0x04 saying whether it is owned. A GC gun with its bit set is free
+  (`vendor_gc_free`, row +0x10, price 0): "Going Commando save data found. You got some
+  free weapons!" (or "a free weapon!", or "No free weapons available."). The
+  read-the-memory-card row stays until each listed gun is owned or rewarded
+  (`vendor_gc_rewards`, 0x244EB0).
 
 ### The help measure [code, UYA NTSC, 2026-10-30]
 

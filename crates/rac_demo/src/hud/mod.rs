@@ -1213,12 +1213,18 @@ fn draw_huds(
             flash: hud.flash / layout.ammo_flash_seconds.max(1e-3),
             notice: hud.notice.clone(),
             help,
-            vendor: menu
-                .and_then(|menu| menu.open.as_ref())
-                .zip(arsenal)
-                .map(|(open, arsenal)| {
+            vendor: match menu {
+                Some(VendorMenu {
+                    open: Some(open), ..
+                }) => arsenal.map(|arsenal| {
                     vendor_text(open, arsenal, &armory, bolts.map_or(0, |bolts| bolts.0))
                 }),
+                // UYA's prompt (text 0x856, "△ Activate Vendor"), worded by the demo.
+                Some(menu) if menu.prompt => {
+                    Some(("Quick select: Activate Vendor".to_string(), true))
+                }
+                _ => None,
+            },
         });
     }
 

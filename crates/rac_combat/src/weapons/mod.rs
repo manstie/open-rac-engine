@@ -300,6 +300,7 @@ pub(crate) fn fire_guns(
                     .as_ref()
                     .is_some_and(|health| health.current < health.max),
                 menu: menu.is_some_and(|menu| menu.open.is_some()),
+                prompted: menu.is_some_and(|menu| menu.prompt),
             },
             &mut rng,
         );

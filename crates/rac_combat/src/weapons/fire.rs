@@ -107,6 +107,9 @@ pub struct GunInput<'a> {
     pub hurt: bool,
     /// A menu holds his input: the vendor's.
     pub menu: bool,
+    /// A button prompt shows him (the vendor's), which takes quick select's button, as
+    /// UYA's ring opens only with no prompt up (0x503B68 tests 0x2D1630).
+    pub prompted: bool,
 }
 
 /// The gun in hand's own state, started afresh each time a gun comes out.
@@ -196,8 +199,13 @@ pub fn step(
     // The ring reads the pad as it is, unless the vendor's menu holds it. Once either
     // holds the hero's input, his guns see none.
     let still = PlayerInput::default();
+    let mut unprompted = *gun_input.input;
+    unprompted.held.remove(Action::QuickSelect);
+    unprompted.pressed.remove(Action::QuickSelect);
     let pad = if gun_input.menu {
         &still
+    } else if gun_input.prompted {
+        &unprompted
     } else {
         gun_input.input
     };

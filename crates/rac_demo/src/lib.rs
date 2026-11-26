@@ -2,7 +2,7 @@
 //! the hero (P1.5) and his camera, or a spectator camera to look round it with, and a
 //! melee yard of crates and dummies to hit with the wrench (P1.8) and his guns (P1.9), and
 //! to lock on to; an arena of enemies (P1.11, [`enemy`]) that drop bolts, nanotech and ammo
-//! ([`drops`]); bolt and ammo crates and a vendor's pad (P1.10), whose pickups and sales
+//! ([`drops`]); bolt and ammo crates and a vendor (P1.10), whose pickups and sales
 //! are `rac_combat`'s; the hero's HUD with his guns' quick-select ring (P1.12, [`hud`]);
 //! and his guns' effects (P3.18, [`fx`]) and sounds (P1.13, [`sfx`]).
 //!
@@ -161,6 +161,7 @@ impl Plugin for DemoPlugin {
                 flash_targets,
                 choose_camera.run_if(resource_changed::<DemoSettings>),
                 hide_hero_in_first_person,
+                fade_vendor_screens,
             ),
         )
         .add_systems(
@@ -174,6 +175,38 @@ impl Plugin for DemoPlugin {
             )
                 .run_if(resource_exists::<PickupLooks>),
         );
+    }
+}
+
+/// A vendor's screen, a child of its [`Vendor`].
+#[derive(Component, Debug, Clone, Copy)]
+pub struct VendorScreen;
+
+/// Shows each vendor's screen as faded as its simulation says (`Vendor::screen`).
+fn fade_vendor_screens(
+    vendors: Query<&Vendor>,
+    screens: Query<
+        (&ChildOf, &MeshMaterial3d<StandardMaterial>, &mut Visibility),
+        With<VendorScreen>,
+    >,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    for (parent, material, mut visibility) in screens {
+        let Ok(vendor) = vendors.get(parent.parent()) else {
+            continue;
+        };
+        let shown = vendor.screen.clamp(0.0, 1.0);
+        visibility.set_if_neq(if shown > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if let Some(mut material) = materials.get_mut(&material.0) {
+            let alpha = 0.6 * shown;
+            if material.base_color.alpha() != alpha {
+                material.base_color.set_alpha(alpha);
+            }
+        }
     }
 }
 
@@ -240,24 +273,21 @@ pub fn spawn_demo(
         })
     };
 
+    let mut vendor_bases = Vec::new();
     for (index, piece) in greybox_level().into_iter().enumerate() {
         let material = material_for(piece.surface, index);
         let rail = piece.rail();
         let water = piece.water();
         let (mesh, rotation) = match piece.shape {
-            // A checkpoint or vendor shows as a pad on the ground at its centre.
-            Shape::Box { half_extents }
-                if matches!(piece.surface, Surface::Checkpoint | Surface::Vendor) =>
-            {
-                (
-                    meshes.add(Cuboid::new(
-                        half_extents.x * 1.2,
-                        0.04,
-                        half_extents.z * 1.2,
-                    )),
-                    piece.rotation,
-                )
-            }
+            // A checkpoint shows as a pad on the ground at its centre.
+            Shape::Box { half_extents } if piece.surface == Surface::Checkpoint => (
+                meshes.add(Cuboid::new(
+                    half_extents.x * 1.2,
+                    0.04,
+                    half_extents.z * 1.2,
+                )),
+                piece.rotation,
+            ),
             Shape::Box { half_extents } => (
                 meshes.add(Cuboid::from_size(half_extents * 2.0)),
                 piece.rotation,
@@ -290,7 +320,8 @@ pub fn spawn_demo(
                     });
                 }
                 Surface::Vendor => {
-                    entity.insert(Vendor { half_extents });
+                    entity.insert((Collider::Cuboid { half_extents }, piece.surface.material()));
+                    vendor_bases.push(piece.translation - Vec3::Y * half_extents.y);
                 }
                 surface if surface.is_solid() => {
                     entity.insert((Collider::Cuboid { half_extents }, surface.material()));
@@ -310,6 +341,34 @@ pub fn spawn_demo(
                     .insert(Transform::from_translation(piece.translation).with_rotation(rotation));
             }
         }
+    }
+
+    // Each vendor at the middle of its pedestal's base, its screen 1.95 u above it as UYA
+    // puts its own (class 0x477, `vendor_update`), shown as it fades.
+    let screen_mesh = meshes.add(Cuboid::new(1.3, 0.9, 0.05));
+    for base in vendor_bases {
+        let screen = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.4, 0.8, 1.0, 0.0),
+            emissive: LinearRgba::rgb(0.3, 0.8, 1.4),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        });
+        commands
+            .spawn((
+                Name::new("vendor"),
+                DemoEntity,
+                Vendor::default(),
+                Transform::from_translation(base),
+                Visibility::default(),
+            ))
+            .with_child((
+                VendorScreen,
+                Mesh3d(screen_mesh.clone()),
+                MeshMaterial3d(screen),
+                Transform::from_xyz(0.0, 1.95, 0.0),
+                Visibility::Hidden,
+            ));
     }
 
     let crate_mesh = meshes.add(Cuboid::from_length(2.0 * CRATE_HALF));

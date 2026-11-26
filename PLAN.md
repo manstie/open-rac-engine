@@ -338,7 +338,7 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     readings of those two functions when a gun looks wrong.
   - Open in UYA: what the damage-record flags mean, the rest of the agent's update, the
     Plasma Storm's arc, the Decimator's and Lava Gun's V5 (`weapons.md`, "Next steps" 2
-    and 4); placed pickups' rounds, vendor kind 4, multiplayer's ring; projectiles in
+    and 4); placed pickups' rounds, multiplayer's ring; projectiles in
     traces (spawned mobys a fixed layout can't follow); whether another build fills the
     acid entry the Nitro Launcher's blast (item 0x77) lacks.
   - DL, begun 2026-10-31 (`weapons.md`, "Deadlocked's guns"): the gadget table (0xB0-byte
@@ -513,17 +513,23 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the running world (`VendorMenu`), with gun and Mega prices; the bolt bank and its
     debris cap; UYA's help measure (`rac_hero::HelpMeasure`); their sounds, placeholders
     or the disc's (`openrac/src/gun_sounds.rs`). The demo has each in the yard. Rounds and
-    prices are the game's.
+    prices are the game's. The vendor is UYA's (`vendor.rs`): it wakes and sleeps by the
+    hero's distance, prompts him within 4 u while he faces it, holds quick select's ring
+    off while it prompts, and opens his menu on Triangle once its screen has faded; the
+    demo's is a pedestal with a screen that fades as the game's does, and its HUD words
+    the prompt.
   - Not done: the bank's drops scaled by bolts per active minute (its gate 0x1D6714 by
     the killed moby's +0xB0 isn't understood), the challenge multiplier and the XP bank
     (0x142698); every moby slot taken as free in the debris cap [simplified]; expired
     bolts banked [placeholder]; the hero's armor (UYA scales his damage by it, 1.0 to
     0.2); the help measure's areas; Triangle closing a help message, and voiced help. The
-    vendor: what UYA's vendor moby needs to open its menu and its last special row (not
-    read); the stock growing with the story, the challenge-only five and the 9/10
-    discount (read, not built). The pad opening it on stepping in is the kit's own.
-  - Next step: move the enemies' bolt and nanotech drops and the hero's `Bolts`
-    (`rac_demo/src/drops.rs`) here, or read what UYA's vendor moby needs to open its menu.
+    vendor, read in UYA (`weapons.md`, "The vendor moby", "What the vendor stocks", "The
+    loyalty rewards") but not built: the stock by levels played, the GC list and the
+    9/10 discount; the prompt in the game's place and words (top middle, text 0x856).
+    The vendor's screen is P3.19's. DL's vendor isn't read (`coop.md` has its co-op
+    side).
+  - Next step: P3.19; or move the enemies' bolt and nanotech drops and the hero's
+    `Bolts` (`rac_demo/src/drops.rs`) here.
 - [x] **P1.11** Demo enemies (`rac_demo/src/enemy/`, `assets/enemies.ron`), the demo's
   own, every number a placeholder sized against the hero's: a melee charger and a ranged
   shooter over one pure step (`enemy::brain::step`), with idle, patrol, aggro, attack,
@@ -670,11 +676,6 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Open in the research it leans on: where DL's chained rails put him on the new rail
     (RE.3; the kit starts him at the rail's start).
   - Next step: step 1, with the owner.
-- **Done when:**
-  - The demo plays for 5–10 minutes with gamepad and KB+M, on Windows and Linux.
-  - Remapped bindings persist.
-  - Two players can co-op by IP.
-  - The kit runs inside the sandbox example.
 - [~] **P1.21** Two to four players, by rollback or by state sync (§5, 2026-11-26;
   section 4.2; `docs/netcode.md`, "State sync").
   - Done: `rac_link` split from `rac_net` (the link's channels, the handshake, join
@@ -715,6 +716,11 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Next step: the owner's run on two or three machines (Co-op, "Co-op by" State sync,
     Players 3, Host a game; the others Join with the code), watching heroes, enemies and
     crates; then network ids for things spawned during play.
+- **Done when:**
+  - The demo plays for 5–10 minutes with gamepad and KB+M, on Windows and Linux.
+  - Remapped bindings persist.
+  - Two players can co-op by IP.
+  - The kit runs inside the sandbox example.
   - The RE.6 tolerances pass.
   - No game data is used.
 
@@ -809,6 +815,22 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     Lava Gun's ribbon's scrolling texture; the yaw `whip_link_place` adds in a combo,
     which the kit reads as the hand's travel added to links 1 and 2.
   - Next step: the guns' looks, in the order P1.9's review gives.
+- [~] **P3.19** The vendor's screen from the disc, UYA's (`weapons.md`, "The vendor's
+  screen"), in place of the demo's text box (`rac_demo::hud::vendor_text`), with the
+  demo's own drawing as the placeholder.
+  - Done: read in UYA's code: the screen is widget page 0x48, built from a table of
+    widget records in level data (layout, colours, text numbers); its frame's sprites are
+    2D meshes in a "BE_HW3D" resource in global WAD 7; the texts are the game's (Veldin's
+    table at 0x1DFD40). Screenshots of the real screen on Florana for comparison
+    (`uyantsc-florana-vendor.sh`, kept in `cache/pcsx2/vendor-shots/`).
+  - Not done: the HW3D parts' layout; where the 16-bit image ids (the icons), the font
+    and the text table live on the disc; the icon strip (0x4BD8B8 or 0x4BEB70); the gun's
+    picture, a 3D model in the panel (`openrac/src/gun_models.rs` has the models); reading
+    the widget table from a level's overlay on the disc, or carrying its numbers in a
+    kit layout file.
+  - Next step: read an HW3D part's layout from the type-1 widget's draw method (the
+    method table at 0x26DE30 for the image setter, 0x5147F0's widget class), and parse
+    the resource with a test on synthetic data.
 
 ### Phase 7: Release
 

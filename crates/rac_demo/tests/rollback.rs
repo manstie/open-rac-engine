@@ -10,19 +10,20 @@ use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, math::ops,
     mesh::skinning::SkinnedMeshInverseBindposes, prelude::*, time::TimeUpdateStrategy,
 };
-use rac_combat::pickups::{CrateBlast, PickupSound, PickupSoundKind, VendorSound};
+use rac_combat::pickups::{CrateBlast, PickupSound, PickupSoundKind, VendorMenu, VendorSound};
 use rac_combat::{Armory, Arsenal, Crate, Destroyed, GunEvent, GunEventKind};
 use rac_demo::{Bolts, DemoGunLevel, DemoPlugin, DemoSettings, Enemy, spawn_demo};
 use rac_hero::{
     CameraSetting, FollowCamera, Health, Hero, HeroBody, HeroProfile, HeroRespawned, HeroTuning,
     controller::HeroState,
 };
-use rac_input::{Action, Buttons, LocalPlayer, PlayerInput, PlayerInputs};
+use rac_input::{ANGLE_UNITS_PER_TURN, Action, Buttons, LocalPlayer, PlayerInput, PlayerInputs};
 use rac_net::{
     Answer, Host, Joiner, Link, MemoryNet, NetPlugin, Session, SessionSettings, SessionStatus,
     Terms, end_session, start_session,
 };
 use rac_sim::{ShownReader, SimPlugin, SimSet, SimTick, SimTransform, TICK_HZ};
+use std::f32::consts::{PI, TAU};
 use std::{
     collections::BTreeSet,
     net::SocketAddr,
@@ -222,7 +223,8 @@ fn route(player: usize, guns: usize) -> [Leg; 9] {
         leg(1.5 * side, 14.0, 5.0, all_guns, Doing::Guns),
         leg(7.0 + 1.3 * player as f32, 8.0, 6.0, 120, Doing::Guns),
         leg(7.0 + 1.3 * player as f32, 8.0, 6.0, 90, Doing::Ring),
-        leg(-9.0 + 0.5 * side, 3.0, 0.4, 240, Doing::Shop),
+        // Up to the vendor's pedestal, facing it.
+        leg(VENDOR.x + 2.5, VENDOR.y + 0.8 * side, 0.4, 240, Doing::Shop),
         leg(
             24.0,
             16.0 + 6.0 * player as f32,
@@ -263,6 +265,22 @@ fn steer(world: &mut World, player: usize, to: Vec2, within: f32) -> [i8; 2] {
     let stick = Vec2::new(way.dot(right), way.dot(forward));
     let stick = stick / stick.x.abs().max(stick.y.abs()) * 127.0;
     [stick.x.round() as i8, stick.y.round() as i8]
+}
+
+/// Whether `player`'s vendor menu is open.
+fn vendor_open(world: &mut World, player: usize) -> bool {
+    let mut heroes = world.query::<(&Hero, &VendorMenu)>();
+    heroes
+        .iter(world)
+        .any(|(hero, menu)| hero.player == player && menu.open.is_some())
+}
+
+/// Whether a vendor's prompt showed `player`'s hero last tick.
+fn vendor_prompts(world: &mut World, player: usize) -> bool {
+    let mut heroes = world.query::<(&Hero, &VendorMenu)>();
+    heroes
+        .iter(world)
+        .any(|(hero, menu)| hero.player == player && menu.prompt)
 }
 
 /// What `player` does this tick: the route's leg for the tick, then standing still.
@@ -314,11 +332,14 @@ fn scripted(world: &mut World, player: usize) -> PlayerInput {
             }
         }
         Doing::Shop => match t {
-            // On the pad by now: a rounds row, how many, bought; the next row, again.
+            // Quick select once its prompt shows him opens the menu as its screen fades.
+            _ if t < 125 && vendor_prompts(world, player) => press(Action::QuickSelect),
+            // Open by now: a rounds row, how many, bought; the next row, again.
             130 | 145 | 175 | 190 => press(Action::Jump),
             160 => press(Action::NextWeapon),
-            // Backs out of a count if one is left open, and closes the list.
-            205 | 220 => press(Action::QuickSelect),
+            // Backs out of a count if one is left open, and closes the list: only while
+            // it is open, as with the prompt back a press would open it again.
+            205 | 220 if vendor_open(world, player) => press(Action::QuickSelect),
             _ => {}
         },
         Doing::Ring => {
@@ -341,12 +362,47 @@ fn scripted(world: &mut World, player: usize) -> PlayerInput {
             }
         }
     }
+    // At the vendor without its prompt, he turns the view towards it: in lock-strafe he
+    // faces the way the camera looks, not the way he came. Done shopping, he turns it back
+    // to the arena, where he goes next.
+    let look = match leg.doing {
+        Doing::Shop if t >= 225 => turn_towards(world, player, ARENA),
+        Doing::Shop if arrived && !vendor_prompts(world, player) => {
+            turn_towards(world, player, VENDOR)
+        }
+        _ => 0,
+    };
     PlayerInput {
         move_stick,
+        look: [look, 0],
         held,
         pressed,
         ..default()
     }
+}
+
+/// The middle of the demo vendor's base, x and z.
+const VENDOR: Vec2 = Vec2::new(-9.0, 3.0);
+/// Where the route's last leg heads, x and z.
+const ARENA: Vec2 = Vec2::new(24.0, 16.0);
+
+/// A mouse turn this tick, at most an eighth of a turn, that faces `player`'s hero at `to`.
+fn turn_towards(world: &mut World, player: usize, to: Vec2) -> i16 {
+    let mut heroes = world.query::<(&Hero, &HeroBody)>();
+    let Some((at, yaw)) = heroes
+        .iter(world)
+        .find(|(hero, _)| hero.player == player)
+        .map(|(_, body)| (body.0.position.xz(), body.0.yaw))
+    else {
+        return 0;
+    };
+    let way = to - at;
+    // The controller's basis: yaw 0 faces −z, and more yaw turns him left.
+    let wanted = ops::atan2(-way.x, -way.y);
+    let turn = (wanted - yaw + PI).rem_euclid(TAU) - PI;
+    // Look x turns right, which lowers yaw.
+    let units = -turn / TAU * ANGLE_UNITS_PER_TURN;
+    units.clamp(-8192.0, 8192.0) as i16
 }
 
 fn status(app: &App) -> Option<SessionStatus> {
