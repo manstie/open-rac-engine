@@ -1,5 +1,6 @@
-//! The co-op page (PLAN.md P1.18): hosting a game, or joining one by the join code the
-//! host shares (`crate::coop`).
+//! The co-op page (PLAN.md P1.18, P1.21): how this machine hosts (the model and the number
+//! of players), hosting a game, or joining one by the join code the host shares
+//! (`crate::coop`). A guest plays by the host's model, whatever its own page says.
 //!
 //! Joining reads the host's code, or its address, from the clipboard, since players pass
 //! codes to each other by chat: there is no field to type into, whose letters the menu's
@@ -8,7 +9,9 @@
 use bevy::prelude::*;
 use std::net::SocketAddr;
 
-use super::{MenuCommand, PageRoot, button, label_text, menu_root, subtitle, title};
+use super::{
+    Choice, MenuCommand, PageRoot, button, label_text, menu_root, named_choice, subtitle, title,
+};
 use crate::coop::parse_address;
 use rac_net::code::JoinCode;
 
@@ -26,11 +29,13 @@ pub(super) fn spawn(commands: &mut Commands, notice: &mut CoopNotice) {
         menu_root(Color::srgb(0.05, 0.06, 0.08)),
         children![
             title("Co-op"),
-            subtitle("The host shows a join code. Player 2 copies it, then chooses Join."),
-            button(0, "Host a game", MenuCommand::Host),
-            button(1, "Join with the copied code", MenuCommand::Join),
+            subtitle("The host shows a join code. The others copy it, then choose Join."),
+            named_choice(0, Choice::CoopModel),
+            named_choice(1, Choice::CoopPlayers),
+            button(2, "Host a game", MenuCommand::Host),
+            button(3, "Join with the copied code", MenuCommand::Join),
             label_text("", 18.0, CoopNoticeText),
-            button(2, "Back", MenuCommand::Back),
+            button(4, "Back", MenuCommand::Back),
         ],
     ));
 }

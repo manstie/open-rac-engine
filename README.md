@@ -127,6 +127,9 @@ PlayStation 2 preservation community. We have taken facts or code from these pro
   Daxter*. Our sound engine ports its 989snd sound effects.
 - [PCSX2](https://github.com/PCSX2/pcsx2): the PS2 emulator we reverse engineer with. Our
   probe follows its PINE protocol and its savestate formats.
+- [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx): online co-op for *Super Mario
+  64*'s PC port. Our state-sync co-op follows its design: owners sending state, the
+  nearest player owning what is near, and the host relaying.
 
 None of these projects is affiliated with this one.
 

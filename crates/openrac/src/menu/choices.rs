@@ -1,5 +1,6 @@
 //! The menus' choices, which left and right step through: the hero's model, the game he
-//! moves like and his camera, and the options. Each step is saved in the settings file.
+//! moves like and his camera, how this machine hosts co-op, and the options. Each step is
+//! saved in the settings file.
 
 use bevy::{
     ecs::system::SystemParam,
@@ -14,6 +15,7 @@ use rac_rig::RigModels;
 
 use super::names::KeyNames;
 use crate::camera;
+use crate::coop::{CoopModel, HostSettings};
 use crate::moves::{self, ChosenMoves};
 use crate::options::{
     self, BackendChoice, BackendStart, DisplaySettings, SoundSettings, StartedBackend, WindowChoice,
@@ -25,6 +27,8 @@ pub enum Choice {
     Model,
     Moves,
     Camera,
+    CoopModel,
+    CoopPlayers,
     MouseSpeed,
     InvertLookX,
     InvertLookY,
@@ -47,6 +51,8 @@ impl Choice {
             Choice::Model => "Model",
             Choice::Moves => "Moves",
             Choice::Camera => "Camera",
+            Choice::CoopModel => "Co-op by",
+            Choice::CoopPlayers => "Players",
             Choice::MouseSpeed => "Mouse speed",
             Choice::InvertLookX => "Invert look left and right",
             Choice::InvertLookY => "Invert look up and down",
@@ -178,6 +184,8 @@ pub struct Choices<'w, 's> {
     started: Option<Res<'w, StartedBackend>>,
     adapter: Option<Res<'w, RenderAdapterInfo>>,
     session: Option<Res<'w, rac_net::Session>>,
+    sync: Option<Res<'w, rac_sync::SyncSession>>,
+    host: ResMut<'w, HostSettings>,
 }
 
 impl Choices<'_, '_> {
@@ -191,6 +199,14 @@ impl Choices<'_, '_> {
                 .to_owned(),
             Choice::Moves => self.tuning.0.name.clone(),
             Choice::Camera => camera::label(self.demo.camera, &self.tuning.0),
+            Choice::CoopModel => self.host.model.label().into(),
+            Choice::CoopPlayers => match self.host.model {
+                CoopModel::Rollback => format!(
+                    "{} (rollback's most, for now)",
+                    HostSettings::ROLLBACK_PLAYERS
+                ),
+                CoopModel::StateSync => self.host.players().to_string(),
+            },
             Choice::MouseSpeed => format!(
                 "{:.0}%",
                 self.input.mouse_sensitivity / default_mouse_sensitivity() * 100.0
@@ -232,7 +248,8 @@ impl Choices<'_, '_> {
     pub fn step(&mut self, choice: Choice, forward: bool) {
         // Both co-op players agreed on how the heroes move and see before the session
         // started (`crate::coop`).
-        if self.session.is_some() && matches!(choice, Choice::Moves | Choice::Camera) {
+        let playing = self.session.is_some() || self.sync.is_some();
+        if playing && matches!(choice, Choice::Moves | Choice::Camera) {
             info!("the movement and camera can't change during a co-op game");
             return;
         }
@@ -274,6 +291,40 @@ impl Choices<'_, '_> {
                 self.save(|saved| {
                     saved.hero_camera = choice.map(|setting| camera::name(setting).to_owned());
                 });
+            }
+            Choice::CoopModel => {
+                let all = CoopModel::ALL;
+                let index = all
+                    .iter()
+                    .position(|model| *model == self.host.model)
+                    .unwrap_or(0);
+                let next = if forward {
+                    (index + 1) % all.len()
+                } else {
+                    (index + all.len() - 1) % all.len()
+                };
+                self.host.model = all[next];
+                info!("hosting co-op by {}", self.host.model.name());
+                let host = *self.host;
+                self.save(|saved| saved.coop = host);
+            }
+            Choice::CoopPlayers => {
+                if self.host.model == CoopModel::Rollback {
+                    info!("rollback takes two players for now");
+                    return;
+                }
+                let (fewest, most) = (2, rac_input::MAX_PLAYERS);
+                let current = self.host.players();
+                let next = match forward {
+                    true if current >= most => fewest,
+                    true => current + 1,
+                    false if current <= fewest => most,
+                    false => current - 1,
+                };
+                self.host.players = next as u8;
+                info!("hosting co-op for {next} players");
+                let host = *self.host;
+                self.save(|saved| saved.coop = host);
             }
             Choice::MouseSpeed => {
                 let default = default_mouse_sensitivity();

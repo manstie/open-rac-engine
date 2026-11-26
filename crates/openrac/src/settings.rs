@@ -25,6 +25,8 @@ pub struct Settings {
     pub hero_moves: Option<String>,
     /// The hero camera's setting (`crate::camera`); the game's own if unset.
     pub hero_camera: Option<String>,
+    /// How this machine hosts co-op: the model and the number of players.
+    pub coop: crate::coop::HostSettings,
     /// What the keyboard's layout calls the keys it names otherwise than a US keyboard,
     /// by `KeyCode` (`crate::menu::KeyNames`).
     pub key_names: BTreeMap<String, String>,

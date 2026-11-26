@@ -44,7 +44,7 @@ const STICK_HISTORY: usize = 30;
 /// Ticks of facing kept, as many as UYA's hero keeps (0x1A724C).
 const YAW_HISTORY: usize = 32;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum JumpKind {
     /// From standing.
     Standing,
@@ -81,13 +81,14 @@ impl JumpKind {
 }
 
 /// Which way a shimmy goes, seen from the hero facing the wall.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Side {
     Left,
     Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// Serialisable so state-sync co-op can send it (`rac_sync`, PLAN.md P1.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum HeroState {
     Idle,
     /// Standing to look round with the first-person button, turning with the camera.

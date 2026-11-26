@@ -1,0 +1,20 @@
+[package]
+name = "rac_sync"
+description = "Hero kit: state-sync co-op for up to four players, each peer sending its input and the state of what it owns, through the host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bevy = { workspace = true, features = ["std", "bevy_log"] }
+bincode.workspace = true
+rac_input.workspace = true
+rac_link.workspace = true
+rac_sim.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

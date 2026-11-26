@@ -1,0 +1,183 @@
+//! The whole demo under state-sync co-op (PLAN.md P1.21, `docs/netcode.md`, "State
+//! sync"): a host for three and two guests on a network 2 steps slow, each guest spawning
+//! the level as player 2 of two and spawning it again for the slot the host gives it, as
+//! the app does. The demo runs as the app has it, HUD, rig and effects included, without
+//! a window or a renderer.
+
+use bevy::{
+    asset::AssetPlugin, ecs::system::RunSystemOnce, mesh::skinning::SkinnedMeshInverseBindposes,
+    prelude::*, time::TimeUpdateStrategy,
+};
+use rac_combat::{Armory, Hitpoints};
+use rac_demo::{DemoGunLevel, DemoPlugin, DemoSettings, Enemy, respawn_demo, spawn_demo};
+use rac_hero::{Health, Hero, HeroProfile, HeroTuning};
+use rac_input::{LocalPlayer, PlayerInput, PlayerInputs};
+use rac_link::{Answer, Host, Joiner, Link, MemoryNet, Terms};
+use rac_sim::{SimPlugin, SimTransform, TICK_HZ};
+use rac_sync::{Authority, Owned, SyncSession, SyncSettings, start_sync};
+use std::{net::SocketAddr, time::Duration, time::Instant};
+
+/// A peer's demo, spawned for `players` heroes with this machine's in `local`.
+fn demo_app(local: usize, players: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .init_asset::<SkinnedMeshInverseBindposes>()
+        .init_resource::<UiScale>()
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / TICK_HZ,
+        )))
+        .add_plugins((SimPlugin, DemoPlugin))
+        .init_resource::<PlayerInputs>()
+        .insert_resource(HeroTuning(HeroProfile::uya()))
+        .insert_resource(Armory::uya())
+        .insert_resource(DemoGunLevel(2))
+        .insert_resource(DemoSettings {
+            players,
+            ..default()
+        })
+        .insert_resource(LocalPlayer(local));
+    app.update(); // Startup, and starts the clock.
+    app.world_mut().run_system_once(spawn_demo).unwrap();
+    app
+}
+
+fn address(port: u16) -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], port))
+}
+
+fn terms() -> Terms {
+    Terms {
+        build: "test".into(),
+        rules: 1,
+    }
+}
+
+/// What each player does: walks its own way.
+fn walk(slot: usize) -> PlayerInput {
+    let ways = [[0, 127], [127, 0], [-127, 0]];
+    PlayerInput {
+        move_stick: ways[slot % ways.len()],
+        ..default()
+    }
+}
+
+/// One update of every peer, each with its player's input, then a step of the network.
+fn step(net: &MemoryNet, peers: &mut [App], moving: bool) {
+    for app in peers.iter_mut() {
+        let slot = app.world().resource::<LocalPlayer>().0;
+        let input = if moving {
+            walk(slot)
+        } else {
+            PlayerInput::default()
+        };
+        app.world_mut().resource_mut::<PlayerInputs>().0[slot] = input;
+        app.update();
+    }
+    net.advance();
+}
+
+/// A guest at `port` joins the running game, as `openrac`'s co-op does: spawned as player
+/// 2 of two, then again for the host's slot.
+fn join(net: &MemoryNet, peers: &mut Vec<App>, port: u16) {
+    let link = Link::new(net.endpoint(address(port)));
+    let mut joiner = Joiner::new(link.clone(), address(7000), terms(), Vec::new());
+    let mut guest = demo_app(1, 2);
+    let start = Instant::now();
+    let agreed = loop {
+        assert!(start.elapsed() < Duration::from_secs(30), "no welcome");
+        if let Some(answer) = joiner.poll(Instant::now()) {
+            let Answer::Welcomed(agreed) = answer else {
+                panic!("refused: {answer:?}");
+            };
+            break agreed;
+        }
+        step(net, peers, true);
+    };
+    if (agreed.slot, agreed.players) != (1, 2) {
+        guest.world_mut().resource_mut::<LocalPlayer>().0 = agreed.slot;
+        guest.world_mut().resource_mut::<DemoSettings>().players = agreed.players;
+        respawn_demo(guest.world_mut());
+    }
+    let session = SyncSession::guest(link, &agreed, SyncSettings::default()).unwrap();
+    start_sync(guest.world_mut(), session);
+    peers.push(guest);
+}
+
+fn heroes(app: &mut App) -> Vec<(usize, Vec3, u32)> {
+    let mut query = app.world_mut().query::<(&Hero, &SimTransform, &Health)>();
+    let mut heroes: Vec<_> = query
+        .iter(app.world())
+        .map(|(hero, transform, health)| (hero.player, transform.translation, health.current))
+        .collect();
+    heroes.sort_by_key(|(player, ..)| *player);
+    heroes
+}
+
+#[test]
+fn three_players_play_the_demo_by_state_sync() {
+    let net = MemoryNet::new(2, 0.0, 31);
+    let link = Link::new(net.endpoint(address(7000)));
+    let handshake = Host::new(link.clone(), terms(), Vec::new()).with_players(3);
+    let mut host = demo_app(0, 3);
+    start_sync(
+        host.world_mut(),
+        SyncSession::host(link, handshake, &[], SyncSettings::default()),
+    );
+    let mut peers = vec![host];
+    for _ in 0..20 {
+        step(&net, &mut peers, true);
+    }
+    // The second joins a game under way, as player 2; the third as player 3, spawning
+    // the level again for three.
+    join(&net, &mut peers, 7001);
+    join(&net, &mut peers, 7002);
+    assert_eq!(peers[2].world().resource::<LocalPlayer>().0, 2);
+    for _ in 0..60 {
+        step(&net, &mut peers, true);
+    }
+    // The host's hero is hurt on the host alone; the others hear of it.
+    let mut query = peers[0].world_mut().query::<(&Hero, &mut Health)>();
+    for (hero, mut health) in query.iter_mut(peers[0].world_mut()) {
+        if hero.player == 0 {
+            health.current = 2;
+        }
+    }
+    for _ in 0..30 {
+        step(&net, &mut peers, false);
+    }
+
+    let seen: Vec<_> = peers.iter_mut().map(heroes).collect();
+    assert_eq!(seen[0].len(), 3);
+    for slot in 0..3 {
+        let own = seen[slot][slot];
+        let start = Vec3::X * 1.5 * slot as f32;
+        assert!(own.1.distance(start) > 1.0, "player {slot} didn't move");
+        for (peer, heroes) in seen.iter().enumerate() {
+            assert_eq!(heroes[slot], own, "player {slot}'s hero on peer {peer}");
+        }
+    }
+    assert_eq!(seen[1][0].2, 2);
+    for app in &mut peers {
+        assert_eq!(
+            app.world().resource::<SyncSession>().present_slots(),
+            [0, 1, 2]
+        );
+        let world = app.world_mut();
+        // Every enemy is the nearest player's, and the dummies and crates the host's.
+        let mut enemies = world.query_filtered::<&Authority, With<Enemy>>();
+        let enemies: Vec<Authority> = enemies.iter(world).copied().collect();
+        assert!(!enemies.is_empty());
+        assert!(enemies.iter().all(|kind| *kind == Authority::Nearest));
+        let mut targets =
+            world.query_filtered::<(&Authority, Has<Owned>), (With<Hitpoints>, Without<Enemy>)>();
+        let is_host = world.resource::<SyncSession>().is_host();
+        assert!(
+            targets
+                .iter(world)
+                .all(|(kind, owned)| *kind == Authority::Host && owned == is_host)
+        );
+    }
+}

@@ -1,12 +1,12 @@
 //! How a session's packets travel: over UDP ([`UdpLink`]), IPv4 and IPv6 at once, or
 //! through memory with chosen delays and losses for tests ([`MemoryNet`]).
 //!
-//! Each datagram starts with a tag byte, so `ggrs`'s own packets and the handshake's
-//! ([`crate::handshake`]) share one port. STUN's ([`crate::stun`]) come untagged, and are
-//! told apart by the magic cookie every STUN message carries.
+//! Each datagram starts with a tag byte naming its [`Channel`], so the handshake's packets
+//! ([`crate::handshake`]) and those of whichever model runs the session (`rac_net`'s
+//! rollback, `rac_sync`'s state sync) share one port. STUN's ([`crate::stun`]) come
+//! untagged, and are told apart by the magic cookie every STUN message carries.
 
 use bevy::log::{debug, warn};
-use ggrs::{Message, NonBlockingSocket};
 use std::{
     collections::{BTreeSet, VecDeque},
     io,
@@ -14,10 +14,36 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-const GGRS_TAG: u8 = 1;
-const CONTROL_TAG: u8 = 2;
-/// Larger than any packet either side sends; `ggrs` keeps its own under about 500 bytes.
+/// Larger than any packet a session sends: `ggrs` keeps its own under about 500 bytes,
+/// and `rac_sync` its own under [`MAX_PAYLOAD`].
 const MAX_PACKET: usize = 4096;
+/// The most a channel's packet should carry, so it crosses the internet unfragmented
+/// whatever the path's MTU.
+pub const MAX_PAYLOAD: usize = 1200;
+
+/// Whose a tagged packet is. The values are the tag bytes on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Channel {
+    /// `ggrs`'s, for a rollback session (`rac_net`).
+    Rollback = 1,
+    /// The handshake's, before and during a session.
+    Control = 2,
+    /// A state-sync session's (`rac_sync`).
+    Sync = 3,
+}
+
+impl Channel {
+    const ALL: [Channel; 3] = [Channel::Rollback, Channel::Control, Channel::Sync];
+
+    fn from_tag(tag: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|channel| *channel as u8 == tag)
+    }
+
+    fn index(self) -> usize {
+        self as usize - 1
+    }
+}
 
 /// Something packets go out of and come in through: a socket, or a test's memory.
 pub trait Transport: Send + Sync + 'static {
@@ -26,8 +52,9 @@ pub trait Transport: Send + Sync + 'static {
     fn receive(&mut self) -> Vec<(SocketAddr, Vec<u8>)>;
 }
 
-/// A link to the other peers, shared between the handshake and the `ggrs` session, which
-/// each take their own packets from it. Cloning it gives another handle to the same link.
+/// A link to the other peers, shared between the handshake and the session, which each
+/// take their own channel's packets from it. Cloning it gives another handle to the same
+/// link.
 #[derive(Clone)]
 pub struct Link {
     inner: Arc<Mutex<Inner>>,
@@ -35,8 +62,7 @@ pub struct Link {
 
 struct Inner {
     transport: Box<dyn Transport>,
-    ggrs: Vec<(SocketAddr, Message)>,
-    control: VecDeque<(SocketAddr, Vec<u8>)>,
+    channels: [VecDeque<(SocketAddr, Vec<u8>)>; Channel::ALL.len()],
     stun: Vec<(SocketAddr, Vec<u8>)>,
 }
 
@@ -45,8 +71,7 @@ impl Link {
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 transport: Box::new(transport),
-                ggrs: Vec::new(),
-                control: VecDeque::new(),
+                channels: Default::default(),
                 stun: Vec::new(),
             })),
         }
@@ -59,19 +84,29 @@ impl Link {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
-    /// Sends one of the handshake's packets.
-    pub fn send_control(&self, to: SocketAddr, bytes: &[u8]) {
+    /// Sends `bytes` on `channel`.
+    pub fn send(&self, channel: Channel, to: SocketAddr, bytes: &[u8]) {
         let mut packet = Vec::with_capacity(bytes.len() + 1);
-        packet.push(CONTROL_TAG);
+        packet.push(channel as u8);
         packet.extend_from_slice(bytes);
         self.lock().transport.send(to, &packet);
     }
 
-    /// The handshake's packets that have arrived.
-    pub fn take_control(&self) -> Vec<(SocketAddr, Vec<u8>)> {
+    /// The packets on `channel` that have arrived, without their tag.
+    pub fn take(&self, channel: Channel) -> Vec<(SocketAddr, Vec<u8>)> {
         let mut inner = self.lock();
         inner.pump();
-        inner.control.drain(..).collect()
+        inner.channels[channel.index()].drain(..).collect()
+    }
+
+    /// Sends one of the handshake's packets.
+    pub fn send_control(&self, to: SocketAddr, bytes: &[u8]) {
+        self.send(Channel::Control, to, bytes);
+    }
+
+    /// The handshake's packets that have arrived.
+    pub fn take_control(&self) -> Vec<(SocketAddr, Vec<u8>)> {
+        self.take(Channel::Control)
     }
 
     /// Sends `bytes` as they are, untagged: a STUN request.
@@ -88,40 +123,24 @@ impl Link {
 }
 
 impl Inner {
-    /// Sorts what has arrived into the queues, dropping anything malformed.
+    /// Sorts what has arrived into the queues, dropping anything untagged that isn't
+    /// STUN's.
     fn pump(&mut self) {
         for (from, packet) in self.transport.receive() {
-            // A STUN answer's first byte is 1, `ggrs`'s tag, but no tagged packet carries
-            // STUN's cookie where STUN does.
+            // A STUN answer's first byte is 1, the rollback channel's tag, but no tagged
+            // packet carries STUN's cookie where STUN does.
             if crate::stun::is_stun(&packet) {
                 self.stun.push((from, packet));
                 continue;
             }
-            match packet.split_first() {
-                Some((&GGRS_TAG, body)) => match bincode::deserialize::<Message>(body) {
-                    Ok(message) => self.ggrs.push((from, message)),
-                    Err(error) => warn!("dropped a malformed packet from {from}: {error}"),
-                },
-                Some((&CONTROL_TAG, body)) => self.control.push_back((from, body.to_vec())),
-                _ => {}
+            if let Some((&tag, body)) = packet.split_first()
+                && let Some(channel) = Channel::from_tag(tag)
+            {
+                self.channels[channel.index()].push_back((from, body.to_vec()));
+            } else {
+                debug!("dropped an untagged packet from {from}");
             }
         }
-    }
-}
-
-impl NonBlockingSocket<SocketAddr> for Link {
-    fn send_to(&mut self, message: &Message, to: &SocketAddr) {
-        let mut packet = vec![GGRS_TAG];
-        // Serialising into a `Vec` can't fail.
-        if bincode::serialize_into(&mut packet, message).is_ok() {
-            self.lock().transport.send(*to, &packet);
-        }
-    }
-
-    fn receive_all_messages(&mut self) -> Vec<(SocketAddr, Message)> {
-        let mut inner = self.lock();
-        inner.pump();
-        std::mem::take(&mut inner.ggrs)
     }
 }
 

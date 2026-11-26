@@ -50,7 +50,7 @@ const LOST_BELOW: f32 = 20.0;
 /// the hero while turning to him.
 const CLOSE_ENOUGH: f32 = 0.75;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum EnemyState {
     Idle,
     Patrol,

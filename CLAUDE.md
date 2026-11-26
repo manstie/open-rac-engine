@@ -155,6 +155,7 @@ Development is native, with no container.
 | `cargo run -- --demo --gun-level 5` | Gives the hero's guns that level (1–8) at the start; `--plain-colours` adds a sandy floor and a tone mapping that keeps effects' colours, for comparing them with the game's. |
 | `cargo run -- --demo --record-input x.orin`, then `--replay-input x.orin` | Records every tick's input, then replays it. `--settings <file>` keeps test runs out of the real settings file. |
 | `cargo run -- --host` on one machine, `cargo run -- --join CODE` (or `HOST[:PORT]`) on the other | Direct-IP co-op (UDP port 26450 unless given; the main menu's Co-op page hosts, or joins with a code on the clipboard): the host is player 1, the guest player 2. Each shows its join code (its public IPv4 and IPv6 and LAN addresses) and copies it; the host asks its router to forward the port (PCP, NAT-PMP or UPnP; `--no-port-mapping` doesn't), and where it won't, pastes the guest's code with Ctrl+V to punch through to it. `--input-delay N` sets the ticks of input delay (2). `--sync-test` plays both heroes on one machine, rolling every tick back 7 ticks and checking it comes out the same. How rollback works, and the rules simulation code follows for it: `docs/netcode.md`. |
+| `cargo run -- --host --coop state-sync --players 3`, then `--join CODE` on each other machine | Co-op by state sync (`rac_sync`) for two to four: the host plays at once and the others join while it does, as players 2, 3 and 4. `--coop` and `--players` are the host's settings (the Co-op page has them too, saved in `settings.toml`); guests take the host's. How state sync works: `docs/netcode.md`, "State sync". |
 | `cargo fmt --all` | Formats the code. |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lints, with warnings as errors. |
 | `cargo test --workspace` | Runs the tests. |
@@ -196,8 +197,8 @@ add `--every-tick`, which runs one tick per frame drawn (slowed down, with every
 - **Keep Bevy out of the disc crates:** `rac_iso`, `rac_formats` and `rac_audio` must not
   depend on it.
 - **The hero kit is ISO-free:** `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`,
-  `rac_combat`, `rac_net` and `rac_demo` never depend on the disc crates, so other Bevy
-  projects can reuse them as plain plugins (PLAN P1.16).
+  `rac_combat`, `rac_link`, `rac_net`, `rac_sync` and `rac_demo` never depend on the disc
+  crates, so other Bevy projects can reuse them as plain plugins (PLAN P1.16).
   They ask Bevy only for the features they use (the workspace turns Bevy's defaults off;
   `openrac` turns them on), keep collision behind the kit's own interface, and keep their
   configuration in RON assets.

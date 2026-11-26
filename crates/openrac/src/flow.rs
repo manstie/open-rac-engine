@@ -8,7 +8,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use rac_input::{Action, ActionState, InputRecorder, InputRecording, InputSource, reset_inputs};
-use rac_sim::{SimRng, SimTick};
+use rac_sim::{SimIds, SimRng, SimTick};
 use std::path::PathBuf;
 
 #[derive(States, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,9 +91,13 @@ fn boot(
     });
 }
 
-fn start_level(mut tick: ResMut<SimTick>, mut rng: ResMut<SimRng>) {
+/// Every level starts the same: at tick 0, with the seeded RNG, and its entities numbered
+/// from the start, so a co-op peer's numbers match the others' however many levels each
+/// played before (`rac_sync` matches things by number).
+fn start_level(mut tick: ResMut<SimTick>, mut rng: ResMut<SimRng>, mut ids: ResMut<SimIds>) {
     *tick = SimTick(0);
     *rng = SimRng::new(DEMO_SEED, 0);
+    *ids = SimIds::default();
 }
 
 fn start_game_clock(mut time: ResMut<Time<Virtual>>) {
@@ -102,8 +106,12 @@ fn start_game_clock(mut time: ResMut<Time<Virtual>>) {
 
 /// Pauses the game behind the menus, unless a co-op session runs: the other player plays
 /// on (`crate::coop`).
-fn stop_game_clock(mut time: ResMut<Time<Virtual>>, session: Option<Res<rac_net::Session>>) {
-    if session.is_none() {
+fn stop_game_clock(
+    mut time: ResMut<Time<Virtual>>,
+    session: Option<Res<rac_net::Session>>,
+    sync: Option<Res<rac_sync::SyncSession>>,
+) {
+    if session.is_none() && sync.is_none() {
         time.pause();
     }
 }

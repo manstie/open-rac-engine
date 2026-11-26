@@ -4575,6 +4575,7 @@ dependencies = [
  "rac_net",
  "rac_rig",
  "rac_sim",
+ "rac_sync",
  "ron",
  "serde",
  "thiserror 2.0.21",
@@ -4953,9 +4954,11 @@ dependencies = [
  "rac_combat",
  "rac_hero",
  "rac_input",
+ "rac_link",
  "rac_net",
  "rac_rig",
  "rac_sim",
+ "rac_sync",
  "ron",
  "serde",
  "thiserror 2.0.21",
@@ -5003,19 +5006,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "rac_link"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bincode",
+ "igd-next",
+ "serde",
+ "socket2",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rac_net"
 version = "0.1.0"
 dependencies = [
  "bevy",
  "bincode",
  "ggrs",
- "igd-next",
  "rac_input",
+ "rac_link",
  "rac_sim",
- "serde",
- "socket2",
  "thiserror 2.0.21",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5034,6 +5047,19 @@ name = "rac_sim"
 version = "0.1.0"
 dependencies = [
  "bevy",
+]
+
+[[package]]
+name = "rac_sync"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bincode",
+ "rac_input",
+ "rac_link",
+ "rac_sim",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

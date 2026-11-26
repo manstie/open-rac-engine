@@ -1,9 +1,18 @@
-//! Direct-IP co-op in the demo (PLAN.md P1.18): hosting, joining, and a local sync test.
+//! Direct-IP co-op in the demo (PLAN.md P1.18, P1.21): hosting, joining, and a local sync
+//! test. The host chooses the model ([`HostSettings`]), which the guests take from its
+//! welcome:
 //!
-//! The level spawns with both heroes and waits at its first tick while the peers shake
-//! hands (`rac_net::handshake`); then a `rac_net::Session` runs the ticks. The host is
-//! player 1, the guest player 2. The game clock keeps running behind the pause menu
-//! during a session, since the other player plays on.
+//! - **Rollback**, for two: the level spawns with both heroes and waits at its first tick
+//!   while the peers shake hands (`rac_link::handshake`); then a `rac_net::Session` runs
+//!   the ticks. The host is player 1, the guest player 2.
+//! - **State sync**, for two to four: the host plays at once, and guests join while it
+//!   does, each into the next slot; a `rac_sync::SyncSession` sends each peer's state
+//!   and relays it through the host (`rac_demo`'s `sync` says who owns what). A guest
+//!   spawns the level for player 2 of two, and spawns it again if the host's welcome
+//!   says otherwise.
+//!
+//! The game clock keeps running behind the pause menu during a session, since the others
+//! play on.
 //!
 //! Meanwhile each side learns where it can be reached, by IPv4 and IPv6, and shows it as a
 //! join code (D8), copied to the clipboard: the guest joins by the host's code or address.
@@ -16,7 +25,7 @@ use bevy::{
 };
 use rac_demo::DemoSettings;
 use rac_hero::{FollowCamera, HeroTuning};
-use rac_input::{LocalPlayer, PlayerInput};
+use rac_input::{LocalPlayer, MAX_PLAYERS, PlayerInput, PlayerInputs};
 use rac_net::{
     Answer, Host, Joiner, Link, NetPlugin, Session, SessionEvent, SessionSettings, SessionStatus,
     Terms, UdpLink,
@@ -26,7 +35,9 @@ use rac_net::{
     start_session,
     stun::{self, StunQuery},
 };
-use rac_sim::StateHasher;
+use rac_sim::{SimSet, StateHasher};
+use rac_sync::{SyncEvent, SyncSession, SyncSettings, end_sync, start_sync};
+use serde::{Deserialize, Serialize};
 use std::{
     net::{SocketAddr, ToSocketAddrs},
     thread::JoinHandle,
@@ -40,6 +51,83 @@ use crate::{
 
 /// The port a host listens on unless told otherwise.
 pub const DEFAULT_PORT: u16 = 26450;
+
+/// How co-op keeps the players' games alike: the host's choice (PLAN.md §5, 2026-11-26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CoopModel {
+    /// Every peer simulates everything from everyone's input (`rac_net`): exact, but each
+    /// waits on the slowest. Two players so far.
+    #[default]
+    Rollback,
+    /// Each thing's owner sends its state (`rac_sync`): two to four players, and joining a
+    /// game under way.
+    StateSync,
+}
+
+impl CoopModel {
+    pub const ALL: [CoopModel; 2] = [CoopModel::Rollback, CoopModel::StateSync];
+
+    /// Its name on the command line and in the settings file.
+    pub fn name(self) -> &'static str {
+        match self {
+            CoopModel::Rollback => "rollback",
+            CoopModel::StateSync => "state-sync",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CoopModel::Rollback => "Rollback",
+            CoopModel::StateSync => "State sync",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|model| model.name() == name)
+    }
+
+    /// Its byte in the host's welcome.
+    fn code(self) -> u8 {
+        self as u8
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|model| model.code() == code)
+    }
+}
+
+/// The host's co-op settings, saved in the settings file and chosen on the Co-op page.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HostSettings {
+    pub model: CoopModel,
+    /// Players the game takes, the host included: 2 to `MAX_PLAYERS`. Rollback takes two
+    /// whatever this says, until it relays a guest's input to the others (P1.21).
+    pub players: u8,
+}
+
+impl Default for HostSettings {
+    fn default() -> Self {
+        Self {
+            model: CoopModel::Rollback,
+            players: 2,
+        }
+    }
+}
+
+impl HostSettings {
+    /// The most players rollback takes so far.
+    pub const ROLLBACK_PLAYERS: usize = 2;
+
+    /// The players a game hosted now takes.
+    pub fn players(&self) -> usize {
+        match self.model {
+            CoopModel::Rollback => Self::ROLLBACK_PLAYERS,
+            CoopModel::StateSync => usize::from(self.players).clamp(2, MAX_PLAYERS),
+        }
+    }
+}
 
 /// How this run plays: alone, or with someone.
 #[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
@@ -56,11 +144,13 @@ pub enum CoopChoice {
 }
 
 impl CoopChoice {
-    /// The player slot this machine plays, and how many heroes the level has.
-    pub fn slots(&self) -> (usize, usize) {
+    /// The player slot this machine plays, and how many heroes the level has. A guest
+    /// takes player 2 of two until the host's welcome says otherwise.
+    pub fn slots(&self, host: &HostSettings) -> (usize, usize) {
         match self {
             CoopChoice::Alone => (0, 1),
-            CoopChoice::Host(_) | CoopChoice::SyncTest => (0, 2),
+            CoopChoice::Host(_) => (0, host.players()),
+            CoopChoice::SyncTest => (0, 2),
             CoopChoice::Join(_) => (1, 2),
         }
     }
@@ -129,17 +219,32 @@ fn release_ticks(world: &mut World) {
     }
 }
 
+fn paused(world: &World) -> bool {
+    world
+        .get_resource::<State<Pause>>()
+        .is_some_and(|pause| *pause.get() == Pause::Paused)
+}
+
 /// The local player's input, neutral while the pause menu is open: the session plays on
 /// behind it, and the menu's keys mustn't move the hero.
 fn coop_input(world: &mut World, player: usize) -> PlayerInput {
     let input = device_input(world, player);
-    let paused = world
-        .get_resource::<State<Pause>>()
-        .is_some_and(|pause| *pause.get() == Pause::Paused);
-    if paused {
+    if paused(world) {
         PlayerInput::default()
     } else {
         input
+    }
+}
+
+/// [`coop_input`]'s rule in a state-sync game, whose local input comes from the devices
+/// as when playing alone: neutral behind the pause menu.
+fn quiet_while_paused(world: &mut World) {
+    if !paused(world) {
+        return;
+    }
+    let local = world.resource::<LocalPlayer>().0;
+    if let Some(input) = world.resource_mut::<PlayerInputs>().0.get_mut(local) {
+        *input = PlayerInput::default();
     }
 }
 
@@ -154,6 +259,14 @@ impl Plugin for CoopPlugin {
         app.add_plugins(NetPlugin)
             .init_resource::<CoopChoice>()
             .init_resource::<CoopSettings>()
+            .init_resource::<HostSettings>()
+            .add_systems(
+                FixedUpdate,
+                quiet_while_paused
+                    .after(SimSet::Input)
+                    .before(SimSet::World)
+                    .run_if(resource_exists::<SyncSession>),
+            )
             .add_systems(
                 OnEnter(AppState::InGame),
                 (
@@ -181,10 +294,11 @@ impl Plugin for CoopPlugin {
 /// Which hero is this machine's, and how many there are, before the level spawns.
 fn choose_slots(
     choice: Res<CoopChoice>,
+    host: Res<HostSettings>,
     mut local: ResMut<LocalPlayer>,
     mut demo: ResMut<DemoSettings>,
 ) {
-    let (slot, players) = choice.slots();
+    let (slot, players) = choice.slots(&host);
     local.0 = slot;
     demo.players = players;
 }
@@ -204,9 +318,10 @@ fn terms(tuning: &HeroTuning, armory: &rac_combat::Armory, level: rac_demo::Demo
     }
 }
 
-/// The local player's choices the other peer needs: their camera setting.
-fn setup(demo: &DemoSettings) -> Vec<u8> {
-    vec![camera::code(demo.camera)]
+/// The local player's choices the other peers need: their camera setting, and, from the
+/// host, the co-op model, which the guests take.
+fn setup(demo: &DemoSettings, model: CoopModel) -> Vec<u8> {
+    vec![camera::code(demo.camera), model.code()]
 }
 
 /// Starts the sync test, or the handshake, once the level has spawned.
@@ -230,7 +345,8 @@ fn begin(world: &mut World) {
         world.resource::<rac_combat::Armory>(),
         *world.resource::<rac_demo::DemoGunLevel>(),
     );
-    let setup = setup(world.resource::<DemoSettings>());
+    let host_settings = *world.resource::<HostSettings>();
+    let setup = setup(world.resource::<DemoSettings>(), host_settings.model);
     // IPv6 as well where this machine has a way to the IPv6 internet.
     let ipv6 = local_address(0, true).is_some();
     let port = match choice {
@@ -249,7 +365,7 @@ fn begin(world: &mut World) {
     world.insert_resource(Reach::new(link.clone(), &bound));
     let connecting = match choice {
         CoopChoice::Host(port) => {
-            info!("hosting on UDP port {port}: waiting for player 2");
+            let players = host_settings.players();
             let local =
                 local_address(port, false).filter(|_| !world.contains_resource::<NoPortMapping>());
             world.insert_resource(match local {
@@ -258,10 +374,18 @@ fn begin(world: &mut World) {
                 }
                 None => PortMapping::Unmapped,
             });
-            Connecting::Host {
-                host: Host::new(link.clone(), terms, setup),
-                link,
+            let host = Host::new(link.clone(), terms, setup).with_players(players);
+            if host_settings.model == CoopModel::StateSync {
+                // The host plays at once; guests join while it does.
+                info!("hosting {players} players by state sync on UDP port {port}");
+                start_sync(
+                    world,
+                    SyncSession::host(link, host, &[], SyncSettings::default()),
+                );
+                return;
             }
+            info!("hosting on UDP port {port}: waiting for player 2");
+            Connecting::Host { host, link }
         }
         CoopChoice::Join(hosts) => {
             // Only the families this machine has a socket for.
@@ -306,6 +430,18 @@ fn connect(world: &mut World) {
         world.insert_resource(connecting);
         return;
     };
+    // The host's model, which a guest takes.
+    let model = agreed
+        .peer_setup
+        .get(1)
+        .and_then(|&code| CoopModel::from_code(code))
+        .unwrap_or_default();
+    if model == CoopModel::StateSync
+        && let Connecting::Join { link, .. } = connecting
+    {
+        join_by_state_sync(world, link, &agreed);
+        return;
+    }
     let expected = world.resource::<LocalPlayer>().0;
     if agreed.slot != expected {
         error!(
@@ -315,18 +451,7 @@ fn connect(world: &mut World) {
         return;
     }
     // The other player's camera, as they chose it.
-    let others = agreed
-        .peer_setup
-        .first()
-        .and_then(|&code| camera::from_code(code))
-        .unwrap_or(None);
-    world.resource_mut::<DemoSettings>().others_camera = others;
-    let mut cameras = world.query::<&mut FollowCamera>();
-    for mut camera in cameras.iter_mut(world) {
-        if camera.player != expected {
-            camera.setting = others;
-        }
-    }
+    others_camera(world, &agreed);
     let settings = world.resource::<CoopSettings>().0;
     let (link, host) = match connecting {
         Connecting::Host { host, link } => (link, Some(host)),
@@ -341,6 +466,51 @@ fn connect(world: &mut World) {
             start_session(world, session.with_local_input(coop_input));
         }
         Err(error) => error!("couldn't start the session: {error}; playing alone"),
+    }
+}
+
+/// The other players' camera, as the host chose it: the guests don't hear each other's.
+fn others_camera(world: &mut World, agreed: &rac_net::Agreed) {
+    let others = agreed
+        .peer_setup
+        .first()
+        .and_then(|&code| camera::from_code(code))
+        .unwrap_or(None);
+    world.resource_mut::<DemoSettings>().others_camera = others;
+    let local = world.resource::<LocalPlayer>().0;
+    let mut cameras = world.query::<&mut FollowCamera>();
+    for mut camera in cameras.iter_mut(world) {
+        if camera.player != local {
+            camera.setting = others;
+        }
+    }
+}
+
+/// A guest welcomed into a state-sync game: it spawns the level again if the host's slot
+/// for it or its number of players isn't the two it spawned for, then plays.
+fn join_by_state_sync(world: &mut World, link: Link, agreed: &rac_net::Agreed) {
+    let players = agreed.players.min(MAX_PLAYERS);
+    let spawned = (
+        world.resource::<LocalPlayer>().0,
+        world.resource::<DemoSettings>().players,
+    );
+    others_camera(world, agreed);
+    if spawned != (agreed.slot, players) {
+        world.resource_mut::<LocalPlayer>().0 = agreed.slot;
+        world.resource_mut::<DemoSettings>().players = players;
+        rac_demo::respawn_demo(world);
+    }
+    world.remove_resource::<Reach>();
+    release_ticks(world);
+    match SyncSession::guest(link, agreed, SyncSettings::default()) {
+        Ok(session) => {
+            info!(
+                "playing by state sync as player {} of {players}",
+                agreed.slot + 1
+            );
+            start_sync(world, session);
+        }
+        Err(error) => error!("couldn't join: {error}; playing alone"),
     }
 }
 
@@ -515,6 +685,7 @@ fn swap_codes(
     clipboard: Option<ResMut<Clipboard>>,
     mut reach: ResMut<Reach>,
     mut connecting: Option<ResMut<Connecting>>,
+    mut sync: Option<ResMut<SyncSession>>,
 ) {
     // Let go in the same frame still counts: a quick press can come in one frame.
     let ctrls = [KeyCode::ControlLeft, KeyCode::ControlRight];
@@ -546,11 +717,16 @@ fn swap_codes(
         reach.pasted = Some("That is your own code: paste the other player's".to_owned());
         return;
     }
-    match connecting.as_deref_mut() {
-        Some(Connecting::Host { host, .. }) => {
+    match (connecting.as_deref_mut(), sync.as_deref_mut()) {
+        (Some(Connecting::Host { host, .. }), _) => {
             info!("punching through to player 2 at {:?}", code.0);
             host.punch_to(code.0);
             reach.pasted = Some("Reaching player 2...".to_owned());
+        }
+        (_, Some(session)) if session.is_host() => {
+            info!("punching through to a joining player at {:?}", code.0);
+            session.punch_to(code.0);
+            reach.pasted = Some("Reaching the joining player...".to_owned());
         }
         _ => {
             reach.pasted = Some("Only the host needs the other player's code".to_owned());
@@ -558,8 +734,16 @@ fn swap_codes(
     }
 }
 
-/// Ends the session when the other player leaves, so this one plays on alone.
+/// Ends the session when the other player leaves, or a state-sync guest loses the host,
+/// so this one plays on alone.
 fn follow_session(world: &mut World) {
+    let host_lost = world
+        .get_resource_mut::<Messages<SyncEvent>>()
+        .is_some_and(|mut events| events.drain().any(|event| event == SyncEvent::HostLost));
+    if host_lost {
+        end_sync(world);
+        world.insert_resource(Left);
+    }
     let left = world
         .resource_mut::<Messages<SessionEvent>>()
         .drain()
@@ -578,6 +762,48 @@ fn follow_session(world: &mut World) {
 #[derive(Resource)]
 struct Left;
 
+/// The lines under a waiting game's status saying where this machine can be reached.
+fn reach_lines(reach: &Reach, hosting: bool) -> String {
+    let mut text = String::new();
+    match reach.code.as_deref() {
+        // Three dots, as the default font has no ellipsis.
+        None => text.push_str("\nFinding your join code..."),
+        Some("") => {}
+        Some(code) => {
+            text.push_str(&format!("\nYour join code: {code} (copied; Ctrl+C again)"));
+            text.push_str(match hosting {
+                true if reach.forwarded => "\nGive it to the others: your router forwards the port",
+                true => "\nGive it to the others, and paste a joiner's here with Ctrl+V",
+                false => "\nIf the host can't be reached, give it to them",
+            });
+        }
+    }
+    if let Some(pasted) = &reach.pasted {
+        text.push_str(&format!("\n{pasted}"));
+    }
+    text
+}
+
+/// A state-sync game's status: who is playing, and, while the host's game has room, its
+/// code.
+fn sync_status(session: &SyncSession, reach: Option<&Reach>) -> String {
+    let playing = session.present_slots();
+    let mut text = format!(
+        "Player {} of {}: {} playing",
+        session.slot() + 1,
+        session.players(),
+        playing.len()
+    );
+    if session.is_host()
+        && !session.is_full()
+        && let Some(reach) = reach
+    {
+        text.push_str(&reach_lines(reach, true));
+    }
+    text
+}
+
+#[allow(clippy::too_many_arguments)]
 fn show_status(
     mut commands: Commands,
     choice: Res<CoopChoice>,
@@ -586,6 +812,7 @@ fn show_status(
     refused: Option<Res<Refused>>,
     left: Option<Res<Left>>,
     session: Option<Res<Session>>,
+    sync: Option<Res<SyncSession>>,
     reach: Option<Res<Reach>>,
     mut lines: Query<(Entity, &mut Text), With<StatusLine>>,
 ) {
@@ -593,33 +820,16 @@ fn show_status(
         Some(format!("The host refused: {}", refused.0))
     } else if left.is_some() {
         Some("The other player left".to_owned())
+    } else if let Some(sync) = &sync {
+        Some(sync_status(sync, reach.as_deref()))
     } else if connecting.is_some() {
-        // Three dots, as the default font has no ellipsis.
         let mut text = match &*choice {
             CoopChoice::Host(port) => format!("Waiting for player 2 on UDP port {port}..."),
             CoopChoice::Join(_) => "Joining the host...".to_owned(),
             _ => String::new(),
         };
         if let Some(reach) = &reach {
-            match reach.code.as_deref() {
-                None => text.push_str("\nFinding your join code..."),
-                Some("") => {}
-                Some(code) => {
-                    text.push_str(&format!("\nYour join code: {code} (copied; Ctrl+C again)"));
-                    text.push_str(match &*choice {
-                        CoopChoice::Host(_) if reach.forwarded => {
-                            "\nGive it to player 2: your router forwards the port"
-                        }
-                        CoopChoice::Host(_) => {
-                            "\nGive it to player 2, and paste theirs here with Ctrl+V"
-                        }
-                        _ => "\nIf the host can't be reached, give it to them",
-                    });
-                }
-            }
-            if let Some(pasted) = &reach.pasted {
-                text.push_str(&format!("\n{pasted}"));
-            }
+            text.push_str(&reach_lines(reach, matches!(&*choice, CoopChoice::Host(_))));
         }
         Some(text)
     } else {
@@ -674,6 +884,7 @@ fn show_status(
 /// Leaving the level ends any session and handshake.
 fn leave(world: &mut World) {
     end_session(world);
+    end_sync(world);
     release_ticks(world);
     world.remove_resource::<Connecting>();
     world.remove_resource::<Reach>();

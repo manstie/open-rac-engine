@@ -1,6 +1,7 @@
 //! Agreeing to play before the session starts: the joiner says hello with its build and
 //! the rules it plays by, and the host welcomes it into a slot or says why not
-//! (PLAN.md section 4.2, "Safety nets").
+//! (PLAN.md section 4.2, "Safety nets"). The host is player 0, and welcomes joiners into
+//! the next free slots, up to the number of players it was made for.
 //!
 //! Both sides keep answering: the joiner says hello every [`RESEND`] until it is welcomed,
 //! and the host welcomes it again whenever it does, so lost packets only cost time.
@@ -46,7 +47,7 @@ pub enum Refusal {
     Build { host: String, ours: String },
     #[error("the host plays with other settings (movement, guns or gun level)")]
     Rules,
-    #[error("the host is already playing with someone else")]
+    #[error("the host's game is full")]
     Full,
 }
 
@@ -88,39 +89,76 @@ fn received(link: &Link) -> Vec<(SocketAddr, Packet)> {
         .collect()
 }
 
-/// Who the session is with, once both sides agree.
+/// Who the session is with, once both sides agree: to the host, a guest it welcomed; to a
+/// guest, the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agreed {
     pub peer: SocketAddr,
     /// This machine's player slot.
     pub slot: usize,
+    /// The other peer's player slot.
+    pub peer_slot: usize,
+    /// How many players the host's game takes, itself included.
     pub players: usize,
     /// The other peer's choices for its player.
     pub peer_setup: Vec<u8>,
 }
 
-/// The host's side: waits for a joiner and welcomes the first whose terms match.
+/// A guest the host has welcomed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Guest {
+    /// Where its first hello came from, which the host answers.
+    address: SocketAddr,
+    id: u64,
+    slot: usize,
+}
+
+/// The host's side: waits for joiners and welcomes those whose terms match, each into a
+/// slot of its own, until the game is full.
 pub struct Host {
     link: Link,
     terms: Terms,
     setup: Vec<u8>,
-    /// The guest's address, as its first hello came, and its id.
-    guest: Option<(SocketAddr, u64)>,
+    /// Players the game takes, the host included.
+    players: usize,
+    guests: Vec<Guest>,
+    /// The slot the next guest is given.
+    next_slot: usize,
     /// The addresses in the joiner's code, punched until it arrives.
     punch: Vec<SocketAddr>,
     last_punch: Option<Instant>,
 }
 
 impl Host {
+    /// A host for two players: itself and one guest.
     pub fn new(link: Link, terms: Terms, setup: Vec<u8>) -> Self {
         Self {
             link,
             terms,
             setup,
-            guest: None,
+            players: 2,
+            guests: Vec::new(),
+            next_slot: 1,
             punch: Vec::new(),
             last_punch: None,
         }
+    }
+
+    /// Takes `players` players, itself included: 2 to 255.
+    pub fn with_players(mut self, players: usize) -> Self {
+        self.players = players.clamp(2, usize::from(u8::MAX));
+        self
+    }
+
+    /// Players the game takes, the host included.
+    pub fn players(&self) -> usize {
+        self.players
+    }
+
+    /// Forgets the guest in `slot`, which has left: its slot is not given again, so a
+    /// player's slot means the same player all session.
+    pub fn forget(&mut self, slot: usize) {
+        self.guests.retain(|guest| guest.slot != slot);
     }
 
     /// Punches through this machine's NAT to the joiner at `addresses`, the ones in its
@@ -130,12 +168,19 @@ impl Host {
         self.last_punch = None;
     }
 
-    /// Answers whatever has arrived, and punches if it is time to; returns the guest once
-    /// one is welcomed. Keep calling it after that, so a guest whose welcome was lost is
-    /// welcomed again.
+    /// Answers whatever has arrived, and punches if it is time to; returns the first guest
+    /// welcomed since the last call, if any. Keep calling it while the game runs, so a
+    /// guest whose welcome was lost is welcomed again (and, if the game takes more, so
+    /// others can join).
     pub fn poll(&mut self) -> Option<Agreed> {
+        self.poll_all().into_iter().next()
+    }
+
+    /// Answers whatever has arrived, and punches if it is time to; returns every guest
+    /// welcomed since the last call, in the order they were.
+    pub fn poll_all(&mut self) -> Vec<Agreed> {
         let now = Instant::now();
-        if self.guest.is_none()
+        if self.guests.is_empty()
             && self
                 .last_punch
                 .is_none_or(|last| now.duration_since(last) >= RESEND)
@@ -145,7 +190,7 @@ impl Host {
                 send(&self.link, address, &Packet::Punch);
             }
         }
-        let mut welcomed = None;
+        let mut welcomed = Vec::new();
         for (from, packet) in received(&self.link) {
             let Packet::Hello {
                 protocol,
@@ -156,11 +201,9 @@ impl Host {
             else {
                 continue;
             };
-            // The guest by another path: answered where it was first heard.
-            let from = match self.guest {
-                Some((guest, id)) if id == joiner => guest,
-                _ => from,
-            };
+            // A guest by another path: answered where it was first heard.
+            let known = self.guests.iter().find(|guest| guest.id == joiner).copied();
+            let from = known.map_or(from, |guest| guest.address);
             let refusal = if protocol != PROTOCOL {
                 Some(Refusal::Protocol {
                     host: PROTOCOL,
@@ -173,7 +216,7 @@ impl Host {
                 })
             } else if terms.rules != self.terms.rules {
                 Some(Refusal::Rules)
-            } else if self.guest.as_ref().is_some_and(|(guest, _)| *guest != from) {
+            } else if known.is_none() && self.free_slot().is_none() {
                 Some(Refusal::Full)
             } else {
                 None
@@ -182,27 +225,39 @@ impl Host {
                 send(&self.link, from, &Packet::Refused(refusal));
                 continue;
             }
-            let first = self.guest.is_none();
-            self.guest = Some((from, joiner));
+            let guest = known.unwrap_or_else(|| {
+                let guest = Guest {
+                    address: from,
+                    id: joiner,
+                    slot: self.next_slot,
+                };
+                self.next_slot += 1;
+                self.guests.push(guest);
+                welcomed.push(Agreed {
+                    peer: from,
+                    slot: 0,
+                    peer_slot: guest.slot,
+                    players: self.players,
+                    peer_setup: setup,
+                });
+                guest
+            });
             send(
                 &self.link,
                 from,
                 &Packet::Welcome {
-                    slot: 1,
-                    players: 2,
+                    slot: guest.slot as u8,
+                    players: self.players as u8,
                     setup: self.setup.clone(),
                 },
             );
-            if first {
-                welcomed = Some(Agreed {
-                    peer: from,
-                    slot: 0,
-                    players: 2,
-                    peer_setup: setup,
-                });
-            }
         }
         welcomed
+    }
+
+    /// The next slot no guest has had. Slots of guests who left stay taken (`forget`).
+    fn free_slot(&self) -> Option<usize> {
+        (self.next_slot < self.players).then_some(self.next_slot)
     }
 }
 
@@ -259,6 +314,7 @@ impl Joiner {
                     return Some(Answer::Welcomed(Agreed {
                         peer: from,
                         slot: usize::from(slot),
+                        peer_slot: 0,
                         players: usize::from(players),
                         peer_setup: setup,
                     }));

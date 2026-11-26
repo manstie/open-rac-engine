@@ -14,12 +14,15 @@ rac_hero.workspace = true
 rac_input.workspace = true
 rac_rig.workspace = true
 rac_sim.workspace = true
+rac_sync.workspace = true
 ron.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-# The rollback tests play the whole demo in `rac_net`'s sessions (PLAN.md P1.18).
+# The rollback tests play the whole demo in `rac_net`'s sessions (PLAN.md P1.18), and
+# the state-sync tests on `rac_link`'s memory network (P1.21).
+rac_link.workspace = true
 rac_net.workspace = true
 
 [lints]

@@ -1,0 +1,26 @@
+[package]
+name = "rac_link"
+description = "Hero kit: connections between co-op peers (UDP links, join codes, NAT traversal, port mapping, the handshake), for either co-op model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bevy = { workspace = true, features = ["std", "bevy_log"] }
+bincode.workspace = true
+igd-next.workspace = true
+serde.workspace = true
+socket2.workspace = true
+thiserror.workspace = true
+
+# The default route's gateway, which PCP and NAT-PMP are asked of (`portmap`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+] }
+
+[lints]
+workspace = true

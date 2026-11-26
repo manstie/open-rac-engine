@@ -1,9 +1,15 @@
-# Netcode: rollback co-op in the demo
+# Netcode: co-op by rollback or by state sync
 
-How the hero kit's simulation is kept the same on two peers, and the rules simulation
-code follows for it (PLAN.md P1.18, section 4.2). The design follows GGPO: both peers
-simulate everything, only inputs cross the network, and a peer that guessed a remote
-input wrong loads the snapshot of that tick and simulates forward again.
+How the hero kit's simulation is kept alike on co-op peers, and the rules simulation code
+follows for it (PLAN.md P1.18, P1.21, section 4.2). There are two models, on one
+connection (`rac_link`: the link, the handshake, join codes, NAT traversal and port
+mapping, "Starting a session"):
+
+- **Rollback** (`rac_net`), most of this page. The design follows GGPO: every peer
+  simulates everything, only inputs cross the network, and a peer that guessed a remote
+  input wrong loads the snapshot of that tick and simulates forward again.
+- **State sync** (`rac_sync`, "State sync" below), after sm64coopdx: each thing belongs
+  to one peer, which sends its state; the others take it.
 
 ## How a session drives the simulation
 
@@ -113,12 +119,12 @@ input wrong loads the snapshot of that tick and simulates forward again.
 2. Each side opens the session's UDP port on IPv4 and, if the machine has a route to
    the IPv6 internet, on IPv6 (`UdpLink::bind_both`; the IPv6 socket takes IPv6 alone,
    so the two don't fight over the port). It learns where it can be reached and makes
-   its join code (`rac_net::code`): its public addresses, one of each family, which
-   public STUN servers report for the session's own sockets (`rac_net::stun`, RFC 5389),
+   its join code (`rac_link::code`): its public addresses, one of each family, which
+   public STUN servers report for the session's own sockets (`rac_link::stun`, RFC 5389),
    then its addresses on its own network. The host first asks its router to forward its
-   UDP port (`rac_net::portmap`): by PCP (RFC 6887), or NAT-PMP (RFC 6886) if the router
+   UDP port (`rac_link::portmap`): by PCP (RFC 6887), or NAT-PMP (RFC 6886) if the router
    answers PCP with NAT-PMP's version, both asked of the default route's gateway
-   (`rac_net::pcp`, three tries over 1.75 s), and then by UPnP IGD (`rac_net::upnp`, a
+   (`rac_link::pcp`, three tries over 1.75 s), and then by UPnP IGD (`rac_link::upnp`, a
    3 s search). The lease is two hours, given back on leaving the level or quitting;
    `--no-port-mapping` skips it all. The forwarded address goes first in the code, then
    the public IPv4 and IPv6 ones, then the local ones, four at most. The code is shown on
@@ -127,12 +133,15 @@ input wrong loads the snapshot of that tick and simulates forward again.
    main menu's Co-op page, says hello every 250 ms, at every address in the code it has a
    socket for at once,
    with its build, a digest of the rules (movement profile, guns, gun level), its camera
-   setting and a random id; the host welcomes it
-   into slot 1, or refuses it with the reason (`rac_net::handshake`). The id makes hellos
+   setting and a random id; the host welcomes it into the next slot (slot 1 of two, the
+   demo's game; up to slot 3 when the host takes four, `Host::with_players`), or refuses
+   it with the reason, such as a full game (`rac_link::handshake`). A slot isn't given
+   again once its guest leaves. The id makes hellos
    reaching the host by two paths (the LAN's and the NAT's, or IPv4's and IPv6's) one
    guest's; the session runs on the path the host heard first. Every packet
-   shares the one UDP port with `ggrs`, tagged with whose it is, and STUN's untagged,
-   known by its magic cookie (`rac_net::link`).
+   shares the one UDP port, tagged with its channel (the handshake's, `ggrs`'s or
+   `rac_sync`'s, `rac_link::Channel`), and STUN's untagged,
+   known by its magic cookie (`rac_link::link`).
 4. Through NATs (D8): a host whose NAT drops the guest's hellos is given the guest's code
    (pasted with Ctrl+V), and sends it punches every 250 ms until it arrives. Each NAT
    lets the other peer in once its own side has sent to it, which holds for the common
@@ -163,8 +172,8 @@ input wrong loads the snapshot of that tick and simulates forward again.
   a memory network 3 steps slow losing 5% of packets, whose `Entity` values differ (each
   spawns its own HUD), agree on the confirmed checksum. A system that moves a hero by a
   count kept outside the snapshot is caught within 30 ticks, so the checks have teeth.
-- `rac_net`'s tests of D8: the STUN reader on RFC 5769's sample answer; join codes read
-  back, in either case, with look-alike letters, and catch a mistyped letter; two peers
+- `rac_link`'s and `rac_net`'s tests of D8: the STUN reader on RFC 5769's sample answer;
+  join codes read back, in either case, with look-alike letters, and catch a mistyped letter; two peers
   each behind a port-restricted cone NAT on the memory network learn their public
   addresses from a STUN server there, swap codes, meet and play 120 ticks agreeing with
   a plain run; a host behind one hears nobody until it punches; a link bound on both
@@ -192,6 +201,79 @@ input wrong loads the snapshot of that tick and simulates forward again.
   the LAN, and the host played on alone once the guest left. That machine has no IPv6
   route, so it opened IPv4 alone. Its router (192.168.1.1) answers neither NAT-PMP's
   address request nor PCP's ANNOUNCE (both read-only), so there it is UPnP's or nothing.
+
+## State sync (`rac_sync`)
+
+The other model, after sm64coopdx's (`docs/research/prior-art.md`), for two to four
+players. Nothing is rolled back and the simulation needn't be deterministic; in exchange,
+peers agree only as closely as the latest update, and a thing's owner decides what
+happened to it.
+
+- **Every peer simulates everything**, as it would alone. Each entity with an `Authority`
+  belongs to one peer at a time, which marks it `Owned`: its player's (`Player(slot)`:
+  its hero), the host's (`Host`), or that of the player whose `Avatar` is nearest
+  (`Nearest`), so whoever is beside an enemy sees it act without delay. A departed
+  player's things pass to the host, or the lowest slot still playing.
+- **Every tick each peer sends** its player's input and the synced components
+  (`SyncApp::sync_component`; `SimTransform` always) of what it owns, split over packets
+  of at most 1200 bytes. The others replace their copies with them in `FixedPreUpdate`,
+  after `FixedFirst`, so a corrected entity slides to its new place, and put the input
+  in that player's `PlayerInputs` slot, its presses once, so between updates they steer
+  its hero as it is steered. Of two updates of one thing from one sender, the later
+  wins; an update from a peer that isn't its owner is ignored, but for `Nearest` things
+  while they change hands.
+- **The host relays.** Guests send only to the host, which sends each guest's packets on
+  to the others as they came, so only the host must be reachable (D8). It tells the
+  guests who is playing every 30 ticks and whenever that changes. Guests may join while
+  the game runs: the host keeps its handshake open until the game is full.
+- **Timeouts** are counted in ticks (3 s): the host drops a silent guest, and a guest that
+  hears nothing from the host plays on alone, owning everything. A player just welcomed
+  has 15 s to be first heard from, as a joining app may spawn its level again and
+  compile its pipelines before its first tick (4 s under Lavapipe).
+- **Rules for simulation code**, beyond rollback's: register what a thing's state is
+  (`sync_component`, the same components in the same order on every peer, which the
+  handshake's build check ensures); give shared things an `Authority`. A component that
+  keeps a thing's place in its own state and writes `SimTransform` from it (the heroes'
+  and enemies' controllers) sends that state's essentials (`sync_part_of`), or a
+  received place is put back on the next tick. Code that must run once for a thing,
+  not once per peer (dropping its bolts, counting its kill), runs only where it is
+  `Owned`. Updates whose `Authority` differs from the receiver's thing of that number
+  are refused, as numbers given during play can differ between peers.
+- **In the demo** (`rac_demo/src/sync.rs`, `openrac/src/coop.rs`): heroes are their
+  player's (`Avatar`s), enemies the nearest player's, dummies and crates the host's;
+  heroes send their controller's place, motion and state and their health, enemies their
+  brain's and their hit points, targets their hit points. Heroes of players not playing
+  are hidden. The model and the number of players are the host's settings, sent in its
+  welcome (its setup's second byte). A guest spawns the level as player 2 of two while
+  it waits, and spawns it again (`rac_demo::respawn_demo`) if the host gives it another
+  slot or player count; every level numbers its entities from the start, so the
+  numbers match the host's.
+- **Checked in the app** (2026-11-26, one machine, off-screen under Lavapipe): a host for
+  three by state sync (`--coop state-sync --players 3`) and two guests joining it by
+  `--join`, the second spawning the level again as player 3 of 3, played two minutes
+  with no errors; each departure was seen by the others, a guest hearing of the other's
+  from the host's roster.
+- **Checked** (`rac_sync/tests/sessions.rs`, a small simulation of heroes and counters
+  that only their owner advances, on the memory network 2 steps slow): three players,
+  the third joining a game under way, each see every hero where its player put it,
+  guests seeing each other's through the host alone; the guests show the host's counter
+  at most 6 steps late; a full game refuses a fourth; a thing near the host passes to
+  the guest once its hero walks nearer, and the host then shows the guest's count; a
+  silent guest is dropped, its hero passes to the host and the other guest hears of it;
+  a guest that loses the host owns everything; 402 things' state arrives in several
+  packets and matches; an update for a thing of another authority is refused. And
+  `rac_demo/tests/sync.rs`, the whole demo: a host for three, two guests joining while
+  it plays, the third spawning the level again as player 3; each walks its own way, and
+  every peer ends with every hero where its player put him; the host's hero hurt on the
+  host shows hurt on the guests; enemies are the nearest player's and targets the
+  host's, owned on the host alone.
+- **Not yet** (PLAN.md P1.21): entities spawned during play (shots, pickups) have no
+  network id, so only those every peer spawns alike, such as a level's, are matched by
+  `SimId`, and retiring isn't sent (a crate the host broke still stands on a guest that
+  joined after); a hit on another peer's thing isn't
+  sent to its owner, which sees it only if its own simulation of the shooter lands it;
+  a correction slides over one tick rather than being smoothed; packets aren't limited
+  to players nearby, as sm64coopdx's are to its level and area.
 
 ## Known gaps
 

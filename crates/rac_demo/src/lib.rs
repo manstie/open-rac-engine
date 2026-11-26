@@ -18,6 +18,7 @@ pub mod hud;
 mod level;
 pub mod sfx;
 mod spectator;
+mod sync;
 
 use bevy::prelude::*;
 use rac_combat::pickups::{Blast, Fuse, NanotechOrbs};
@@ -120,53 +121,59 @@ impl Plugin for DemoPlugin {
         if !app.is_plugin_added::<RigPlugin>() {
             app.add_plugins(RigPlugin);
         }
-        app.add_plugins((EnemyPlugin, HudPlugin, fx::FxPlugin, sfx::SfxPlugin))
-            .init_resource::<DemoSettings>()
-            .init_resource::<LocalPlayer>()
-            .init_resource::<ShotModels>()
-            .init_resource::<DemoGunLevel>()
-            .init_resource::<DemoGround>()
-            .add_systems(FixedUpdate, move_platforms.in_set(SimSet::World))
-            .add_systems(FixedUpdate, revive_dummies.in_set(SimSet::Particles))
-            .add_systems(
-                FixedUpdate,
-                show_clanks
-                    .in_set(SimSet::Particles)
-                    .run_if(not_resimulating),
+        app.add_plugins((
+            EnemyPlugin,
+            HudPlugin,
+            fx::FxPlugin,
+            sfx::SfxPlugin,
+            sync::plugin,
+        ))
+        .init_resource::<DemoSettings>()
+        .init_resource::<LocalPlayer>()
+        .init_resource::<ShotModels>()
+        .init_resource::<DemoGunLevel>()
+        .init_resource::<DemoGround>()
+        .add_systems(FixedUpdate, move_platforms.in_set(SimSet::World))
+        .add_systems(FixedUpdate, revive_dummies.in_set(SimSet::Particles))
+        .add_systems(
+            FixedUpdate,
+            show_clanks
+                .in_set(SimSet::Particles)
+                .run_if(not_resimulating),
+        )
+        .add_systems(
+            FixedUpdate,
+            (
+                guns::show_shots,
+                guns::play_shot_rigs,
+                guns::step_shot_layers,
             )
-            .add_systems(
-                FixedUpdate,
-                (
-                    guns::show_shots,
-                    guns::play_shot_rigs,
-                    guns::step_shot_layers,
-                )
-                    .chain()
-                    .in_set(SimSet::Particles)
-                    .run_if(resource_exists::<guns::GunLooks>)
-                    .run_if(resource_exists::<fx::FxImages>)
-                    .run_if(not_resimulating),
+                .chain()
+                .in_set(SimSet::Particles)
+                .run_if(resource_exists::<guns::GunLooks>)
+                .run_if(resource_exists::<fx::FxImages>)
+                .run_if(not_resimulating),
+        )
+        .add_systems(FixedUpdate, spectator::fly.in_set(SimSet::Camera))
+        .add_systems(
+            Update,
+            (
+                flash_targets,
+                choose_camera.run_if(resource_changed::<DemoSettings>),
+                hide_hero_in_first_person,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                drops::dress,
+                drops::blink,
+                drops::spin,
+                drops::dress_orbs,
+                drops::place_orbs,
             )
-            .add_systems(FixedUpdate, spectator::fly.in_set(SimSet::Camera))
-            .add_systems(
-                Update,
-                (
-                    flash_targets,
-                    choose_camera.run_if(resource_changed::<DemoSettings>),
-                    hide_hero_in_first_person,
-                ),
-            )
-            .add_systems(
-                Update,
-                (
-                    drops::dress,
-                    drops::blink,
-                    drops::spin,
-                    drops::dress_orbs,
-                    drops::place_orbs,
-                )
-                    .run_if(resource_exists::<PickupLooks>),
-            );
+                .run_if(resource_exists::<PickupLooks>),
+        );
     }
 }
 
@@ -551,6 +558,21 @@ pub fn despawn_demo(
 ) {
     for entity in &entities {
         commands.entity(entity).despawn();
+    }
+}
+
+/// Spawns the demo again from scratch, its entities numbered from the start
+/// (`rac_sim::SimIds`): for a state-sync guest that spawned the level before the host
+/// told it its slot and the number of players (`rac_sync`). Run it while the ticks are
+/// held at the level's first, with `DemoSettings` and `LocalPlayer` set as they now are.
+pub fn respawn_demo(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    if let Err(error) = world.run_system_once(despawn_demo) {
+        warn!("couldn't clear the demo to spawn it again: {error}");
+    }
+    world.insert_resource(rac_sim::SimIds::default());
+    if let Err(error) = world.run_system_once(spawn_demo) {
+        warn!("couldn't spawn the demo again: {error}");
     }
 }
 

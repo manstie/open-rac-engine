@@ -41,9 +41,11 @@ rac_formats = { path = "crates/rac_formats" }
 rac_hero = { path = "crates/rac_hero" }
 rac_input = { path = "crates/rac_input" }
 rac_iso = { path = "crates/rac_iso" }
+rac_link = { path = "crates/rac_link" }
 rac_net = { path = "crates/rac_net" }
 rac_rig = { path = "crates/rac_rig" }
 rac_sim = { path = "crates/rac_sim" }
+rac_sync = { path = "crates/rac_sync" }
 clap = { version = "4", features = ["derive"] }
 ruzstd = "0.8"
 ron = "0.12"

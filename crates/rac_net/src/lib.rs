@@ -5,24 +5,13 @@
 //! that tick (`rac_sim::Snapshot`) and simulates forward again. How the kit's simulation
 //! stays the same on both peers is in `docs/netcode.md`.
 //!
-//! - [`handshake`] agrees the terms before a session: same build, same rules, a slot each.
-//! - [`link`] carries the packets: UDP, or memory with chosen delays, losses and NATs for
-//!   tests.
-//! - [`stun`] learns this machine's public addresses, and [`code`] puts a peer's addresses
-//!   in a join code the players swap, so each can punch through its NAT to the other, and
-//!   [`portmap`] asks the host's router to forward its port, by PCP or NAT-PMP ([`pcp`]) or
-//!   UPnP ([`upnp`]) (D8).
+//! The connection itself, from the handshake and join codes to the port mapping, is
+//! `rac_link`'s, re-exported here; `rac_sync` is the other model, state sync, on the same
+//! connection.
+//!
 //! - [`Session`] is a running session. [`start_session`] puts it in charge of the
 //!   simulation's ticks; [`end_session`] hands them back.
 //! - [`SessionStatus`] and [`SessionEvent`]s say how it is going, for the app to show.
-
-pub mod code;
-pub mod handshake;
-pub mod link;
-pub mod pcp;
-pub mod portmap;
-pub mod stun;
-pub mod upnp;
 
 use bevy::{
     app::FixedMainScheduleOrder,
@@ -38,8 +27,36 @@ use rac_sim::{Resimulating, RollbackWindow, SimTick, Snapshot, TICK_HZ, rollback
 use std::{collections::BTreeMap, net::SocketAddr, time::Duration};
 
 pub use ggrs;
-pub use handshake::{Agreed, Answer, Host, Joiner, Refusal, Terms};
-pub use link::{Link, MemoryLink, MemoryNet, Transport, UdpLink};
+pub use rac_link::{
+    Agreed, Answer, Channel, Host, Joiner, Link, MemoryLink, MemoryNet, Refusal, Terms, Transport,
+    UdpLink, code, handshake, link, pcp, portmap, stun, upnp,
+};
+
+/// The link as `ggrs` sends through it: its messages, on the rollback channel.
+struct RollbackLink(Link);
+
+impl ggrs::NonBlockingSocket<SocketAddr> for RollbackLink {
+    fn send_to(&mut self, message: &ggrs::Message, to: &SocketAddr) {
+        // Serialising into a `Vec` can't fail.
+        if let Ok(bytes) = bincode::serialize(message) {
+            self.0.send(Channel::Rollback, *to, &bytes);
+        }
+    }
+
+    fn receive_all_messages(&mut self) -> Vec<(SocketAddr, ggrs::Message)> {
+        self.0
+            .take(Channel::Rollback)
+            .into_iter()
+            .filter_map(|(from, bytes)| match bincode::deserialize(&bytes) {
+                Ok(message) => Some((from, message)),
+                Err(error) => {
+                    warn!("dropped a malformed packet from {from}: {error}");
+                    None
+                }
+            })
+            .collect()
+    }
+}
 
 /// How many confirmed ticks' checksums a session keeps.
 const KEPT_CHECKSUMS: u64 = 64;
@@ -214,7 +231,7 @@ impl Session {
             };
             builder = builder.add_player(kind, player)?;
         }
-        let session = builder.start_p2p_session(link)?;
+        let session = builder.start_p2p_session(RollbackLink(link))?;
         Ok(Self::new(
             Kind::P2P {
                 session: Box::new(session),
