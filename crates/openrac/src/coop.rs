@@ -5,7 +5,7 @@
 //! - **Rollback**, for two: the level spawns with both heroes and waits at its first tick
 //!   while the peers shake hands (`rac_link::handshake`); then a `rac_net::Session` runs
 //!   the ticks. The host is player 1, the guest player 2.
-//! - **State sync**, for two to four: the host plays at once, and guests join while it
+//! - **State sync**, for two to eight: the host plays at once, and guests join while it
 //!   does, each into the next slot; a `rac_sync::SyncSession` sends each peer's state
 //!   and relays it through the host (`rac_demo`'s `sync` says who owns what). A guest
 //!   spawns the level for player 2 of two, and spawns it again if the host's welcome
@@ -60,7 +60,7 @@ pub enum CoopModel {
     /// waits on the slowest. Two players so far.
     #[default]
     Rollback,
-    /// Each thing's owner sends its state (`rac_sync`): two to four players, and joining a
+    /// Each thing's owner sends its state (`rac_sync`): two to eight players, and joining a
     /// game under way.
     StateSync,
 }

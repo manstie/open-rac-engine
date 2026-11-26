@@ -108,20 +108,25 @@ pub struct RigLook {
 }
 
 impl RigLook {
-    /// Gold for player 1, silver for player 2 (P1.17's player colours).
+    /// Each player's colours (P1.17, P1.21): gold for player 1, whose model from a disc
+    /// keeps its own, then silver, red, blue, green, purple, teal and pink, each a hue of
+    /// its own so eight players tell each other apart. Players past eight start again.
     pub fn for_player(player: usize) -> Self {
-        if player.is_multiple_of(2) {
-            Self {
-                main: Color::srgb(1.0, 0.78, 0.34),
-                accent: Color::srgb(0.45, 0.30, 0.10),
-                tint_own: player > 0,
-            }
-        } else {
-            Self {
-                main: Color::srgb(0.86, 0.88, 0.92),
-                accent: Color::srgb(0.25, 0.28, 0.34),
-                tint_own: true,
-            }
+        const COLOURS: [((f32, f32, f32), (f32, f32, f32)); 8] = [
+            ((1.0, 0.78, 0.34), (0.45, 0.30, 0.10)),
+            ((0.86, 0.88, 0.92), (0.25, 0.28, 0.34)),
+            ((0.92, 0.30, 0.26), (0.40, 0.10, 0.08)),
+            ((0.32, 0.52, 0.95), (0.10, 0.18, 0.42)),
+            ((0.40, 0.85, 0.40), (0.12, 0.35, 0.14)),
+            ((0.70, 0.42, 0.92), (0.28, 0.14, 0.40)),
+            ((0.28, 0.85, 0.82), (0.08, 0.32, 0.32)),
+            ((0.98, 0.50, 0.75), (0.42, 0.16, 0.30)),
+        ];
+        let ((r, g, b), (ar, ag, ab)) = COLOURS[player % COLOURS.len()];
+        Self {
+            main: Color::srgb(r, g, b),
+            accent: Color::srgb(ar, ag, ab),
+            tint_own: player > 0,
         }
     }
 
@@ -964,6 +969,21 @@ mod tests {
     use super::*;
     use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
     use rac_hero::HeroMotion;
+
+    #[test]
+    fn eight_players_wear_eight_colours_and_only_player_1_keeps_a_models_own() {
+        let looks: Vec<RigLook> = (0..8).map(RigLook::for_player).collect();
+        for (a, look) in looks.iter().enumerate() {
+            assert_eq!(look.tint_own, a > 0);
+            for (b, other) in looks.iter().enumerate().skip(a + 1) {
+                let (x, y) = (look.main.to_srgba(), other.main.to_srgba());
+                let apart =
+                    (x.red - y.red).abs() + (x.green - y.green).abs() + (x.blue - y.blue).abs();
+                assert!(apart > 0.3, "players {} and {} look alike", a + 1, b + 1);
+            }
+        }
+        assert_eq!(RigLook::for_player(8).main, RigLook::for_player(0).main);
+    }
 
     fn app() -> App {
         let mut app = App::new();

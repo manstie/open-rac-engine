@@ -20,7 +20,8 @@ a demo to play it in.
   - With your own disc of either game, the demo uses Ratchet's real models, animations,
     sounds and weapon effects, read from the disc as it starts.
 - **Controller, keyboard and mouse support**, with every action remappable.
-- **Two-player online co-op, connecting the players directly** with no servers to host.
+- **Online co-op for up to eight players, connecting them directly** with no servers to
+  host: by rollback for two, or by state sync for two to eight, joining a game under way.
 
 ## Games
 

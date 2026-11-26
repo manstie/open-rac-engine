@@ -9,10 +9,13 @@ use bevy::{
     prelude::*, time::TimeUpdateStrategy,
 };
 use rac_combat::{Armory, Hitpoints};
-use rac_demo::{DemoGunLevel, DemoPlugin, DemoSettings, Enemy, respawn_demo, spawn_demo};
+use rac_demo::{
+    DemoGunLevel, DemoPlugin, DemoSettings, Enemy, hero_spawn, respawn_demo, spawn_demo,
+};
 use rac_hero::{Health, Hero, HeroProfile, HeroTuning};
 use rac_input::{LocalPlayer, PlayerInput, PlayerInputs};
 use rac_link::{Answer, Host, Joiner, Link, MemoryNet, Terms};
+use rac_rig::RigLook;
 use rac_sim::{SimPlugin, SimTransform, TICK_HZ};
 use rac_sync::{Authority, Owned, SyncSession, SyncSettings, start_sync};
 use std::{net::SocketAddr, time::Duration, time::Instant};
@@ -57,7 +60,16 @@ fn terms() -> Terms {
 
 /// What each player does: walks its own way.
 fn walk(slot: usize) -> PlayerInput {
-    let ways = [[0, 127], [127, 0], [-127, 0]];
+    let ways = [
+        [0, 127],
+        [127, 0],
+        [-127, 0],
+        [0, -127],
+        [90, 90],
+        [-90, 90],
+        [90, -90],
+        [-90, -90],
+    ];
     PlayerInput {
         move_stick: ways[slot % ways.len()],
         ..default()
@@ -153,7 +165,7 @@ fn three_players_play_the_demo_by_state_sync() {
     assert_eq!(seen[0].len(), 3);
     for slot in 0..3 {
         let own = seen[slot][slot];
-        let start = Vec3::X * 1.5 * slot as f32;
+        let start = hero_spawn(slot);
         assert!(own.1.distance(start) > 1.0, "player {slot} didn't move");
         for (peer, heroes) in seen.iter().enumerate() {
             assert_eq!(heroes[slot], own, "player {slot}'s hero on peer {peer}");
@@ -179,5 +191,75 @@ fn three_players_play_the_demo_by_state_sync() {
                 .iter(world)
                 .all(|(kind, owned)| *kind == Authority::Host && owned == is_host)
         );
+    }
+}
+
+/// A host for eight and seven guests joining one after another, each spawning the level
+/// again for eight: every peer sees every hero where his player put him, in his own
+/// colours, and the host's upload, which carries every guest's state to the six others,
+/// stays within what a home connection sends.
+#[test]
+fn eight_players_play_the_demo_by_state_sync() {
+    let net = MemoryNet::new(2, 0.0, 37);
+    let link = Link::new(net.endpoint(address(7000)));
+    let handshake = Host::new(link.clone(), terms(), Vec::new()).with_players(8);
+    let mut host = demo_app(0, 8);
+    start_sync(
+        host.world_mut(),
+        SyncSession::host(link, handshake, &[], SyncSettings::default()),
+    );
+    let mut peers = vec![host];
+    for guest in 1..8 {
+        join(&net, &mut peers, 7000 + guest);
+    }
+    for _ in 0..30 {
+        step(&net, &mut peers, true);
+    }
+    // A second of everyone walking, as the host's upload.
+    let before = peers[0].world().resource::<SyncSession>().bytes_sent();
+    for _ in 0..60 {
+        step(&net, &mut peers, true);
+    }
+    let upload = peers[0].world().resource::<SyncSession>().bytes_sent() - before;
+    println!("the host for eight sent {} kB in a second", upload / 1000);
+    assert!(
+        upload < 2_000_000,
+        "the host sent {upload} bytes in a second"
+    );
+    for _ in 0..30 {
+        step(&net, &mut peers, false);
+    }
+
+    // Each copy has run a tick of its own since the owner's last update, which may round
+    // differently in the last bits.
+    let seen: Vec<_> = peers.iter_mut().map(heroes).collect();
+    for slot in 0..8 {
+        let own = seen[slot][slot];
+        assert!(
+            own.1.distance(hero_spawn(slot)) > 1.0,
+            "player {slot} didn't move"
+        );
+        for (peer, heroes) in seen.iter().enumerate() {
+            let (player, at, health) = heroes[slot];
+            assert_eq!(
+                (player, health),
+                (own.0, own.2),
+                "player {slot} on peer {peer}"
+            );
+            assert!(
+                at.distance(own.1) < 1e-3,
+                "player {slot}'s hero on peer {peer}"
+            );
+        }
+    }
+    for app in &mut peers {
+        assert_eq!(
+            app.world().resource::<SyncSession>().present_slots(),
+            (0..8).collect::<Vec<u8>>()
+        );
+        let mut looks = app.world_mut().query::<(&Hero, &RigLook)>();
+        for (hero, look) in looks.iter(app.world()) {
+            assert_eq!(*look, RigLook::for_player(hero.player));
+        }
     }
 }

@@ -49,7 +49,8 @@ plugins for game mash-ups, with a demo app around it.
   Ratchet's real animations with a UYA disc.
 - **Co-op** (P1.18, P1.21): by IP or join code, by the host's choice of model:
   rollback through `ggrs` for two, or state sync after sm64coopdx's (`rac_sync`) for two
-  to four, joining a game under way; each checked headless on the whole demo.
+  to eight, each player in colours of their own, joining a game under way; each checked
+  headless on the whole demo.
 - **The demo app:** menus with every control rebindable (P1.3, P1.12), a greybox level
   (P1.4) with an arena of enemies (P1.11), and input recording and replay. CI passes on
   Windows and Linux; `release.yml` builds packages, none published yet (P7.1, P7.2).
@@ -61,7 +62,7 @@ plugins for game mash-ups, with a demo app around it.
 1. P1.18's next step, the owner's: co-op on two machines, over a LAN and then the
    internet by join code, with the router's port mapping (D8). Nothing else is left in
    it.
-2. P1.21, co-op for up to four: the owner's run of a state-sync game on two machines,
+2. P1.21, co-op for up to eight: the owner's run of a state-sync game on two machines,
    then what is left of syncing the demo (things spawned during play, hits on another
    peer's things).
 3. P1.20, one hero with both games' moves: the owner's picks among the games'
@@ -81,7 +82,7 @@ plugins for game mash-ups, with a demo app around it.
 |---|---|---|
 | **G1** | **A character controller for UYA and Deadlocked** in Rust: the hero's moves, camera, melee and guns, as one hero with every move either game has and, where they differ, the better of the two, each value read from the game's code it comes from (D7), as Bevy plugins that other projects and game mash-ups can reuse. It runs on a placeholder rig built from primitive shapes, with a standalone demo level. With the user's own UYA or DL disc, the demo wears Ratchet's real models and animations and plays the guns' own sounds and effects, read at start-up. | The demo is playable for 5–10 minutes on Windows and Linux with no game data. The kit crates work in an unrelated Bevy app (P1.16) and depend on no disc crate. Each move's measured movement matches the game it is taken from within agreed tolerances (RE.6). |
 | **G3** | Controller and keyboard+mouse support, with **key remapping**. | Every action can be remapped and the bindings persist. Gamepad and KB+M both work in menus and gameplay. |
-| **G4** | **Direct-IP online co-op** in the kit, for two to four players (the host's setting), by rollback or by state sync (§5, 2026-11-26). | Two PCs connect by IP or join code and play the demo together (P1.18), and up to four do (P1.21). |
+| **G4** | **Direct-IP online co-op** in the kit, for two to eight players (the host's setting), by rollback or by state sync (§5, 2026-11-26). | Two PCs connect by IP or join code and play the demo together (P1.18), and up to eight do (P1.21). |
 
 **Non-goals:**
 - Running or remastering the original games; R&C1 and Going Commando.
@@ -154,7 +155,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 
 ### 4.2 Co-op and networking
 
-- **Topology:** a host and its guests, two to four players in all, and no servers of our
+- **Topology:** a host and its guests, two to eight players in all, and no servers of our
   own (D8). One hosts on a UDP port and the others join by `IP:port` or join code. The
   host's router is asked to forward the port (PCP, NAT-PMP or UPnP IGD); where it won't,
   the players swap join codes holding each peer's public addresses, learned from public
@@ -229,7 +230,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-11-03 | **The display settings:** one size for the HUD and the menus (Bevy's `UiScale`; the sights keep to the view, as the game sizes them by the screen); a graphics API chosen in the menus is used from the next start only if the machine has a GPU for it (a software adapter doesn't count), or else wgpu chooses, so a wrong choice can't stop the game starting; key names are learned from what the keys type and saved. |
 | 2026-11-03 | **Release packages are built on GitHub from a `v*` tag into a draft release**, which the owner checks and publishes (`release.yml`, P7.1). Windows links the C runtime in and, in release builds, opens no console window; Linux builds on the oldest supported Ubuntu runner, for the oldest glibc. **CI caches with `Swatinem/rust-cache`, not `cargo-chef`**, which only helps Docker builds. |
 | 2026-11-04 | **Rollback is the kit's own, over `ggrs` without `bevy_ggrs`** (which lags Bevy). A session swaps Bevy's `FixedMainScheduleOrder` for a driver that runs the usual tick schedules when `ggrs` asks, so no system moves. Snapshots clone the components and resources each kit plugin registers, for entities with a `SimId`, numbered in spawn order so it is the same on every peer; simulation code sorts by `SimId`, never `Entity`. The simulation removes entities with `retire()`, which in a session disables them so a rollback brings them back under the same `Entity`. Simulation messages are read with `SimMessageReader`, whose unread messages are part of the snapshot. The tick runs on the single-threaded executor, so systems with no order between them run in the same order on every peer. Presentation on the tick (effects, shot models) skips resimulated ticks and stays out of snapshots (`docs/netcode.md`). |
-| 2026-11-26 | **Co-op takes two to four players, the host's setting, by either of two models on one connection.** `rac_link` holds what both need (the link, its channels, the handshake, join codes, STUN, port mapping); `rac_net` runs rollback over it, and `rac_sync` state sync after sm64coopdx: each thing with an `Authority` belongs to one peer (its player's, the host's, or the nearest player's), which sends its synced components with its player's input every tick; the others replace theirs with them, and keep simulating everything between updates, so simulation code needn't change for it. Guests send to the host, which relays to the others. Four is `rac_input::MAX_PLAYERS`: beyond it rollback stalls too often, and state sync would need interest management. |
+| 2026-11-26 | **Co-op takes two to four players, the host's setting, by either of two models on one connection.** `rac_link` holds what both need (the link, its channels, the handshake, join codes, STUN, port mapping); `rac_net` runs rollback over it, and `rac_sync` state sync after sm64coopdx: each thing with an `Authority` belongs to one peer (its player's, the host's, or the nearest player's), which sends its synced components with its player's input every tick; the others replace theirs with them, and keep simulating everything between updates, so simulation code needn't change for it. Guests send to the host, which relays to the others. Eight is `rac_input::MAX_PLAYERS`, for state sync, at the owner's asking the same day (it was four); rollback, two so far, is planned to four at most, as beyond that it stalls too often. Each player has colours of their own (`RigLook::for_player`: gold, silver, red, blue, green, purple, teal, pink), and players 5 to 8 start in a row behind 1 to 4. |
 | 2026-11-26 | **The co-op model and the number of players are the host's settings** (P1.21): the Co-op page's "Co-op by" (rollback or state sync) and "Players" (2 to 4; rollback takes two until it relays), saved in `settings.toml` (`[coop]`) and overridden by `--coop` and `--players`. Guests take the host's model from its welcome, whatever their own settings say. Rollback stays the default. |
 | 2026-11-04 | **Co-op in the demo:** the host is player 1, the guest player 2; they must run the same build with the same movement profile, guns and gun level (a digest in the handshake), and each keeps their own camera setting, sent in the handshake. During a session the pause menu doesn't stop the game and sends neutral input, and Moves and Camera can't change. A peer that leaves is dropped and the other plays on alone. UDP port 26450 by default. |
 | 2026-11-26 | **D7, replacing 2026-10-15's profile per game: one hero with the best of both games.** One controller and one movement profile hold every move either game has, the moves granted as items included (2026-10-12). Where the games' rules differ, the hero takes the one that plays better, so a quirk of UYA's that DL smooths over goes: first, chained rails ride on into the next rail as DL's do, where UYA's hero stops at a rail's end and gets back on 8 ticks later. Where the numbers differ, the owner picks (§5, Open). Every value is still read from the code of the game it comes from, which its comment names; the research keeps both games' values. The profile stays RON, so a project reusing the kit can retune it, but the kit ships one, and `--moves` goes. The camera setting stays the player's option: third person, lock-strafe and first person. |
@@ -676,10 +677,10 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Open in the research it leans on: where DL's chained rails put him on the new rail
     (RE.3; the kit starts him at the rail's start).
   - Next step: step 1, with the owner.
-- [~] **P1.21** Two to four players, by rollback or by state sync (§5, 2026-11-26;
+- [~] **P1.21** Two to eight players, by rollback or by state sync (§5, 2026-11-26;
   section 4.2; `docs/netcode.md`, "State sync").
   - Done: `rac_link` split from `rac_net` (the link's channels, the handshake, join
-    codes, STUN, port mapping); the handshake's host welcomes guests into slots 1 to 3,
+    codes, STUN, port mapping); the handshake's host welcomes guests into slots 1 to 7,
     while the game runs too (`Host::with_players`; two by default, as before).
     `rac_sync`: ownership (`Authority`, `Avatar`, `Owned`), synced components
     (`SyncApp`; `SimTransform` always; `sync_part_of` for a controller's essentials),
@@ -693,8 +694,12 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     plays at once and shows its code until its game is full; a guest takes the host's
     model, and spawns the level again if its slot isn't player 2 of two
     (`rac_demo::respawn_demo`); every level numbers its entities from the start
-    (`flow.rs`). Checked headless with three peers on the whole demo
-    (`rac_demo/tests/sync.rs`).
+    (`flow.rs`). Up to eight players (`MAX_PLAYERS`), each in colours of their own, 5 to
+    8 starting behind 1 to 4 (`rac_demo::hero_spawn`); things whose state hasn't
+    changed are sent every 30 ticks, not every tick. Checked headless on the whole demo
+    with three peers and with eight (`rac_demo/tests/sync.rs`).
+  - Measured: with eight players walking, the host sent 437 kB in a second, mostly
+    enemies relayed to every guest (`docs/netcode.md`, "What it costs").
   - Problem met: the heroes' and enemies' controllers keep their place in their own
     state and write `SimTransform` from it every tick, so a received transform was put
     back; their state's essentials are sent instead (`sync_part_of`).
@@ -705,14 +710,16 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     a player just welcomed now has 15 s to be first heard from
     (`SyncSettings::join_timeout_ticks`). Then a host and two guests, the second
     joining as player 3 of 3, played two minutes on one machine with no errors.
-  - To do, state sync: network ids for entities spawned during play (shots, pickups,
+  - To do, state sync: sending each guest only what is near its hero (interest
+    management), the next saving in the host's upload; network ids for entities
+    spawned during play (shots, pickups,
     the arena's waves), and retiring across peers (a crate the host broke stands on a
     guest that joined later); a hit on another peer's thing sent to its owner; smoothing
     corrections; absent players' heroes still stand in the level, hidden, and enemies can
-    go after them; players 3 and 4 wear player 1's and 2's colours (`RigLook`).
+    go after them.
   - To do, rollback for more than two: `ggrs` sessions with a remote player per guest,
     whose inputs guests can't send each other directly relayed by the host through
-    `rac_link`; the whole demo's sync test with four heroes, timed.
+    `rac_link`, up to four; the whole demo's sync test with four heroes, timed.
   - Next step: the owner's run on two or three machines (Co-op, "Co-op by" State sync,
     Players 3, Host a game; the others Join with the code), watching heroes, enemies and
     crates; then network ids for things spawned during play.

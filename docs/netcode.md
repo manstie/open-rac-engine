@@ -134,7 +134,7 @@ mapping, "Starting a session"):
    socket for at once,
    with its build, a digest of the rules (movement profile, guns, gun level), its camera
    setting and a random id; the host welcomes it into the next slot (slot 1 of two, the
-   demo's game; up to slot 3 when the host takes four, `Host::with_players`), or refuses
+   demo's game; up to slot 7 when the host takes eight, `Host::with_players`), or refuses
    it with the reason, such as a full game (`rac_link::handshake`). A slot isn't given
    again once its guest leaves. The id makes hellos
    reaching the host by two paths (the LAN's and the NAT's, or IPv4's and IPv6's) one
@@ -204,8 +204,8 @@ mapping, "Starting a session"):
 
 ## State sync (`rac_sync`)
 
-The other model, after sm64coopdx's (`docs/research/prior-art.md`), for two to four
-players. Nothing is rolled back and the simulation needn't be deterministic; in exchange,
+The other model, after sm64coopdx's (`docs/research/prior-art.md`), for two to eight
+players (`rac_input::MAX_PLAYERS`). Nothing is rolled back and the simulation needn't be deterministic; in exchange,
 peers agree only as closely as the latest update, and a thing's owner decides what
 happened to it.
 
@@ -216,7 +216,17 @@ happened to it.
   player's things pass to the host, or the lowest slot still playing.
 - **Every tick each peer sends** its player's input and the synced components
   (`SyncApp::sync_component`; `SimTransform` always) of what it owns, split over packets
-  of at most 1200 bytes. The others replace their copies with them in `FixedPreUpdate`,
+  of at most 1200 bytes. A thing whose state hasn't changed since it was last sent is
+  left out but every 30 ticks (`SyncSettings::refresh_every`), so idle crates and
+  dummies cost almost nothing, and a lost packet or a newcomer waits half a second at
+  most. It is sent once more on the first tick it stops changing: the others' copies
+  ran on from the update before, and would overshoot until the refresh (a stopped hero
+  stood a step too far in `rac_sync`'s tests).
+- **What it costs:** the host's upload carries its own state to every guest and every
+  guest's to the others. With eight players walking near the demo's start, it sent
+  437 kB in a second (592 kB before unchanged things were left out), mostly the
+  enemies, which move every tick [`rac_demo/tests/sync.rs`, 2026-11-26]; each guest
+  sends only its own. The others replace their copies with them in `FixedPreUpdate`,
   after `FixedFirst`, so a corrected entity slides to its new place, and put the input
   in that player's `PlayerInputs` slot, its presses once, so between updates they steer
   its hero as it is steered. Of two updates of one thing from one sender, the later

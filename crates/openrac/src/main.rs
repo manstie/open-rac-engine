@@ -119,14 +119,14 @@ struct Args {
     #[arg(long, value_name = "TICKS")]
     input_delay: Option<usize>,
     /// How a game hosted here, from the command line or the menus, keeps the players'
-    /// games alike: `rollback` (exact, two players) or `state-sync` (two to four, and
+    /// games alike: `rollback` (exact, two players) or `state-sync` (two to eight, and
     /// joining a game under way). Overrides the one saved in the settings, which the Co-op
     /// page changes; guests take the host's.
     #[arg(long, value_name = "MODEL", value_parser = parse_coop_model)]
     coop: Option<coop::CoopModel>,
-    /// How many players a state-sync game hosted here takes, the host included: 2 to 4.
+    /// How many players a state-sync game hosted here takes, the host included: 2 to 8.
     /// Overrides the one saved in the settings.
-    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(2..=4))]
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(2..=8))]
     players: Option<u8>,
     /// When hosting, here or from the menus, don't ask the router to forward the port
     /// (PCP, NAT-PMP or UPnP): player 2 then reaches this machine by its code's other

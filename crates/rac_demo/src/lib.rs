@@ -103,6 +103,16 @@ const HERO_SPAWN: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 /// How far apart co-op heroes start, side by side [placeholder: DL places player 2 at a
 /// spawn point of its own, `coop.md`].
 const PLAYER_SPACING: Vec3 = Vec3::new(1.5, 0.0, 0.0);
+/// Co-op heroes start in rows of this many, each row this far behind the last.
+const PLAYERS_A_ROW: usize = 4;
+const ROW_SPACING: Vec3 = Vec3::new(0.0, 0.0, 1.5);
+
+/// Where `player`'s hero starts: players 1 to 4 side by side, 5 to 8 behind them.
+pub fn hero_spawn(player: usize) -> Vec3 {
+    HERO_SPAWN
+        + PLAYER_SPACING * (player % PLAYERS_A_ROW) as f32
+        + ROW_SPACING * (player / PLAYERS_A_ROW) as f32
+}
 /// The level's kill height: falling under it, the hero falls out of the level and comes
 /// back at the start (`FallOutProfile`).
 const RESPAWN_BELOW: f32 = -20.0;
@@ -545,7 +555,7 @@ pub fn spawn_demo(
     // the same everywhere; only the local player's camera shows.
     for player in 0..settings.players.clamp(1, MAX_PLAYERS) {
         let local = player == local_player.0;
-        let spawn = HERO_SPAWN + PLAYER_SPACING * player as f32;
+        let spawn = hero_spawn(player);
         commands.spawn((
             Name::new(format!("hero {}", player + 1)),
             DemoEntity,

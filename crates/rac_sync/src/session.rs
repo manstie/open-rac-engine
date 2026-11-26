@@ -30,6 +30,10 @@ pub struct SyncSettings {
     pub join_timeout_ticks: u64,
     /// Every how many ticks the host tells the guests who is playing.
     pub roster_every: u64,
+    /// Every how many ticks a thing whose state hasn't changed is sent all the same: the
+    /// rest of the time it is left out, so idle crates and dummies cost nothing, and a
+    /// lost packet or a player who joined since costs at most this long.
+    pub refresh_every: u64,
 }
 
 impl Default for SyncSettings {
@@ -39,6 +43,7 @@ impl Default for SyncSettings {
             timeout_ticks: 3 * 60,
             join_timeout_ticks: 15 * 60,
             roster_every: 30,
+            refresh_every: 30,
         }
     }
 }
@@ -116,6 +121,11 @@ pub struct SyncSession {
     events: Vec<SyncEvent>,
     /// Entities whose state outgrew one packet, warned about once each.
     oversized: Vec<u32>,
+    /// Bytes this peer has sent on the sync channel, relayed ones included.
+    sent: u64,
+    /// What this peer last sent of each thing it owns, when, and whether it had sent the
+    /// same the time before (it has settled).
+    last_sent: BTreeMap<u32, (Vec<(u8, Vec<u8>)>, u64, bool)>,
 }
 
 impl SyncSession {
@@ -169,6 +179,8 @@ impl SyncSession {
             pending: Vec::new(),
             events: Vec::new(),
             oversized: Vec::new(),
+            sent: 0,
+            last_sent: BTreeMap::new(),
         }
     }
 
@@ -192,6 +204,13 @@ impl SyncSession {
         if let Role::Host { handshake, .. } = &mut self.role {
             handshake.punch_to(addresses);
         }
+    }
+
+    /// Bytes this peer has sent on the sync channel since the session began, relayed ones
+    /// included: with every guest's state going to every other through it, the host's
+    /// upload is what more players cost.
+    pub fn bytes_sent(&self) -> u64 {
+        self.sent
     }
 
     /// Whether every slot the game takes is playing.
@@ -287,6 +306,7 @@ impl SyncSession {
                     // Relayed as it came: only the host need be reachable.
                     for (_, &guest) in guests.iter().filter(|(other, _)| **other != slot) {
                         self.link.send(Channel::Sync, guest, &bytes);
+                        self.sent += bytes.len() as u64;
                     }
                     self.take_state(packet);
                 }
@@ -530,6 +550,7 @@ impl SyncSession {
             if let Ok(bytes) = options().serialize(&roster) {
                 for &to in &destinations {
                     self.link.send(Channel::Sync, to, &bytes);
+                    self.sent += bytes.len() as u64;
                 }
             }
         }
@@ -548,17 +569,31 @@ impl SyncSession {
             .collect();
         owned.sort_by_key(|(id, ..)| *id);
         let registry = world.resource::<SyncRegistry>();
-        let states: Vec<EntityState> = owned
-            .into_iter()
-            .map(|(id, entity, authority)| EntityState {
-                id: id.get(),
+        let (tick, refresh) = (self.tick, self.settings.refresh_every.max(1));
+        let mut states = Vec::new();
+        for (id, entity, authority) in owned {
+            let parts = registry.write(world.entity(entity));
+            let id = id.get();
+            // A thing that has just stopped changing is sent once more: the others' copies
+            // ran on from the last update, and must be told it stopped.
+            let repeat = self.last_sent.get(&id).filter(|(sent, ..)| *sent == parts);
+            if repeat
+                .is_some_and(|(_, when, settled)| *settled && tick.saturating_sub(*when) < refresh)
+            {
+                continue;
+            }
+            let settled = repeat.is_some();
+            self.last_sent.insert(id, (parts.clone(), tick, settled));
+            states.push(EntityState {
+                id,
                 authority,
-                parts: registry.write(world.entity(entity)),
-            })
-            .collect();
+                parts,
+            });
+        }
         for bytes in self.packets(input, states) {
             for &to in &destinations {
                 self.link.send(Channel::Sync, to, &bytes);
+                self.sent += bytes.len() as u64;
             }
         }
     }

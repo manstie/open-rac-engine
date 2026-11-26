@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 use crate::{Action, Buttons};
 
 /// The most players a session can hold.
-pub const MAX_PLAYERS: usize = 4;
+pub const MAX_PLAYERS: usize = 8;
 
 /// Binary angle units in a full turn. Look deltas travel in these so every peer turns by
 /// exactly the same amount.
