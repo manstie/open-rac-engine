@@ -283,14 +283,9 @@ fn the_rail_circuit_goes_round_and_round() {
             assert!(hero.position.y > 0.5, "fell off at {}", hero.position);
         }
         assert_eq!(seams, 2);
-        // UYA's hero drops off the rail's end and gets back on 8 ticks later; DL's rides
-        // straight on.
-        let dropped = if profile.grind.chain.is_some() {
-            0
-        } else {
-            2 * 8
-        };
-        assert_eq!(off_rail, dropped);
+        // He rides straight on over the seam, as DL's hero does (UYA's drops off the
+        // rail's end and gets back on 8 ticks later).
+        assert_eq!(off_rail, 0);
         assert_eq!(hero.state, HeroState::Grind);
     }
 }

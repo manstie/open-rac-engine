@@ -531,7 +531,7 @@
         )),
         // DL: on along a rail starting within 0.5 u of the end (0.25 squared), less than
         // 0.9 u under the hero.
-        chain: Some((within: 0.5, above: 0.9)),
+        chain: (within: 0.5, above: 0.9),
         jump_press_window: 7,
         land_ticks: 0, // DL: state 39 the same frame (0x6A2978)
         jump_finds_rails: false, // DL: never in the grind jump (0x673810)

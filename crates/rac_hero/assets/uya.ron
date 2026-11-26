@@ -472,7 +472,10 @@
         // Side on: towards the rail's direction less 90° (0x1A51D8) [code].
         stance_degrees: -90.0,
         turn_round: None,
-        chain: None,
+        // DL's rule (D7): on along a rail starting within 0.5 u of the end, less than
+        // 0.9 u under the hero. UYA's hero falls off the end and gets back on 8 ticks
+        // later [code].
+        chain: (within: 0.5, above: 0.9),
         jump_press_window: 7,
         land_ticks: 1, // the landed byte (0x1A504C) counts one more frame
         jump_finds_rails: true,

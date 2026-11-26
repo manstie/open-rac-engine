@@ -2630,7 +2630,7 @@ fn grind_tick(
     turn(hero, hero.rail_yaw + hero.grind_stance, grind.turn);
 
     if !rail.advance(&mut at, hero.grind_speed * TICK) {
-        // DL rides on along a rail that starts where this one ends.
+        // He rides on along a rail that starts where this one ends, as in DL.
         if let Some(next) = chained_rail(hero, at, profile, world.rails()) {
             start_grind(hero, &world.rails()[next.rail], next, profile);
             return;
@@ -2649,15 +2649,15 @@ fn grind_tick(
     hero.velocity = (target - hero.position) / TICK;
 }
 
-/// DL's rail to ride on along from `end`, the end of the rail ridden: the first that
-/// starts close by, not too far under the hero. A loop's own start counts.
+/// The rail to ride on along from `end`, the end of the rail ridden, by DL's rule: the
+/// first that starts close by, not too far under the hero. A loop's own start counts.
 fn chained_rail(
     hero: &HeroMotion,
     end: RailPoint,
     profile: &HeroProfile,
     rails: &[GrindRail],
 ) -> Option<RailPoint> {
-    let chain = profile.grind.chain.as_ref()?;
+    let chain = &profile.grind.chain;
     let end = rails.get(end.rail)?.position(end);
     rails.iter().enumerate().find_map(|(index, rail)| {
         let start = *rail.points.first()?;

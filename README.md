@@ -12,8 +12,9 @@ a demo to play it in.
 ## Goals
 
 - **A hero kit for your own projects.** Ratchet's moves, camera, melee and weapons from
-  *Ratchet & Clank 3* and *Ratchet: Gladiator*, each game's with its own numbers read from
-  that game's code, rebuilt to feel as close to the originals as possible.
+  *Ratchet & Clank 3* and *Ratchet: Gladiator* in one hero: every move either game has
+  and, where they differ, the better of the two, with each number read from the code of
+  the game it comes from, rebuilt to feel as close to the originals as possible.
   - It runs **without any game disc**, using a placeholder character made of simple shapes.
   - It is packaged as Bevy plugins you can drop into your own projects and mash-ups.
   - With your own disc of either game, the demo uses Ratchet's real models, animations,

@@ -720,7 +720,7 @@ fn deadlocked_hops_round_on_the_rail_when_the_camera_turns_past_120_degrees() {
 }
 
 #[test]
-fn deadlocked_rides_on_along_a_rail_that_starts_where_one_ends() {
+fn both_profiles_ride_on_along_a_rail_that_starts_where_one_ends() {
     // The second rail starts 0.37 u from the first's end, inside DL's 0.5.
     let chained = || {
         vec![
@@ -731,28 +731,21 @@ fn deadlocked_rides_on_along_a_rail_that_starts_where_one_ends() {
             ]),
         ]
     };
-    let mut rig = grinding(HeroProfile::dl(), chained(), 0.0);
-    for _ in 0..200 {
-        rig.tick(&input(None, &[], &[]));
-        assert_eq!(rig.hero.state, HeroState::Grind);
-    }
-    assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
-    assert!(rig.hero.speed > 11.0, "{}", rig.hero.speed);
-    assert!(
-        (rig.hero.position.x - 0.3).abs() < 0.01,
-        "{}",
-        rig.hero.position
-    );
-
-    // UYA's hero falls off the end.
-    let mut rig = grinding(HeroProfile::uya(), chained(), 0.0);
-    for _ in 0..200 {
-        rig.tick(&input(None, &[], &[]));
-        if rig.hero.state != HeroState::Grind {
-            break;
+    // UYA's own hero falls off the end, but the kit takes DL's rule for both (D7).
+    for (profile, slowest) in [(HeroProfile::dl(), 11.0), (HeroProfile::uya(), 9.5)] {
+        let mut rig = grinding(profile, chained(), 0.0);
+        for _ in 0..200 {
+            rig.tick(&input(None, &[], &[]));
+            assert_eq!(rig.hero.state, HeroState::Grind);
         }
+        assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
+        assert!(rig.hero.speed > slowest, "{}", rig.hero.speed);
+        assert!(
+            (rig.hero.position.x - 0.3).abs() < 0.01,
+            "{}",
+            rig.hero.position
+        );
     }
-    assert_eq!(rig.hero.state, HeroState::Fall);
 
     // So does DL's when the next rail starts 0.6 u away.
     let mut rig = grinding(

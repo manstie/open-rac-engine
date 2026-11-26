@@ -232,8 +232,8 @@ add `--every-tick`, which runs one tick per frame drawn (slowed down, with every
 - **Ecosystem lag:** check a crate's Bevy dependency before adding it. Prefer crates that
   don't depend on Bevy where one fits (`ggrs`, `parry3d`, `igd-next`).
 - **Upgrades:** one dedicated change per Bevy upgrade, following the migration guides.
-  Raise Rust too if Bevy's MSRV needs it, and update `rust-toolchain.toml` and PLAN §5
-  together.
+  Raise Rust too if Bevy's MSRV needs it, and update `rust-toolchain.toml` and the
+  versions in this file together.
 
 ## GPU and driver workaround
 

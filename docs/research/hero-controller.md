@@ -1986,7 +1986,10 @@ Read in `hero_update_state`, `hero_transitions`, `hero_change_state` and the rai
   attack are as above. The pull onto the rail uses the game's spring (gain 0.03, damping
   0.3, up to 7 u/s). The jumps land on their own rail as above (`grind.land_ticks`: UYA
   1, DL 0) and look for another only past its end (`grind.jump_finds_rails`, false in
-  DL), with tests in `rac_hero/tests/deadlocked.rs`.
+  DL), with tests in `rac_hero/tests/deadlocked.rs`. **Departure from UYA (PLAN D7):** at
+  a rail's end the kit's hero rides on along a rail starting there by DL's rule
+  (`grind.chain`, "Deadlocked's grinding"), in both profiles; UYA's falls off and gets
+  back on 8 ticks later.
   **[simplified]:**
   - nothing collides while grinding;
   - the hero falls as soon as the rail ends, not 6 frames later;
@@ -2068,8 +2071,9 @@ can't be played from a new game yet, so none of it is traced.
   (0.3 u), the uphill and downhill rates (15/π and 72/π per radian), the fall rate
   (2 u/s²), the floor (−2.5 u/s) and the stick's lean (gain 0.015, damping 0.3, up to
   45°) are UYA's.
-- **In the kit:** `dl.ron`'s grind has `stance_degrees: 0`, `turn_round` (the backwards
-  start past 90° and the hop past 120°) and `chain` (0.5 u, 0.9 u). Its hop is
+- **In the kit:** `dl.ron`'s grind has `stance_degrees: 0` and `turn_round` (the backwards
+  start past 90° and the hop past 120°); `chain` (0.5 u, 0.9 u) is in both profiles (PLAN
+  D7). Its hop is
   `JumpKind::GrindTurn`, which the rig plays as the grind jump. Its speeds are DL's (14
   at 17, the slope term rising at 9 up to 14), and its jumps land back on the rail the
   same tick and never look for another rail (`land_ticks: 0`, `jump_finds_rails: false`).

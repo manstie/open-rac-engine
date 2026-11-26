@@ -34,8 +34,9 @@ PLAN.md").
 The project is a **character controller for UYA and Deadlocked**, in Rust, as Bevy
 plugins for game mash-ups, with a demo app around it.
 
-- **The hero** (P1.5) has UYA's whole move set and DL's, each game a movement profile
-  (`uya.ron`, `dl.ron`; `--moves` or the menus). He has the follow, lock-strafe and
+- **The hero** (P1.5) has UYA's whole move set and DL's, for now each game a movement
+  profile (`uya.ron`, `dl.ron`; `--moves` or the menus), to become one hero with both
+  games' moves (P1.20, D7). He has the follow, lock-strafe and
   first-person cameras, lock-on, the free look's aim assist and the blends between them
   (P1.7), and melee for both games (P1.8).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
@@ -59,11 +60,13 @@ plugins for game mash-ups, with a demo app around it.
 1. P1.18's next step, the owner's: co-op on two machines, over a LAN and then the
    internet by join code, with the router's port mapping (D8). Nothing else is left in
    it.
-2. P1.9's review lists how far UYA's guns are from the game and the next to fix (the
+2. P1.20, one hero with both games' moves: the owner's picks among the games'
+   differences first, then the merged profile.
+3. P1.9's review lists how far UYA's guns are from the game and the next to fix (the
    agents' arms' pitch while walking). P3.18 and P1.10 have what is left in their tasks.
-3. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
+4. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
    CI and the public API's documentation. Then DL's other six guns (P1.9).
-4. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
+5. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
 ---
@@ -72,7 +75,7 @@ plugins for game mash-ups, with a demo app around it.
 
 | ID | Goal | Done when |
 |---|---|---|
-| **G1** | **A character controller for UYA and Deadlocked** in Rust: the hero's moves, camera, melee and guns, each game with its own values read from its code (D7), as Bevy plugins that other projects and game mash-ups can reuse. It runs on a placeholder rig built from primitive shapes, with a standalone demo level. With the user's own UYA or DL disc, the demo wears Ratchet's real models and animations and plays the guns' own sounds and effects, read at start-up. | The demo is playable for 5–10 minutes on Windows and Linux with no game data. The kit crates work in an unrelated Bevy app (P1.16) and depend on no disc crate. Measured movement matches the games within agreed tolerances (RE.6). |
+| **G1** | **A character controller for UYA and Deadlocked** in Rust: the hero's moves, camera, melee and guns, as one hero with every move either game has and, where they differ, the better of the two, each value read from the game's code it comes from (D7), as Bevy plugins that other projects and game mash-ups can reuse. It runs on a placeholder rig built from primitive shapes, with a standalone demo level. With the user's own UYA or DL disc, the demo wears Ratchet's real models and animations and plays the guns' own sounds and effects, read at start-up. | The demo is playable for 5–10 minutes on Windows and Linux with no game data. The kit crates work in an unrelated Bevy app (P1.16) and depend on no disc crate. Each move's measured movement matches the game it is taken from within agreed tolerances (RE.6). |
 | **G3** | Controller and keyboard+mouse support, with **key remapping**. | Every action can be remapped and the bindings persist. Gamepad and KB+M both work in menus and gameplay. |
 | **G4** | **Direct-IP two-player online co-op** in the kit, with rollback. | Two PCs connect by IP or join code and play the demo together (P1.18). |
 
@@ -81,22 +84,14 @@ plugins for game mash-ups, with a demo app around it.
 - Competitive online multiplayer, matchmaking or hosted servers. Co-op connects the two
   players directly, with no servers of our own (D8).
 - Shipping any game data.
-- Contributing to other projects' repositories (D5).
 - macOS, mobile or web. They aren't ruled out, just not targeted.
 
 ## 2. Ground rules
 
-The full rules are in CLAUDE.md ("Legal rules", "Workspace conventions"). Those that shape
-the plan:
-- **No game data in the repo.** What the demo takes from a disc is read from the user's
-  own disc at start-up and never stored (§5, 2026-10-13). CI blocks data files (P0.12).
-- **GPL-3.0-or-later** (§5, 2026-10-15). Code under compatible licences may be reused with
-  its notices; decompiled game code never.
-- **A fixed, deterministic 60 Hz simulation** with interpolated rendering: rollback co-op
-  needs bit-identical state on Windows and Linux.
-- **The hero kit is ISO-free** (`rac_sim`, `rac_input`, `rac_hero`, `rac_rig`,
-  `rac_combat`, `rac_net`, `rac_demo`), and the disc crates don't depend on Bevy.
-- Unit tests use synthetic data; tests that need a disc are gated (section 7).
+CLAUDE.md has them ("Legal rules", "Workspace conventions"): no game data in the repo, so
+what the demo takes from a disc is read at start-up and never stored (§5, 2026-10-13);
+GPL-3.0-or-later; a deterministic 60 Hz simulation; and a hero kit that never depends on
+the disc crates.
 
 ## 3. What we know (summary)
 
@@ -130,7 +125,7 @@ The hero kit: ISO-free, reusable in any Bevy app; never depends on the disc crat
   rac_sim      fixed 60 Hz clock, system order, render interpolation, seeded RNG,
                rollback snapshots
   rac_input    actions, bindings, remapping, per-tick input snapshots (G3)
-  rac_hero     kinematic controller, per-game movement profiles, camera, melee
+  rac_hero     kinematic controller, its movement profile, camera, melee
   rac_rig      the hero's skeleton, the models it wears, procedural poses and clips
   rac_combat   health and damage, weapons, projectiles, pickups, quick-select, vendor
   rac_net      direct-IP sessions over ggrs with rollback, desync checks (G4)
@@ -176,13 +171,17 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 - **The Tempest's bolts** (P1.9): at V5 the game's bolt code misses the Tempest's class
   (0x1B4F), so its bolts strike with the Shield Charger's damage (`weapons.md`, "At V5 the
   class test misses"). The kit keeps half the gun's; whether to copy the quirk is open.
+- **Which game's numbers the one hero takes** (P1.20, D7) where both games have a move
+  and tune it differently: the walk and air speeds (UYA 6.17 u/s, DL 7.25), the double
+  jump, the glide, ledges, the hits, the melee's timings and the free look's stick
+  (UYA squared, DL linear). Until picked, each keeps UYA's.
+- **Whether the guns follow D7** (P1.9): one arsenal holding both games' guns, or each
+  game's guns kept apart as now (`--guns dl`; §5, 2026-10-31).
 
 ### Made
 
 | Date | Decision |
 |---|---|
-| 2026-10-11 | **D5:** The repository is public. No contributions to other repositories are planned. |
-| 2026-10-11 | Rust pinned to **1.99.0** in `rust-toolchain.toml`; Bevy **0.20**; a virtual workspace in `crates/*` and `tools/*`. |
 | 2026-10-11 | Pipelines compile **synchronously** (`RenderPlugin::synchronous_pipeline_compilation`). Bevy's parallel compilation crashed 8 runs of 8 on NVIDIA driver 595.91.07 / RTX 4070 SUPER; synchronous gave 18 clean runs of 18. Revisit under P1.15. |
 | 2026-10-11 | Savestates and traces come from **private headless PCSX2 instances** (`boot.sh`, `replay.sh`, `warp.sh`) with copies of the owner's memory cards and settings, never from the owner's live instance. Their memory may be written (`pine-probe poke`, the level-change request) to grant an item or reach a level; the catalogue in `docs/re-setup.md` records it. |
 | 2026-10-12 | The kit's movement is in **per-second units with the NTSC-U values, simulated at 60 Hz** (RE.8: NTSC-U is the native tuning, PAL a conversion). |
@@ -197,8 +196,6 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-10-13 | **Game data reaches the kit only at run time, through kit types.** `openrac` reads the user's disc at start-up and hands `rac_rig` clips and models on the rig's joints. The kit never reads a disc, and nothing read is stored. The disc folder is `source/` by default (`--discs`). |
 | 2026-10-13 | **The hero's model is selectable:** the open model or one imported from the user's discs. Every model wears the rig's skeleton. An import is offered only when its bones line up: each rig joint has a source joint descending from the rig parent's, and the other source joints fold into their nearest such ancestor. Clips carry offsets from the source's rest pose, so each model keeps its proportions. Joints whose frame matters follow UYA's convention (`model::wrench_points`). Chosen in the menus (saved in `settings.toml`) or with `--model`. |
 | 2026-10-13 | **parry3d's `enhanced-determinism` stays off.** It turns on glam's `scalar-math`, which drops `Vec4`'s 16-byte alignment that Bevy's GPU mesh buffers rely on (the app quit on a wgpu validation error). `rac_hero` depends on `glamx` for its `libm` feature, so parry's scalar maths still avoid each platform's C library; `openrac` asserts the alignment at compile time. Determinism relies on building x86-64 without FMA. |
-| 2026-10-15 | **Each game is a movement profile; the controller is shared.** Where the games differ in numbers, the profile holds them; where a rule differs, the profile gets a switch (`strafe.flips`), not a second controller. A value not yet read in DL keeps UYA's, marked so, and a test lists the fields that differ from UYA's. `uya` is the default; the app chooses with `--moves` or the menus. |
-| 2026-10-15 | **D7:** Each game's hero moves with that game's own values (jump heights, speeds, timings), read from its code into its own profile. Moves granted by items stay with the games that have them (2026-10-12). |
 | 2026-10-15 | **D8:** Connectivity goes as far as it can without servers of our own: direct IP; automatic port mapping (UPnP IGD via `igd-next`, NAT-PMP, PCP); IPv6 where both peers have it; and UDP hole punching, with each peer's public address (learned from public STUN servers) carried in join codes the two players swap themselves. No master, rendezvous or relay servers. Two peers both behind symmetric NATs may still need a forwarded port. |
 | 2026-10-15 | **The rig's skeleton is UYA's hero's whole skeleton** (111 joints in his order, then Clank's and the wrench's), so clips drive the face and fingers joint for joint. Poses carry a scale per joint, which its children take on as in the games; a model bound to joints turned at rest says so (`ModelData::turns`). A rig joint a source skeleton lacks may sit between two it has. Which clip plays, and how fast, follows the game's own rules (`rac_rig/src/play.rs`); a game hands the rig its rules for fidgets with its clips. |
 | 2026-10-15 | **The repository is GPL-3.0-or-later, replacing MIT**, the hero kit included, so projects reusing the kit must be GPL-compatible. Code under licences GPLv3 can absorb (permissive, GPL-3.0, GPL-2.0-or-later, LGPL) may be reused with its notices kept and listed in `prior-art.md`; GPL-2.0-only and unlicensed code stay reference only, and decompiled game code is never committed. GPLv2 was ruled out because several dependencies (parry3d, winit, cpal) are Apache-2.0 only. Copies of the MIT commits that were already pushed stay MIT. |
@@ -209,7 +206,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-10-23 | **The guns' sounds and effects go by the game's numbers, with placeholders made in code.** The kit cues sounds from `GunEvent`s and `Arsenal::sustain` and draws effects from recipes naming the game's effect textures and particle types; its placeholders are synthesized and painted at start-up, so no audio or art ships. With the user's disc the app claims the cues it plays (`SoundClaims`) and puts the disc's textures and shot models in place of the placeholders. **Sound is mixed by the game, not by Bevy's spatial audio** (which fades with the square of each ear's distance): the kit and the app each render a stereo stream (`rac_demo::sfx::SoundStream`) with UYA's falloff from the camera and pan round it; the disc's sounds play through `rac_audio`. |
 | 2026-10-31 | **Help messages are named by the kit and worded by the app**: the kit asks for one by a key (`rac_combat::pickups::Help`) when the game would, once a world, and the HUD shows it on the game's timing. The demo words them itself; the game's own texts may take their place from the user's disc later, as its sounds and textures do. |
 | 2026-10-31 | **A gun's muzzle comes from numbers, not from the rig's pose.** The game follows the posed hand, but the kit's rig runs per frame (`Update`), differs with or without a disc, and isn't part of the deterministic simulation rollback needs, so the simulation doesn't read it. The weapons file carries where the hand is by what he is doing (`Hands`, measured from the game) and each gun's point, within about 0.1 u of the game's standing and 0.3 u walking (`weapons.md`, "The muzzle"). |
-| 2026-10-31 | **DL's guns are chosen on their own, by `--guns dl`, while only some are in.** `--moves dl` keeps UYA's twenty, so a movement test doesn't lose them; once all ten are in and have looks, the guns should follow the game the hero moves like, in the menus too. |
+| 2026-10-31 | **DL's guns are chosen on their own, by `--guns dl`, while only some are in.** `--moves dl` keeps UYA's twenty, so a movement test doesn't lose them; how the guns are chosen once all ten are in and have looks is open now that there is one hero (§5, Open). |
 | 2026-11-01 | **The demo keeps Bevy's default tonemapper.** The PS2 has no tone curve and clamps each channel, while Bevy's default pales saturated colours (V5's violet ring shows periwinkle). Comparisons with the game use `--plain-colours`: `ReinhardLuminance`, which keeps the violet and the floor, and a sandy floor. `None` is the game's colours but blows out the demo's floor, as the kit's lights aren't calibrated for it (`effects.md`, "The Quantum Whip's cutting wave"). |
 | 2026-11-03 | **The effects' lights are drawn as the game's, not with Bevy's lights.** Each is a sphere that multiplies what the depth prepass shows within its radius by 1 + colour × (1 − distance / radius), as the game's code (0x4A3D80) and footage show, so the demo's 3D cameras get a depth prepass. Bevy's point lights fall off as 1/d² and lit only a spot by the gun (`effects.md`, "How the lights fall off"). |
 | 2026-11-03 | **Rebinding swaps.** A binding put in a slot is taken from any other control read in the same place (play or menus; Space can jump and choose), which gets the slot's old binding instead, or loses it if the slot was empty. Pause and the menu actions keep a binding on each kind of device, and each movement key its key, so the player can't lock themselves out; such a change is refused. Esc always calls off listening, so it can't be bound once taken off Pause and Back (Reset gives it back). |
@@ -217,11 +214,11 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-11-03 | **Release packages are built on GitHub from a `v*` tag into a draft release**, which the owner checks and publishes (`release.yml`, P7.1). Windows links the C runtime in and, in release builds, opens no console window; Linux builds on the oldest supported Ubuntu runner, for the oldest glibc. **CI caches with `Swatinem/rust-cache`, not `cargo-chef`**, which only helps Docker builds. |
 | 2026-11-04 | **Rollback is the kit's own, over `ggrs` without `bevy_ggrs`** (which lags Bevy). A session swaps Bevy's `FixedMainScheduleOrder` for a driver that runs the usual tick schedules when `ggrs` asks, so no system moves. Snapshots clone the components and resources each kit plugin registers, for entities with a `SimId`, numbered in spawn order so it is the same on every peer; simulation code sorts by `SimId`, never `Entity`. The simulation removes entities with `retire()`, which in a session disables them so a rollback brings them back under the same `Entity`. Simulation messages are read with `SimMessageReader`, whose unread messages are part of the snapshot. The tick runs on the single-threaded executor, so systems with no order between them run in the same order on every peer. Presentation on the tick (effects, shot models) skips resimulated ticks and stays out of snapshots (`docs/netcode.md`). |
 | 2026-11-04 | **Co-op in the demo:** the host is player 1, the guest player 2; they must run the same build with the same movement profile, guns and gun level (a digest in the handshake), and each keeps their own camera setting, sent in the handshake. During a session the pause menu doesn't stop the game and sends neutral input, and Moves and Camera can't change. A peer that leaves is dropped and the other plays on alone. UDP port 26450 by default. |
+| 2026-11-26 | **D7, replacing 2026-10-15's profile per game: one hero with the best of both games.** One controller and one movement profile hold every move either game has, the moves granted as items included (2026-10-12). Where the games' rules differ, the hero takes the one that plays better, so a quirk of UYA's that DL smooths over goes: first, chained rails ride on into the next rail as DL's do, where UYA's hero stops at a rail's end and gets back on 8 ticks later. Where the numbers differ, the owner picks (§5, Open). Every value is still read from the code of the game it comes from, which its comment names; the research keeps both games' values. The profile stays RON, so a project reusing the kit can retune it, but the kit ships one, and `--moves` goes. The camera setting stays the player's option: third person, lock-strafe and first person. |
 
 ## 6. Roadmap
 
-The reverse-engineering track (RE) runs alongside the kit's work. Every task follows
-CLAUDE.md's definition of done.
+The reverse-engineering track (RE) runs alongside the kit's work.
 
 ### Phase 0: Foundations
 
@@ -237,9 +234,7 @@ CLAUDE.md's definition of done.
 
 ### Track RE: Reverse engineering
 
-**Order:** UYA NTSC-U and DL NTSC-U, then their PAL builds where the app reads them. Raw
-dumps, savestates and traces stay out of git; only facts in our own words are committed
-(names, addresses, layouts, derived constants).
+**Order:** UYA NTSC-U and DL NTSC-U, then their PAL builds where the app reads them.
 
 - [x] **RE.1** Tools and setup (`docs/re-setup.md`): PCSX2 2.8 with PINE, Ghidra 12.1 with
   ghidra-emotionengine-reloaded, and `tools/ghidra/` to import and analyse a savestate,
@@ -354,9 +349,7 @@ dumps, savestates and traces stay out of git; only facts in our own words are co
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
 Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` and
-`rac_demo`, wired up in `openrac`. Any non-code asset must be CC0, recorded in
-`crates/openrac/assets/CREDITS.md`. Check that an ecosystem crate supports Bevy 0.20
-before adding it (CLAUDE.md).
+`rac_demo`, wired up in `openrac`.
 
 - [x] **P1.1** App flow (`openrac`: `flow.rs`, `menu.rs`, `settings.rs`): `AppState`
   Boot → MainMenu → InGame with a `Pause` sub-state, the game clock running only in game;
@@ -382,9 +375,9 @@ before adding it (CLAUDE.md).
   stairs, ledge blocks, a wall-jump shaft to a high platform, a gap course, a moving
   platform, a grind rail, a rail circuit of two lanes 3 u apart to switch between, a zip
   line, a pool, a melee yard, a hazard pad, checkpoints and the enemies' arena (P1.11).
-  - The circuit's lanes are closed loops. At a lap's seam UYA's hero drops off the rail's
-    end and gets back on 8 ticks later, as UYA has no rule for a rail running on into
-    another; DL's rides on (`grind.chain`).
+  - The circuit's lanes are closed loops. At a lap's seam the hero rides on by DL's rule
+    (`grind.chain`, P1.20); UYA's own hero would drop off the rail's end and get back on
+    8 ticks later.
 - [~] **P1.5** Kinematic hero controller (`rac_hero`), the UYA and DL move sets from RE.3.
   - **Design:** a pure step function over (state, input, camera yaw, profile, collision)
     (`controller::step`), so tests drive it without an app. Collision goes through
@@ -392,7 +385,7 @@ before adding it (CLAUDE.md).
     brute-force `parry3d` backend. The capsule floats 0.25 u over a ground probe, so steps
     up to 0.25 u need no code.
   - **Profiles:** each game's numbers are a RON profile, each value's source in a comment:
-    `assets/uya.ron` (the default) and `assets/dl.ron` (§5, 2026-10-15).
+    `assets/uya.ron` (the default) and `assets/dl.ron`, until P1.20 merges them into one.
   - **Done:** idle, walk (turn springs, the stop, the sharp-turn skid), wading, crouch and
     its turn; standing, run, long and heli jumps, flips (strafe, landing and crouch), the
     double jump, glide, falls, air control and landings; moving platforms and the carry
@@ -435,12 +428,10 @@ before adding it (CLAUDE.md).
   walls, for UYA and DL, with hurtboxes, hit points, one hit per attack, knockback and
   flash; with a gun in hand he waits for the wrench (`wrench_draw_ticks`). The demo has a
   melee yard.
-  - The disc's attack animations played the frame's creep through each blend as clip
-    frames, then stepped back a frame, so chained swings didn't line up. The rig now
-    cross-fades from the pose it showed to the start frame, as `hero_anim_set` does
+  - The rig cross-fades each attack in from the pose before, as `hero_anim_set` does
     (`hero-controller.md`, "Animation frames"); not yet compared with footage. DL's
-    attacks don't creep, and whether DL cross-fades the pose isn't read, so they still
-    change pose by the rig's own ease.
+    attacks don't creep, and whether DL cross-fades the pose isn't read, so they change
+    pose by the rig's own ease.
   - Not modelled: DL's Scorpion Flail (state 145, read: `hero-controller.md`, "The
     Scorpion Flail"; with DL's guns), UYA's states 77 and 114, and the giant-Clank mode.
   - The grind attack's wrench line is computed from the disc's animations, as UYA's grind
@@ -494,15 +485,9 @@ before adding it (CLAUDE.md).
     Magma Cannon (the `Cone` fire mode), The Arbiter and Fusion Rifle in `Armory::dl`.
     Not done: the other six, the mods in the kit, DL's sounds, looks and models, and its
     rules and hands (still UYA's).
-  - The agents showed twice the game's size: from V5 their code scales the barrels'
-    arms (joints 3, 8) to 0.45 through joint layers, which the kit now applies
-    (`ShotSkeleton::scaled`). Found in the hover savestate's layers and checked on its own
-    screenshot (`effects.md`, "Its barrels' arms at V5").
-  - The agents' jets were hidden inside their bodies and drawn a step late; they are now
-    laid, sized and kept in the agent's frame as 0x46AB08 has them (`effects.md`, "Its
-    jets"). Their colour waits on §5's "Effects' colours".
-  - **Next step:** the agents' arms' pitch while walking. For DL: the B6's blast at the end of 0x40F3E0's state 4, then
-    `weapons.md`'s next steps 5.
+  - The agents' jets' colour waits on §5's "Effects' colours".
+  - **Next step:** the agents' arms' pitch while walking. For DL: the B6's blast at the end
+    of 0x40F3E0's state 4, then `weapons.md`'s next steps 5.
 - [~] **P1.10** Pickups and economy (`rac_combat::pickups`, `assets/pickups.ron`), on
   UYA's rules (`weapons.md`, "Ammo pickups, crates and the vendor" and "In the kit"):
   - Done: ammo pickups; bolt, ammo, nanotech, explosive and doubler crates, with the
@@ -639,6 +624,34 @@ before adding it (CLAUDE.md).
   - Replaying recorded inputs twice must give identical state hashes.
   - CI runs the same replays on Linux and on Windows and compares the hashes across the two
     operating systems.
+- [~] **P1.20** One hero with both games' moves (D7, §5 2026-11-26), in place of the UYA
+  and DL profiles.
+  - **Decided:** every move either game has: UYA's crouch, long and heli jumps, crouch
+    flips, glide, wall jump, zip lines and lock-on, and DL's shimmy, charge boots and
+    landing flips. Chained rails ride on as DL's do, without UYA's stop at the rail's end.
+    The camera setting stays a player option (third person, lock-strafe, first person).
+  - **Done:** chained rails in both profiles (`grind.chain` is no longer optional; tests in
+    `deadlocked.rs` and `greybox_moves.rs`).
+  - **To do:**
+    1. With the owner, go through the fields `profile.rs`'s
+       `deadlocked_differs_from_uya_only_where_the_games_do` lists, grouped by
+       `hero-controller.md`'s sections. Rules first (`grind.*`, `strafe.flips`,
+       `strafe.reverse_eases`, `swim.dives`, `ledge.lip_walk`, `melee.blend_creeps`,
+       `melee.chain_throw`, `death.fall_out.collides`, `hit.help`), then the numbers
+       (§5, Open). Record each choice and why in `hero-controller.md`.
+    2. Write the choices into one `assets/hero.ron`, each value's comment naming its game
+       and address; the test that lists DL's differences from UYA becomes one listing the
+       fields taken from DL. Drop the switches only one game's side used.
+    3. Settle the pad layout where the games clash: DL's lock-strafe camera puts
+       first-person aim on L2 and a jump on L1 ("Deadlocked's moves"), and the crouch is
+       back.
+    4. Remove `--moves`, the Moves button and the two profiles; the camera's default
+       becomes third person. Update the co-op handshake's digest, `--sync-test`, the
+       greybox tests, CLAUDE.md's commands and the README.
+    5. RE.6's feel tests check each move against the game it is taken from.
+  - Open in the research it leans on: where DL's chained rails put him on the new rail
+    (RE.3; the kit starts him at the rail's start).
+  - Next step: step 1, with the owner.
 - **Done when:**
   - The demo plays for 5–10 minutes with gamepad and KB+M, on Windows and Linux.
   - Remapped bindings persist.
@@ -752,9 +765,6 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Not done: no tag has published packages yet. The packages lack the dependencies'
     licence notices, which MIT and Apache-2.0 require with binaries (for example `cargo
     about`); add them before publishing a release. The backend default waits on P1.14.
-  - Tag `v0.1.0`'s publish job failed: `download-artifact` unpacks any zip, so the Windows
-    package arrived as loose files. Fixed with `skip-decompress: true`; the tag still
-    points at the old workflow.
   - Next step: try both packages, and attach them to the next tag's release.
 - [~] **P7.2** Linux package: a tarball, built on `ubuntu-22.04` so the binary needs only
   glibc 2.35 (`release.yml`). Not done: AppImage or Flatpak.
@@ -767,23 +777,16 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
 
 ## 7. Cross-cutting
 
-- **Testing:** unit tests on synthetic data; disc tests read `OPENRAC_SOURCE_DIR`, are
-  `#[ignore]`d with a reason and run with `cargo test -- --ignored`; feel-matching tests
-  (RE.6); the sync test and rollback tests (P1.18); determinism replays (P1.19); visual
+- **Testing:** beside the unit and disc tests (CLAUDE.md), feel-matching tests (RE.6), the
+  sync test and rollback tests (P1.18), determinism replays (P1.19), and visual
   comparisons with the game, run locally only.
-- **CI** (P0.7, P0.12): fmt, clippy with `-D warnings`, tests, Windows and Linux builds,
-  the data-hygiene guard, and later the kit's dependency check (P1.16) and cross-OS
-  determinism hashes (P1.19). Disc tests never run in CI. Release packages come from
-  `release.yml` (P7.1, P7.2).
-- **Determinism** is a requirement because of co-op: a fixed 60 Hz simulation, seeded
-  RNG, `libm` maths, ordering by `SimId`, x86-64 without FMA, input record and replay,
-  and per-tick checksums (`docs/netcode.md`).
+- **CI** (P0.7, P0.12): fmt, clippy, tests, Windows and Linux builds and the data-hygiene
+  guard; still to come, the kit's dependency check (P1.16) and cross-OS determinism
+  hashes (P1.19).
 - **Performance budgets:** the demo at 60 fps or better at 1080p on a mid-range GPU; co-op
   playable at a 100 ms round trip.
 - **Diagnostics:** `tracing` through Bevy's logging (`RUST_LOG`), the `bevy/trace_tracy`
   feature for profiling, and co-op's status line.
-- **Documentation:** findings in `docs/research/`; the kit's public API documented for
-  mash-ups (P1.16).
 
 ## 8. Risks
 
@@ -795,4 +798,3 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
 | Bevy churn (a breaking release roughly every 4 months; ecosystem lag) | Upgrade cost | Pin versions; upgrade in one dedicated change; keep the disc crates free of Bevy; prefer crates that don't depend on Bevy (`ggrs` without `bevy_ggrs`). |
 | The kit's API churns and breaks mash-ups | Reuse suffers | A small documented API, the sandbox example (P1.16), and semantic versioning once it stabilises. |
 | NVIDIA driver crash when compiling pipelines in parallel | Crashes at startup | Synchronous compilation (done); prewarm pipelines; re-test regularly (P1.15). |
-| Continuity across many AI sessions | Lost context | Keep §0 and each task's state current, and write findings into `docs/research/` as they are checked. |

@@ -239,8 +239,8 @@ const CIRCUIT_BEND_SEGMENTS: usize = 16;
 /// One lane of the rail circuit: an oval of two straights along z joined by half circles
 /// of `radius`, running −z down its west straight, closed on itself. It starts and ends
 /// at the middle of its south bend, away from the straights where the lanes are switched.
-/// There UYA's hero drops off the rail's end and gets back on 8 ticks later, as the game
-/// has no rule for a rail running on into another; DL's rides on (`grind.chain`).
+/// The hero rides on over the seam by DL's rule (`grind.chain`); UYA's own hero would
+/// drop off the rail's end there and get back on 8 ticks later.
 fn circuit_lane(radius: f32) -> Vec<Vec3> {
     let (centre, half) = (CIRCUIT_CENTRE, CIRCUIT_STRAIGHT / 2.0);
     // Each bend from φ = 0 to π, its far point at π/2: the south one from the west

@@ -679,8 +679,9 @@ pub struct GrindProfile {
     pub stance_degrees: f32,
     /// DL turns him round to keep his back to the camera; UYA's stance never turns.
     pub turn_round: Option<GrindTurnRound>,
-    /// DL rides on from a rail's end onto a rail that starts there; UYA's hero falls off.
-    pub chain: Option<GrindChain>,
+    /// Riding on from a rail's end onto a rail that starts there, as DL does. UYA's hero
+    /// falls off and gets back on 8 ticks later; the kit takes DL's rule for both (D7).
+    pub chain: GrindChain,
     /// A jump press this recent jumps off the rail.
     pub jump_press_window: u32,
     /// A jump off a rail that comes down onto it grinds again this many ticks later (UYA
@@ -718,7 +719,7 @@ pub struct GrindTurnRound {
     pub hop: JumpParams,
 }
 
-/// Deadlocked's chained rails (`hero-controller.md`, "Deadlocked's grinding"): at a rail's
+/// Chained rails, Deadlocked's (`hero-controller.md`, "Deadlocked's grinding"): at a rail's
 /// end the hero rides on along another whose start is within `within` of it, if he is
 /// less than `above` over that start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1854,7 +1855,6 @@ mod tests {
                 "glide.speed",
                 // "Deadlocked's grinding".
                 "grind.accel",
-                "grind.chain",
                 "grind.jump_finds_rails",
                 "grind.land_ticks",
                 "grind.slope_max",
