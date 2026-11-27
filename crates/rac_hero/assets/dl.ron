@@ -535,6 +535,7 @@
         jump_press_window: 7,
         land_ticks: 0, // DL: state 39 the same frame (0x6A2978)
         jump_finds_rails: false, // DL: never in the grind jump (0x673810)
+        gap_turn: (gain: 0.04, damping: 0.2, cap: 0.10471976), // UYA's, in DL's grind update [code]
         // States 40 and 41, "Jump parameters by state" [code].
         jump: (
             height_min: 2.4,

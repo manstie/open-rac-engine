@@ -254,6 +254,43 @@ fn the_rail_circuits_lanes_can_be_jumped_between() {
 }
 
 #[test]
+fn the_broken_rails_gap_is_jumped_with_a_press_before_it() {
+    let world = level_world();
+    let (first, second) = (rail_index("broken rail 0"), rail_index("broken rail 1"));
+    for profile in [HeroProfile::uya(), HeroProfile::dl()] {
+        // Under its first part, which runs along −z at x = 42 to the break at z = −76.
+        let mut hero = jump_onto_rail(Vec3::new(42.0, 0.0, -52.0), &profile, &world);
+        assert_eq!(hero.rail.map(|at| at.rail), Some(first));
+        let mut ticks = 0;
+        while hero.position.z > -72.0 {
+            step(&mut hero, &input(None, &[], &[]), 0.0, &profile, &world);
+            ticks += 1;
+            assert!(ticks < 300, "{:?} at {}", hero.state, hero.position);
+        }
+        // 4 u short of the break, inside the window: held over to the take-off.
+        step(
+            &mut hero,
+            &input(None, &[], &[Action::Jump]),
+            0.0,
+            &profile,
+            &world,
+        );
+        assert_eq!(hero.state, HeroState::Grind);
+        let mut jumped = false;
+        for _ in 0..180 {
+            step(&mut hero, &input(None, &[], &[]), 0.0, &profile, &world);
+            jumped |= hero.state == HeroState::Jump(JumpKind::Grind);
+            if jumped && hero.state == HeroState::Grind {
+                break;
+            }
+        }
+        assert!(jumped);
+        assert_eq!(hero.state, HeroState::Grind, "{}", hero.position);
+        assert_eq!(hero.rail.map(|at| at.rail), Some(second));
+    }
+}
+
+#[test]
 fn the_rail_circuit_goes_round_and_round() {
     let world = level_world();
     let inner = rail_index("rail circuit inner lane");

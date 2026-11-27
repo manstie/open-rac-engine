@@ -12,6 +12,29 @@ use bevy::{math::ops, prelude::*};
 pub struct GrindRail {
     pub points: Vec<Vec3>,
     pub kind: RailKind,
+    /// A gap after the rail's end, for a jump aimed across it.
+    pub gap: Option<RailGap>,
+}
+
+/// A gap a grind rail leads up to, and the jump aimed across it (`hero-controller.md`,
+/// "Jumping a gap"). In the games a level object sets this up on the hero as he rides
+/// up to it; here the rail carries it.
+///
+/// Pressed while the hero is within `window` before the take-off, the jump doesn't leave
+/// at once: it is held over to the take-off, `take_off` before the rail's end, and then
+/// leaves high enough to come down on `target`, on the rail across the gap. Unpressed
+/// there, he rides on off the end.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RailGap {
+    /// Where the jump comes down: a point on the top of the rail across the gap.
+    pub target: Vec3,
+    /// How far before the rail's end the jump leaves, in u along it.
+    pub take_off: f32,
+    /// How far before the take-off a jump press is held over for it, in u along the rail.
+    pub window: f32,
+    /// The jump's gravity in u/s² once it has left. `None` keeps the grind jump's own,
+    /// which the height is always worked out with.
+    pub gravity: Option<f32>,
 }
 
 /// What the hero does on a rail.
@@ -39,7 +62,14 @@ impl GrindRail {
         Self {
             points,
             kind: RailKind::Grind,
+            gap: None,
         }
+    }
+
+    /// This rail, leading up to `gap`.
+    pub fn with_gap(mut self, gap: RailGap) -> Self {
+        self.gap = Some(gap);
+        self
     }
 
     /// A zip line's cable through `points`.
@@ -47,6 +77,7 @@ impl GrindRail {
         Self {
             points,
             kind: RailKind::ZipLine,
+            gap: None,
         }
     }
 
@@ -98,6 +129,20 @@ impl GrindRail {
             at.segment += 1;
             at.t = 0.0;
         }
+    }
+
+    /// How far `at` is from the rail's end, along it.
+    pub fn distance_to_end(&self, at: RailPoint) -> f32 {
+        let segments = self.segments();
+        if segments == 0 {
+            return 0.0;
+        }
+        let segment = at.segment.min(segments - 1);
+        let mut left = (1.0 - at.t) * self.points[segment].distance(self.points[segment + 1]);
+        for later in segment + 1..segments {
+            left += self.points[later].distance(self.points[later + 1]);
+        }
+        left
     }
 
     /// The rail's pitch over the next `distance`: positive climbing.
@@ -166,6 +211,25 @@ mod tests {
         assert!(rail.position(at).distance(Vec3::new(2.0, 0.2, -10.0)) < 0.05);
         assert!(!rail.advance(&mut at, 100.0));
         assert_eq!(rail.position(at), Vec3::new(10.0, 1.0, -10.0));
+        assert_eq!(rail.distance_to_end(at), 0.0);
+    }
+
+    #[test]
+    fn distance_to_the_end_counts_every_segment_left() {
+        let rail = bent();
+        let second = Vec3::new(10.0, 1.0, 0.0).length();
+        let start = RailPoint {
+            rail: 0,
+            segment: 0,
+            t: 0.0,
+        };
+        assert!((rail.distance_to_end(start) - (10.0 + second)).abs() < 1e-4);
+        let halfway = RailPoint {
+            segment: 1,
+            t: 0.5,
+            ..start
+        };
+        assert!((rail.distance_to_end(halfway) - second / 2.0).abs() < 1e-4);
     }
 
     #[test]

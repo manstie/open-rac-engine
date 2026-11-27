@@ -12,7 +12,8 @@ use std::f32::consts::PI;
 use bevy::prelude::*;
 use rac_hero::{
     BodyPlacement, Collider, GrindRail, HeroMotion, HeroProfile, HeroState, JumpKind, ParryWorld,
-    controller::step,
+    RailGap,
+    controller::{TICK, gap_jump_height, step},
 };
 use rac_input::{Action, Buttons, PlayerInput};
 
@@ -652,6 +653,120 @@ fn past_its_rails_end_only_uyas_grind_jump_lands_on_another_rail() {
         assert_eq!(rig.hero.state == HeroState::Grind, lands);
         if lands {
             assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
+        }
+    }
+}
+
+// --- Jumping a gap ("Jumping a gap") ------------------------------------------------------
+
+/// A rail ending at z = −30 before a 6 u gap, and the rail across it from z = −36 on. The
+/// jump leaves 0.5 u before the end, and is held over from 6 u before that.
+fn gapped_rails() -> Vec<GrindRail> {
+    vec![
+        rail_along_minus_z(30.0).with_gap(RailGap {
+            target: Vec3::new(0.0, 2.0, -37.0),
+            take_off: 0.5,
+            window: 6.0,
+            gravity: None,
+        }),
+        GrindRail::new(vec![
+            Vec3::new(0.0, 2.0, -36.0),
+            Vec3::new(0.0, 2.0, -200.0),
+        ]),
+    ]
+}
+
+/// Rides until the hero is past `z`.
+fn ride_to(rig: &mut Rig, z: f32) {
+    for _ in 0..600 {
+        if rig.hero.position.z < z {
+            return;
+        }
+        rig.tick(&input(None, &[], &[]));
+    }
+    panic!("never got past z = {z}");
+}
+
+#[test]
+fn a_gap_jumps_height_comes_down_on_its_target() {
+    // UYA's per-frame working (0x444740, 0x442DA8): 6 u at 12 u/s is 30 frames, so a
+    // take-off speed of 0.1125 u a frame under 0.0075 u a frame², which rises 0.7875 u in
+    // its 15 frames up.
+    let from = Vec3::new(0.0, 2.0, 0.0);
+    let level = gap_jump_height(from, Vec3::new(0.0, 2.0, -6.0), 12.0, 27.0);
+    assert!((level - 0.7875).abs() < 1e-4, "{level}");
+    // 1 u up: (1 + 0.0075 × 30² / 2) / 30 a frame, 19 frames up.
+    let up = gap_jump_height(from, Vec3::new(0.0, 3.0, -6.0), 12.0, 27.0);
+    assert!((up - 1.345833).abs() < 1e-4, "{up}");
+    // Standing still there is no working it out.
+    assert_eq!(
+        gap_jump_height(from, Vec3::new(0.0, 2.0, -6.0), 0.0, 27.0),
+        0.0
+    );
+}
+
+#[test]
+fn a_jump_pressed_before_a_gap_waits_for_the_take_off_and_comes_down_across_it() {
+    // DL's grind jump never lands on another rail past its rail's end; aimed across a gap
+    // it does, in both games.
+    for profile in [HeroProfile::uya(), HeroProfile::dl()] {
+        let speed = profile.grind.speed;
+        let mut rig = grinding(profile, gapped_rails(), 0.0);
+        // 4 u before the end: inside the window.
+        ride_to(&mut rig, -26.0);
+        rig.tick(&input(None, &[Action::Jump], &[Action::Jump]));
+        assert_eq!(rig.hero.state, HeroState::Grind, "held over, not jumped");
+        for _ in 0..120 {
+            if rig.hero.state != HeroState::Grind {
+                break;
+            }
+            rig.tick(&input(None, &[Action::Jump], &[]));
+        }
+        assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Grind));
+        // It left within a tick's ride of the take-off, 29.5 u along.
+        let left_at = -rig.hero.position.z;
+        assert!(
+            (29.5 - speed * TICK..=29.5 + speed * TICK).contains(&left_at),
+            "{left_at}"
+        );
+        for _ in 0..120 {
+            if rig.hero.state == HeroState::Grind || rig.hero.position.y < 0.0 {
+                break;
+            }
+            rig.tick(&input(None, &[Action::Jump], &[]));
+        }
+        assert_eq!(rig.hero.state, HeroState::Grind);
+        // Caught coming down, within reach of the rail across (0.9 u).
+        assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
+        assert!(rig.hero.position.z < -35.1, "{}", rig.hero.position);
+    }
+}
+
+#[test]
+fn a_jump_pressed_before_a_gaps_window_leaves_at_once() {
+    for profile in [HeroProfile::uya(), HeroProfile::dl()] {
+        let mut rig = grinding(profile, gapped_rails(), 0.0);
+        // 10 u before the end, short of the window's 6.5.
+        ride_to(&mut rig, -20.0);
+        rig.tick(&input(None, &[Action::Jump], &[Action::Jump]));
+        assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Grind));
+    }
+}
+
+#[test]
+fn unpressed_the_hero_rides_off_into_the_gap() {
+    for profile in [HeroProfile::uya(), HeroProfile::dl()] {
+        let mut rig = grinding(profile, gapped_rails(), 0.0);
+        for _ in 0..600 {
+            if rig.hero.state != HeroState::Grind {
+                break;
+            }
+            rig.tick(&input(None, &[], &[]));
+        }
+        assert_eq!(rig.hero.state, HeroState::Fall);
+        for _ in 0..60 {
+            rig.tick(&input(None, &[], &[]));
+            assert_ne!(rig.hero.state, HeroState::Grind);
         }
     }
 }

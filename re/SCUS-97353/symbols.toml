@@ -6227,3 +6227,62 @@ address = 0x00417F60
 kind = "function"
 confidence = "medium"
 note = "(text, help entry): shows a voiced help message unless one is showing or its entry (0x1A7E18 + 24 x entry) is spent; the vendor's calls for GC guns use it."
+
+# 2026-11-27, jumping a gap from a rail (PLAN.md P1.5; docs/research/hero-controller.md,
+# "Jumping a gap"). Veldin's build. What sets the gap block wasn't found.
+
+[[symbol]]
+name = "ballistic_launch_speed"
+address = 0x00444740
+kind = "function"
+confidence = "medium"
+note = "(speed, -gravity, from, to, out frames): the frames to cover the horizontal distance at speed, and the vertical speed that comes down on to's height after them."
+
+[[symbol]]
+name = "rise_height_per_frame"
+address = 0x00442DA8
+kind = "function"
+confidence = "medium"
+note = "(gravity, base, velocity, out frames): the height a vertical speed reaches a frame at a time, n = v/g cut to a whole number, n*v - g*n(n+1)/2, from base's height."
+
+[[symbol]]
+name = "gap_target"
+address = 0x001A51A0
+kind = "data"
+confidence = "medium"
+note = "Hero+0x5C0: where a jump aimed across a rail's gap should come down; the transitions work its height out from it, and the grind update turns him to it."
+
+[[symbol]]
+name = "gap_window"
+address = 0x001A5208
+kind = "data"
+confidence = "medium"
+note = "Hero+0x628, a word: while non-zero, a jump press in the grind (39) sets gap_press_held instead of jumping. Not set by any code found; cleared with gap_take_off."
+
+[[symbol]]
+name = "gap_take_off"
+address = 0x001A520C
+kind = "data"
+confidence = "medium"
+note = "Hero+0x62C, a halfword: when non-zero in state 39, a held press starts the aimed grind jump (40); then it and gap_window are cleared."
+
+[[symbol]]
+name = "gap_press_held"
+address = 0x001A5210
+kind = "data"
+confidence = "medium"
+note = "Hero+0x630: a jump pressed in gap_window, held over to gap_take_off."
+
+[[symbol]]
+name = "gap_jump_aimed"
+address = 0x001A5214
+kind = "data"
+confidence = "medium"
+note = "Hero+0x634: set as the aimed jump starts; the grind update turns him to gap_target (gain 0.04, damping 0.2) and hero_find_rail lets the jump land on any rail."
+
+[[symbol]]
+name = "gap_gravity"
+address = 0x001A5218
+kind = "data"
+confidence = "medium"
+note = "Hero+0x638: the aimed jump's gravity, written into jump_gravity after its height is worked out with the grind jump's own."

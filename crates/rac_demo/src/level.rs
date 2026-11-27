@@ -11,7 +11,7 @@ use std::f32::consts::PI;
 
 use bevy::{math::ops, prelude::*};
 use rac_combat::CrateKind;
-use rac_hero::{GrindRail, Material, Water};
+use rac_hero::{GrindRail, Material, RailGap, Water};
 
 use crate::enemy::def::EnemyKind;
 
@@ -73,10 +73,12 @@ pub enum Shape {
     Box {
         half_extents: Vec3,
     },
-    /// A thin tube through `points`, in world space.
+    /// A thin tube through `points`, in world space. A grind rail may lead up to a gap,
+    /// to jump across (its target given at the top of the rail across).
     Rail {
         points: Vec<Vec3>,
         radius: f32,
+        gap: Option<RailGap>,
     },
     Sphere {
         radius: f32,
@@ -119,12 +121,25 @@ impl Piece {
     /// line (its cable).
     pub fn rail(&self) -> Option<GrindRail> {
         match (self.surface, &self.shape) {
-            (Surface::GrindRail, Shape::Rail { points, radius }) => Some(GrindRail::new(
-                points
-                    .iter()
-                    .map(|&point| point + Vec3::Y * *radius)
-                    .collect(),
-            )),
+            (
+                Surface::GrindRail,
+                Shape::Rail {
+                    points,
+                    radius,
+                    gap,
+                },
+            ) => {
+                let rail = GrindRail::new(
+                    points
+                        .iter()
+                        .map(|&point| point + Vec3::Y * *radius)
+                        .collect(),
+                );
+                Some(match *gap {
+                    Some(gap) => rail.with_gap(gap),
+                    None => rail,
+                })
+            }
             (Surface::ZipLine, Shape::Rail { points, .. }) => {
                 Some(GrindRail::zip_line(points.clone()))
             }
@@ -374,6 +389,7 @@ pub fn greybox_level() -> Vec<Piece> {
         Shape::Rail {
             points: vec![zip_start, zip_end],
             radius: 0.05,
+            gap: None,
         },
         (zip_start + zip_end) / 2.0,
     ));
@@ -481,6 +497,7 @@ pub fn greybox_level() -> Vec<Piece> {
         Shape::Rail {
             points: vec![rail_start, rail_end],
             radius: 0.08,
+            gap: None,
         },
         (rail_start + rail_end) / 2.0,
     ));
@@ -509,12 +526,49 @@ pub fn greybox_level() -> Vec<Piece> {
             Shape::Rail {
                 points,
                 radius: 0.08,
+                gap: None,
             },
             CIRCUIT_CENTRE,
         ));
         for (i, at) in posts.into_iter().enumerate() {
             pieces.push(Piece::block(
                 format!("rail circuit {lane} post {i}"),
+                Surface::Ground,
+                at.x,
+                at.z,
+                Vec3::new(0.2, at.y - 0.1, 0.2),
+            ));
+        }
+    }
+
+    // A broken rail south of the grind rail: a 6 u gap partway, too far for a grind jump
+    // from just anywhere. A jump pressed in the 6 u before the take-off, 0.5 u short of
+    // the break, waits for it and is aimed at the rail across (`RailGap`).
+    let rail_radius = 0.08;
+    let broken = [
+        (Vec3::new(42.0, 1.2, -50.0), Vec3::new(42.0, 1.2, -76.0)),
+        (Vec3::new(42.0, 1.2, -82.0), Vec3::new(42.0, 1.2, -110.0)),
+    ];
+    for (i, (start, end)) in broken.into_iter().enumerate() {
+        let gap = (i == 0).then(|| RailGap {
+            target: broken[1].0 + Vec3::new(0.0, rail_radius, -1.0),
+            take_off: 0.5,
+            window: 6.0,
+            gravity: None,
+        });
+        pieces.push(Piece::new(
+            format!("broken rail {i}"),
+            Surface::GrindRail,
+            Shape::Rail {
+                points: vec![start, end],
+                radius: rail_radius,
+                gap,
+            },
+            (start + end) / 2.0,
+        ));
+        for (j, at) in evenly_along(&[start, end], 8.0).into_iter().enumerate() {
+            pieces.push(Piece::block(
+                format!("broken rail {i} post {j}"),
                 Surface::Ground,
                 at.x,
                 at.z,

@@ -302,7 +302,9 @@ pub fn spawn_demo(
                 meshes.add(Cuboid::from_size(half_extents * 2.0)),
                 piece.rotation,
             ),
-            Shape::Rail { ref points, radius } => (
+            Shape::Rail {
+                ref points, radius, ..
+            } => (
                 meshes.add(rail_mesh(points, radius, piece.translation)),
                 Quat::IDENTITY,
             ),

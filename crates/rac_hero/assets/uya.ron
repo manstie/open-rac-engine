@@ -479,6 +479,9 @@
         jump_press_window: 7,
         land_ticks: 1, // the landed byte (0x1A504C) counts one more frame
         jump_finds_rails: true,
+        // A jump aimed across a gap turns him to where it comes down, while that is
+        // within 90° of his facing (the grind update, 0x4F7538) [code].
+        gap_turn: (gain: 0.04, damping: 0.2, cap: 0.10471976),
         // States 40 and 41, "Jump parameters by state" [code].
         jump: (
             height_min: 2.4,

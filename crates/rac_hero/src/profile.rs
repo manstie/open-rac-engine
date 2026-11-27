@@ -689,6 +689,10 @@ pub struct GrindProfile {
     /// `jump_finds_rails` (UYA).
     pub land_ticks: u32,
     pub jump_finds_rails: bool,
+    /// A jump aimed across a rail's gap ([`crate::RailGap`]) also turns him towards
+    /// where it comes down, on this spring, while that is within 90° of his facing and
+    /// the jump still follows the rail.
+    pub gap_turn: TurnSpring,
     /// The grind jump and the switch jump (states 40 and 41).
     pub jump: JumpParams,
     pub switch_jump: JumpParams,

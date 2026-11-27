@@ -27,7 +27,7 @@ use crate::{
         HeroProfile, JumpParams, PlatformProfile, Spring, SwimProfile, TurnSpring, WadeProfile,
         WalkProfile,
     },
-    rail::{GrindRail, RailKind, RailPoint},
+    rail::{GrindRail, RailGap, RailKind, RailPoint},
     stick::{Stick, StickPresses, read_axes, read_stick},
     water,
 };
@@ -330,6 +330,16 @@ struct JumpBlock {
     blocked: bool,
     /// A jump off a rail come down onto it: ticks left before the grind starts again.
     rail_landing: Option<u32>,
+    /// A grind jump aimed across a rail's gap.
+    gap: Option<GapJump>,
+}
+
+/// A grind jump aimed across a rail's gap ([`RailGap`]): where it comes down, and the
+/// gravity it flies with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GapJump {
+    target: Vec3,
+    gravity: f32,
 }
 
 /// Ticks since a button was last pressed, so presses can be buffered as the games do.
@@ -543,6 +553,8 @@ pub struct HeroMotion {
     switch_ticks: u32,
     /// Ticks left before a rail can be got on again.
     no_rail_ticks: u32,
+    /// A jump pressed before a rail's gap, held over to its take-off.
+    gap_jump_held: bool,
     /// The speed along a zip line, u/s.
     zip_speed: f32,
     /// Ticks since a zip line ran out under him; 0 while on it.
@@ -672,6 +684,7 @@ impl HeroMotion {
             switch_from: None,
             switch_ticks: 0,
             no_rail_ticks: 0,
+            gap_jump_held: false,
             zip_speed: 0.0,
             zip_end: 0,
             no_zip_ticks: 0,
@@ -1854,6 +1867,7 @@ fn start_jump(hero: &mut HeroMotion, kind: JumpKind, profile: &HeroProfile) {
         past_apex: false,
         blocked: false,
         rail_landing: None,
+        gap: None,
     };
     // A water jump keeps the velocity it swam with.
     if !kind.follows_rail()
@@ -2489,14 +2503,17 @@ fn try_get_on_rail(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Col
         HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Crouch
     );
     // A jump off a rail lands on the rail it follows (`follow_rail_in_air`); only past that
-    // rail's end does it look for another, and DL's grind jump never does (0x673810).
+    // rail's end does it look for another, and DL's grind jump never does (0x673810),
+    // unless it is aimed across a gap (UYA's flag 0x1A5214, read by `hero_find_rail`).
     let may = on_ground
         || match hero.state {
             HeroState::Fall => true,
             HeroState::Jump(kind) if kind.follows_rail() => {
                 hero.rail.is_none()
                     && hero.jump.past_apex
-                    && (kind != JumpKind::Grind || profile.grind.jump_finds_rails)
+                    && (kind != JumpKind::Grind
+                        || profile.grind.jump_finds_rails
+                        || hero.jump.gap.is_some())
             }
             HeroState::Jump(_) => hero.jump.past_apex,
             HeroState::DoubleJump | HeroState::Glide => hero.velocity.y <= 0.0,
@@ -2555,6 +2572,7 @@ fn start_grind(hero: &mut HeroMotion, rail: &GrindRail, at: RailPoint, profile: 
     hero.rail_offset = hero.position - rail.position(at);
     hero.rail_pull = 0.0;
     hero.rail = Some(at);
+    hero.gap_jump_held = false;
     hero.switch_from = None;
     hero.ledge = None;
     hero.wall = None;
@@ -2588,11 +2606,33 @@ fn grind_tick(
         HeroState::GrindAttack(_) => profile.melee.grind.jump_press_window,
         _ => grind.jump_press_window,
     };
+    // Before a gap, a press is held over to the take-off rather than jumping at once, and
+    // there the jump leaves aimed across. Only the grind itself does this (state 39 in
+    // UYA's transitions, 0x506E30), not the grind attack.
+    let gap = rail.gap.filter(|_| hero.state == HeroState::Grind);
+    let to_take_off = gap.map(|gap| rail.distance_to_end(at) - gap.take_off);
     if hero.jump_press.within(jump_window) {
         hero.jump_press.used = true;
-        hero.set_horizontal_velocity(flat(along) * hero.grind_speed);
-        start_jump(hero, JumpKind::Grind, profile);
-        hero.rail = Some(at);
+        if let (Some(gap), Some(left)) = (gap, to_take_off)
+            && left > 0.0
+            && left <= gap.window
+        {
+            hero.gap_jump_held = true;
+        } else {
+            hero.set_horizontal_velocity(flat(along) * hero.grind_speed);
+            start_jump(hero, JumpKind::Grind, profile);
+            hero.rail = Some(at);
+            air_tick(hero, input, stick, wish, profile);
+            return;
+        }
+    }
+    // The take-off: this tick's ride reaches it. A press held over jumps; either way the
+    // window is over.
+    if let (Some(gap), Some(left)) = (gap, to_take_off)
+        && left <= hero.grind_speed * TICK
+        && std::mem::take(&mut hero.gap_jump_held)
+    {
+        start_gap_jump(hero, along, at, gap, profile);
         air_tick(hero, input, stick, wish, profile);
         return;
     }
@@ -2650,6 +2690,55 @@ fn grind_tick(
     hero.velocity = (target - hero.position) / TICK;
 }
 
+/// Jumps off the rail at `at` across its gap (UYA's grind transitions, 0x506F7C): a grind
+/// jump (state 40) whose heights are set so that, leaving at the grind's speed, it comes
+/// down on the gap's target.
+fn start_gap_jump(
+    hero: &mut HeroMotion,
+    along: Vec3,
+    at: RailPoint,
+    gap: RailGap,
+    profile: &HeroProfile,
+) {
+    let params = &profile.grind.jump;
+    hero.set_horizontal_velocity(flat(along) * hero.grind_speed);
+    start_jump(hero, JumpKind::Grind, profile);
+    hero.rail = Some(at);
+    // The game works the height out with the grind jump's own gravity, then gives the
+    // jump the gap's.
+    let height = gap_jump_height(hero.position, gap.target, hero.grind_speed, params.gravity);
+    let hold_ticks = params.hold_ticks.max(1);
+    hero.jump.height = height;
+    hero.jump.step = GAP_JUMP_EXTRA_HEIGHT / hold_ticks as f32;
+    let gravity = gap.gravity.unwrap_or(params.gravity);
+    hero.jump.gravity = gravity;
+    hero.jump.gap = Some(GapJump {
+        target: gap.target,
+        gravity,
+    });
+}
+
+/// What holding the button adds to a gap jump's height: its heights are h and h + 0.05
+/// (0x1A50B8, 0x1A50BC).
+const GAP_JUMP_EXTRA_HEIGHT: f32 = 0.05;
+
+/// The height a gap jump aims for, as UYA works it out per frame (0x444740, 0x442DA8): the
+/// frames to cover the ground to `target` at `speed`, the take-off speed that comes down
+/// on its height after that many frames under `gravity`, and the height that speed
+/// reaches a frame at a time. `speed` is u/s and `gravity` u/s².
+pub fn gap_jump_height(from: Vec3, target: Vec3, speed: f32, gravity: f32) -> f32 {
+    let speed = speed * TICK;
+    let gravity = gravity * TICK * TICK;
+    let frames = flat_length(target - from) / speed;
+    if !frames.is_finite() || frames <= 0.0 || gravity <= 0.0 {
+        return 0.0;
+    }
+    let lift = (target.y - from.y + gravity * frames * frames * 0.5) / frames;
+    // The game counts whole frames to the apex, cutting towards 0.
+    let rising = (lift / gravity).trunc();
+    (lift * rising - gravity * (rising * rising + rising) * 0.5).max(0.0)
+}
+
 /// The rail to ride on along from `end`, the end of the rail ridden, by DL's rule: the
 /// first that starts close by, not too far under the hero. A loop's own start counts.
 fn chained_rail(
@@ -2676,6 +2765,7 @@ fn chained_rail(
 fn leave_rail(hero: &mut HeroMotion, velocity: Vec3) {
     hero.rail = None;
     hero.switch_from = None;
+    hero.gap_jump_held = false;
     hero.velocity = velocity;
     hero.speed = hero.horizontal_velocity().length();
     hero.take_off_height = hero.position.y;
@@ -2743,6 +2833,14 @@ fn follow_rail_in_air(
     hero.velocity.z = (target.z - hero.position.z) / TICK;
     hero.rail_yaw = yaw_of(flat(rail.direction(at)));
     turn(hero, hero.rail_yaw + hero.grind_stance, grind.turn);
+    // A jump aimed across a gap also turns him to where it comes down, if that is less
+    // than 90° round from his facing (UYA 0x4F7538).
+    if let Some(gap) = hero.jump.gap {
+        let towards = yaw_of(flat(gap.target - hero.position));
+        if wrap(towards - hero.yaw).abs() < FRAC_PI_2 {
+            turn(hero, towards, grind.gap_turn);
+        }
+    }
 
     // Coming down onto the rail, the jump's fall is cut to end on it and the grind starts
     // again `land_ticks` later, without the grind's entry: the stance and speed carry on
@@ -3395,7 +3493,10 @@ fn air_tick(
                 return;
             }
 
-            let params = jump_params(profile, kind).clone();
+            let mut params = jump_params(profile, kind).clone();
+            if let Some(gap) = hero.jump.gap {
+                params.gravity = gap.gravity;
+            }
             let past_pushoff = t >= params.pushoff_ticks;
             let falling = hero.jump.past_apex;
             let to_land = ticks_to_land(hero);

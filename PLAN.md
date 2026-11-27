@@ -415,7 +415,13 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     grinding (facing along the rail, its hop round, chained rails), and the moves it
     lacks, are switches in `dl.ron`. Tests: `rac_hero/tests/` and
     `rac_demo/tests/greybox_moves.rs`.
-  - **To do:** auto-jumping rails.
+  - **Jumping a gap** from a rail (`hero-controller.md`, "Jumping a gap"): done from
+    UYA's code, as a `RailGap` on the rail (the demo's broken rail). It isn't automatic: a
+    press in the window is held over to the take-off and aimed at the rail across.
+    - What sets the gap in the games wasn't found in any image we have (a level object,
+      presumably); the kit's rail carries it instead. Untraced, as no UYA level grinds.
+    - Open: whether DL's aimed jump lands on the rail across (its rail search never takes
+      one in the grind jump); the kit lets it in both profiles.
   - **Placeholders:** the end of the charge's bounce; on the hazard surface the rig plays
     the get-hit animation [simplified]. Not modelled: a platform turning the hero, and the
     moby flags.

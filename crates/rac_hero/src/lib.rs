@@ -51,7 +51,7 @@ pub use gun::{GunArm, GunHand, GunPose, Hold, Shield, WhipHand, Zoom};
 pub use help::HelpMeasure;
 pub use lock_on::LockOn;
 pub use profile::HeroProfile;
-pub use rail::{GrindRail, RailKind};
+pub use rail::{GrindRail, RailGap, RailKind};
 pub use water::Water;
 
 /// A player-controlled hero.

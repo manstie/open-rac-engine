@@ -1979,8 +1979,10 @@ Read in `hero_update_state`, `hero_transitions`, `hero_change_state` and the rai
     2, gravity 24.
   - **Moving across:** the horizontal position blends from the old rail to the nearest
     point on the new one over 48 frames, with both moving along.
-- **Not modelled yet:** rails that jump the hero over a gap automatically (flags at
-  0x1A520C/0x1A5210), and the grind hit (62).
+- **Jumping a gap:** a jump pressed shortly before a gap is held over to a take-off point
+  and then aimed to come down on the rail across ("Jumping a gap", below). It isn't
+  automatic: without the press he rides off the end.
+- **Not modelled yet:** the grind hit (62).
 - **In the hero kit (P1.5):** rails are one-way polylines (`GrindRail`), and the
   getting-on rule, speed model, side-on stance, grind jump, switch jump, rail end and grind
   attack are as above. The pull onto the rail uses the game's spring (gain 0.03, damping
@@ -1999,6 +2001,71 @@ Read in `hero_update_state`, `hero_transitions`, `hero_change_state` and the rai
   - a jump's landing on its rail needs no ground under it, and past the rail's end the
     jump neither falls after 6 frames nor tightens the window to 0.35 u.
 
+### Jumping a gap (states 39 and 40) [code, UYA NTSC, 2026-11-27; untraced]
+
+Read in Veldin's build: `hero_transitions`' case for state 39 (0x506E30–0x507014), the
+grind update's turn (0x4F7538), `hero_find_rail` (0x4E5198, 0x4E5218) and two helpers,
+0x444740 and 0x442DA8. Until 2026-11-27 PLAN.md called this "auto-jumping rails", which it
+isn't.
+- **The hero's gap block** (hero 0x1A4BE0 plus the offset):
+  - 0x1A51A0 (+0x5C0): the target, where the jump should come down;
+  - 0x1A5208 (+0x628): the window, a word that is non-zero while a gap lies ahead;
+  - 0x1A520C (+0x62C): the take-off, a halfword that is non-zero when the jump should
+    leave;
+  - 0x1A5210 (+0x630): a jump pressed in the window, held over;
+  - 0x1A5214 (+0x634): the jump under way is aimed at the target;
+  - 0x1A5218 (+0x638): the gravity the aimed jump flies with.
+- **Pressing X in state 39** (within the grind's 7 frames) with the window set doesn't
+  jump: it sets the held flag and the grind carries on. With no window, the grind jump
+  starts as usual.
+- **At the take-off** (checked later in the same case, after the rail's end and the grind
+  attack), if a press is held over:
+  - state 40 starts through `hero_change_state`, and the aimed flag is set;
+  - the jump's height is worked out (below), and its heights 0x1A50B8 and 0x1A5058 are set
+    to h, and 0x1A50BC to h + 0.05;
+  - then its gravity 0x1A50D0 is replaced with 0x1A5218's.
+  With or without a press, the window and the take-off are then cleared.
+- **The height** uses the grind jump's own gravity g per frame² (0x1A50D0, just set by
+  state 40's entry), the hero's speed s per frame (0x1A4D54), his feet and the target:
+  - 0x444740: t = the horizontal distance to the target / s frames, and the take-off
+    speed v = (Δheight + g·t²/2) / t that comes down on the target's height after t
+    frames;
+  - 0x442DA8: the height that speed reaches a frame at a time, n = v/g cut to a whole
+    number, h = n·v − g·n(n + 1)/2.
+  - Push-off isn't allowed for, and nothing aims him across the ground: he leaves along
+    the rail at the grind's speed, as any grind jump does. So the target has to lie
+    ahead along the rail's line.
+  - Which of 0x1A50B8 and 0x1A50BC is the minimum height and which the maximum comes from
+    the +0.05; it wasn't read in the jump's update.
+- **In the air:** while the jump still follows its rail (states 40 and 41, not landed),
+  the aimed flag turns him towards the target on a second spring (gain 0.04, damping 0.2,
+  cap 0.1047 rad a frame), after the grind's own turn. That only happens while the target
+  is less than 90° from his yaw (0x1A4C78).
+- **Coming down:** `hero_find_rail` treats the aimed flag as it treats the rail's end for
+  the grind's jumps, so the jump gets on any rail it comes to.
+- **Clearing:** `hero_change_state` clears the window, the take-off and the held press
+  (0x4FDAB4–0x4FDAC0) and the aimed flag (0x4FE8D8). Which states' entries do that wasn't
+  read.
+- **What sets the window, take-off, target and gravity wasn't found.** Nothing in UYA's
+  images of Veldin, Florana, the sewers or the Phoenix, or in DL's of DreadZone and
+  Catacrom, writes them except to clear them. That was checked by searching for stores at
+  the hero offsets, at the absolute addresses (`lui`-based) and through address
+  arithmetic. So it is presumably a level object these levels lack, writing through a
+  pointer. UYA's single player has no rails to grind, so there the code may never run.
+- **In DL** the same block sits 0x130 lower (hero+0x490, and +0x4F8 to +0x508). Its
+  transitions hold the press over and clear the block (0x6A200C, 0x6A2194–0x6A223C), and
+  its grind update has the same turn. But DL's `hero_find_rail` never takes a rail in the
+  grind jump and uses +0x504 in the hop round (63), so whether DL's aimed jump lands on
+  the rail across wasn't worked out.
+- **In the hero kit (P1.5):** a `GrindRail` can carry a `RailGap`, which stands in for the
+  level object: the target and gravity, the take-off as a distance before the rail's
+  end, and the window as a distance before the take-off. The held press, the height, the
+  heights h and h + 0.05, the gravity swap, the turn (`grind.gap_turn`) and the landing on
+  any rail are as above, in both profiles. The demo's broken rail (x = 42) has one. Tests:
+  `rac_hero/tests/deadlocked.rs`, `rac_demo/tests/greybox_moves.rs`. **[simplified]:** the
+  take-off is checked as a distance along the rail, so it comes on the tick the ride
+  reaches it; DL's aimed jump lands like UYA's.
+
 ### Deadlocked's grinding (states 39–42, 62, 63) [code, DL NTSC, 2026-10-23; untraced]
 
 Read in DL's shared grind update (in the hero update, 0x690F18), the grind's transitions
@@ -2007,7 +2074,7 @@ can't be played from a new game yet, so none of it is traced.
 - **The same, with DL's per-second literals:** the shared update for 39–42 and 62 (the
   sparks, following the rail, the fall from a rail more than 1.07 u above the ground for
   6 frames once 30 frames in, the turn spring 0.015, 0.15 and 0.1047 rad a frame, and the
-  0.04, 0.2 turn on rails that jump a gap), the grind jump (40) and the switch jump (41)
+  0.04, 0.2 turn of a jump aimed across a gap, "Jumping a gap"), the grind jump (40) and the switch jump (41)
   with UYA's numbers, and the timers set at the rail's end.
 - **He rides facing along the rail, not side on.** The entry sets the stance (hero+0x4C8)
   to 0, where UYA's sets −90°. Then:
