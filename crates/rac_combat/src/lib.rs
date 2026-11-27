@@ -147,6 +147,7 @@ impl Plugin for CombatPlugin {
             .init_resource::<Burns>()
             .init_resource::<weapons::Arcs>()
             .init_resource::<PickupTuning>()
+            .init_resource::<pickups::VendorShop>()
             .init_resource::<pickups::BoltBank>()
             .init_resource::<pickups::CrateDebris>()
             .init_resource::<pickups::HelpGiven>()

@@ -554,6 +554,8 @@ impl Plugin for HudPlugin {
                     note_help,
                     draw_huds,
                     vendor_screen::draw_vendor_screens,
+                    vendor_screen::draw_vendor_icons,
+                    vendor_screen::draw_vendor_pictures,
                     sights::add_sight_sprites,
                 )
                     .chain(),
@@ -1074,6 +1076,8 @@ struct Shown {
     /// A vendor's prompt, while his menu isn't open (the open menu is
     /// [`vendor_screen`]'s).
     vendor: Option<(String, bool)>,
+    /// His vendor's screen is up: UYA's vendor mode shows no HUD.
+    screen: bool,
 }
 
 type PartItem<'a> = (
@@ -1157,6 +1161,7 @@ fn draw_huds(
             flash: hud.flash / layout.ammo_flash_seconds.max(1e-3),
             notice: hud.notice.clone(),
             help,
+            screen: menu.is_some_and(|menu| menu.open.is_some()),
             vendor: match menu {
                 // UYA's prompt (text 0x856, "△ Activate Vendor"), worded by the demo.
                 Some(menu) if menu.prompt && menu.open.is_none() => {
@@ -1180,6 +1185,21 @@ fn draw_huds(
         };
         let view = &shown.view;
         let showing = &shown.showing;
+        if shown.screen
+            && matches!(
+                part.part,
+                Part::Health
+                    | Part::Bolts
+                    | Part::Gun
+                    | Part::Recent
+                    | Part::Notice
+                    | Part::Help
+                    | Part::Ring
+            )
+        {
+            look.show(false);
+            continue;
+        }
         let pulsing = |colour: Rgb| {
             let pulse = showing.health_pulse.unwrap_or(0.0);
             rgb(colour).mix(&rgb(layout.pulse_colour), pulse)

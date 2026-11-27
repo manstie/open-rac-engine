@@ -235,6 +235,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-11-26 | **The co-op model and the number of players are the host's settings** (P1.21): the Co-op page's "Co-op by" (rollback or state sync) and "Players" (2 to 4; rollback takes two until it relays), saved in `settings.toml` (`[coop]`) and overridden by `--coop` and `--players`. Guests take the host's model from its welcome, whatever their own settings say. Rollback stays the default. |
 | 2026-11-04 | **Co-op in the demo:** the host is player 1, the guest player 2; they must run the same build with the same movement profile, guns and gun level (a digest in the handshake), and each keeps their own camera setting, sent in the handshake. During a session the pause menu doesn't stop the game and sends neutral input, and Moves and Camera can't change. A peer that leaves is dropped and the other plays on alone. UDP port 26450 by default. |
 | 2026-11-26 | **D7, replacing 2026-10-15's profile per game: one hero with the best of both games.** One controller and one movement profile hold every move either game has, the moves granted as items included (2026-10-12). Where the games' rules differ, the hero takes the one that plays better, so a quirk of UYA's that DL smooths over goes: first, chained rails ride on into the next rail as DL's do, where UYA's hero stops at a rail's end and gets back on 8 ticks later. Where the numbers differ, the owner picks (§5, Open). Every value is still read from the code of the game it comes from, which its comment names; the research keeps both games' values. The profile stays RON, so a project reusing the kit can retune it, but the kit ships one, and `--moves` goes. The camera setting stays the player's option: third person, lock-strafe and first person. |
+| 2026-11-27 | **One vendor, UYA's.** The kit has UYA's vendor (P1.10, P3.19) and no other; DL's vendor isn't read or built. |
 
 ## 6. Roadmap
 
@@ -517,19 +518,21 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     hero's distance, prompts him within 4 u while he faces it, holds quick select's ring
     off while it prompts, and opens his menu on Triangle once its screen has faded; the
     demo's is a pedestal with a screen that fades as the game's does, and its HUD words
-    the prompt.
+    the prompt at the top in the middle, as UYA's. What it sells follows the world's
+    `VendorShop`: the stock by levels played (Veldin's table in `pickups.ron`), challenge
+    mode, the former Gadgetron employee's 9/10, and the GC list (a vendor of kind
+    `GoingCommando`) with the guns a GC save made free; the app sets the shop, and the
+    demo's has every level played.
   - Not done: the bank's drops scaled by bolts per active minute (its gate 0x1D6714 by
     the killed moby's +0xB0 isn't understood), the challenge multiplier and the XP bank
     (0x142698); every moby slot taken as free in the debris cap [simplified]; expired
     bolts banked [placeholder]; the hero's armor (UYA scales his damage by it, 1.0 to
     0.2); the help measure's areas; Triangle closing a help message, and voiced help. The
-    vendor, read in UYA (`weapons.md`, "The vendor moby", "What the vendor stocks", "The
-    loyalty rewards") but not built: the stock by levels played, the GC list and the
-    9/10 discount; the prompt in the game's place and words (top middle, text 0x856).
-    The vendor's screen is P3.19's. DL's vendor isn't read (`coop.md` has its co-op
-    side).
-  - Next step: P3.19; or move the enemies' bolt and nanotech drops and the hero's
-    `Bolts` (`rac_demo/src/drops.rs`) here.
+    vendor's read-the-memory-card row (the app sets the shop instead) and the Holo Shield
+    Glove's early sale by a story flag [simplified]. The vendor's screen's art from the
+    disc is P3.19's. The kit has UYA's vendor only (§5, 2026-11-27).
+  - Next step: move the enemies' bolt and nanotech drops and the hero's `Bolts`
+    (`rac_demo/src/drops.rs`) here.
 - [x] **P1.11** Demo enemies (`rac_demo/src/enemy/`, `assets/enemies.ron`), the demo's
   own, every number a placeholder sized against the hero's: a melee charger and a ranged
   shooter over one pure step (`enemy::brain::step`), with idle, patrol, aggro, attack,
@@ -832,14 +835,18 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     (`uyantsc-florana-vendor.sh`, kept in `cache/pcsx2/vendor-shots/`).
   - Bevy blends the UI in linear light and the GS in sRGB; `linear_alpha` raises the
     alphas so the wash and panels leave as much of the view showing as the game's.
-  - Not done: the gun's picture, a 3D model in the panel (`openrac/src/gun_models.rs`
-    has the models); the rows' icons in the strip (0x4BD8B8 or 0x4BEB70) and the two
-    icons by the price, whose 16-bit image ids aren't traced; the game's font and words
-    (Veldin's text table at 0x1DFD40, not found on the disc); the HUD hidden while the
-    screen shows; the HW3D bones' poses and parts 54's and 64's textures (no vendor part
-    uses them).
-  - Next step: the gun's picture: draw the row's gun model (`DiscGuns`) turning in the
-    picture panel, through a camera rendering to an image.
+    The row's gun turns in the picture panel (the rig's model, the disc's or the
+    placeholder, drawn by a camera of the screen's own into an image,
+    `RigGuns::spawn_at_rest`); the rows' icons run along the strip with the picked one
+    framed, and its icon stands by the price, in the HUD's placeholder icons; the HUD
+    hides while the screen shows. Seen on Xvfb with the disc.
+  - Not done, the disc's art only: the icons' images (16-bit image ids, the row's +0x38
+    and 0xED26, not traced; the strip is drawn by 0x4BD8B8 or 0x4BEB70); the game's font
+    and words (Veldin's text table at 0x1DFD40, not found on the disc); the ring backdrop
+    behind the gun; the HW3D bones' poses and parts 54's and 64's textures (no vendor
+    part uses them).
+  - Next step: find where the text table at `*0x1DFD40` is loaded from (search the
+    unpacked Veldin level data for "Activate Vendor"), then the icons' image ids.
 
 ### Phase 7: Release
 

@@ -540,7 +540,8 @@ The texts are the game's (Veldin's text table, 0x1DFD40).
     +0x25, +0x2D, +0x31, +0x35): 0x20 Plasma Coil, 0x04 Lava Gun, 0x08 Bouncer, 0x02
     Miniturret Glove, 0x10 Shield Charger.
 - **The discount** (the weapons list, `vendor_lines`, 0x4BE628): bit 0x01 sets
-  `vendor_discount`, 9/10 off every gun and Mega upgrade: "Our records show that at one
+  `vendor_discount`, 9/10 off every gun and Mega upgrade, in integers after a free row's
+  0 (`vendor_price`, 0x4B6C98: price × 9 / 10): "Our records show that at one
   time you have been employed by Gadgetron! We're pleased to give you a 10% discount on all
   Gadgetron weapons." With an R&C1 save but no bit: "You do not qualify to receive a
   discount. Only former Gadgetron employees are eligible". Granting it once unlocks a skin
@@ -3099,10 +3100,23 @@ profiles' `gun` section):
     refused unless the row can be bought, a count of rounds from what fits and the bolts
     buy (repeating at 16, 24, 32, 40 and every tick from 48), a confirm for the other
     rows. Jump is Cross; quick select is Triangle, backing out or closing.
-  - The pad opens it as a living hero's feet come in, not again until he steps off and
-    on, and it closes as he dies [placeholder].
-  - Not done: UYA's stock growing with the story (the kit sells every gun with a
-    price), the challenge-only five, the 9/10 discount, the last special row.
+  - The vendor wakes, prompts and opens as "The vendor moby" says (2026-11-26), and it
+    closes as he dies [the kit's].
+  - What it sells (2026-11-27): the world's `VendorShop` holds the levels played,
+    challenge mode, the discount and the GC guns made free, which the app sets. A gun
+    goes on sale once its level in the stock table (`pickups.ron`, Veldin's [data]) is
+    played; RY3NO never outside challenge mode; an item the table doesn't name always
+    [the kit's]. The discount is 9/10 of guns and upgrades, rounded down (`vendor_price`
+    [code]). A vendor of kind `GoingCommando` lists GC's five on sale, owned, free or
+    priced. The demo plays as if every level were played.
+  - Not done: the read-the-memory-card row (the app sets the shop instead) and the
+    Holo Shield Glove's early sale by a story flag.
+- **The vendor's screen** (`rac_demo::hud::vendor_screen`, P3.19, 2026-11-27): Veldin's
+  widget table's frame (the disc's HW3D meshes, or the demo's outlines), panels and
+  words in their places; the row's gun turning in the picture panel (the disc's model,
+  or the rig's placeholder); the rows' icons along the strip, the picked one framed, and
+  its icon by the price, in the HUD's placeholder icons; the HUD hidden meanwhile. The
+  words and font are the demo's.
 - **Their sounds** (`rac_combat::pickups::PickupSound`, P1.10, 2026-10-30), by "Their
   sounds" [code]: the kit sends one as a crate breaks or blows, a fuse or the doubler
   beeps (on UYA's frames), a bolt (with its coin's value), ammo or a nanotech orb

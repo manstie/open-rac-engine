@@ -32,12 +32,21 @@
 //!   and every tick from 48); the other rows ask once more. Jump buys and quick select
 //!   (Triangle) backs out; quick select in the list closes the menu.
 //!
+//! What it sells, and for how much, follows the world's [`VendorShop`]
+//! ("What the vendor stocks", "The loyalty rewards") [code]:
+//! - A gun goes on sale once a hero has played the level the stock table pairs it with
+//!   ([`VendorTuning::stock`]; `item_for_sale`), or always in challenge mode.
+//! - A former Gadgetron employee (an R&C1 save) pays 9/10 for guns and upgrades, rounded
+//!   down (`vendor_price`).
+//! - A Going Commando vendor ([`VendorKind::GoingCommando`]) lists only GC's five guns on
+//!   sale, those he owns as owned, and gives free those his GC save earned.
+//!
 //! The kit's own: in co-op a vendor serves each hero, waking for either; no prompt while
 //! his ring is open or he waits on a vendor; the menu closing as he dies. UYA's prompt
-//! also waits for any help message to go, which the kit's HUD times [simplified]. Not
-//! done: UYA's stock, which grows with the levels played (the kit sells every gun with a
-//! price; "What the vendor stocks"), the 9/10 prices an R&C1 save earns, and the
-//! read-the-memory-card row ("The loyalty rewards"), which a kit has no use for.
+//! also waits for any help message to go, which the kit's HUD times [simplified]. The app
+//! fills the [`VendorShop`] (UYA reads it from the save and the memory card, whose row the
+//! kit hasn't); the Holo Shield Glove's early sale by a story flag (0x14271D) isn't
+//! modelled [simplified].
 
 use bevy::prelude::*;
 use rac_hero::{Hero, HeroBody, HeroMotion, HeroState};
@@ -60,10 +69,93 @@ pub struct Vendor {
     pub screen: f32,
     /// A hero's menu is open at it, or opening (states 4 and 3).
     pub in_use: bool,
+    /// Which list it opens (pvar +0x94).
+    pub kind: VendorKind,
+}
+
+/// The list a vendor opens. Every vendor placed in UYA's levels is a weapons vendor; the
+/// GC list opens from the read-the-memory-card row, or a vendor of kind 3.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VendorKind {
+    #[default]
+    Weapons,
+    /// Going Commando's guns only (`vendor_gc_mode`, 0x244E84).
+    GoingCommando,
+}
+
+/// What the world's vendors sell and for how much: UYA keeps it in the save. The app sets
+/// it; the simulation only reads it.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct VendorShop {
+    /// The levels played, a bit each by UYA's level numbers, the current one included
+    /// (`level_reached`, 0x1D5570). By default every one, as the demo is none of UYA's.
+    pub played: u64,
+    /// UYA's challenge mode: everything on sale (0x142692).
+    pub challenge: bool,
+    /// A former Gadgetron employee's 10% off guns and upgrades (`vendor_discount`,
+    /// 0x244EBC, from `loyalty_flags` 0x01).
+    pub discount: bool,
+    /// Going Commando guns, by item number, that his GC save made free in the GC list
+    /// (`loyalty_flags` 0x02–0x20).
+    pub free: Vec<u16>,
+}
+
+impl Default for VendorShop {
+    fn default() -> Self {
+        Self {
+            played: u64::MAX,
+            challenge: false,
+            discount: false,
+            free: Vec::new(),
+        }
+    }
+}
+
+impl VendorShop {
+    /// Only `level` played, as at the start of UYA's story on it.
+    pub fn at_level(level: u8) -> Self {
+        Self {
+            played: 0,
+            ..default()
+        }
+        .with_played(level)
+    }
+
+    /// `level` played too.
+    pub fn with_played(mut self, level: u8) -> Self {
+        if level < 64 {
+            self.played |= 1 << level;
+        }
+        self
+    }
+
+    /// Whether `item` is on sale (`item_for_sale`, 0x4175C8): in challenge mode, or once
+    /// its level is played; never for a negative one. An item the table doesn't name is
+    /// always on sale [the kit's own, for armories other than UYA's].
+    pub fn sells(&self, item: u16, tuning: &VendorTuning) -> bool {
+        if self.challenge {
+            return true;
+        }
+        match tuning.stock.iter().find(|&&(listed, _)| listed == item) {
+            Some(&(_, level)) => {
+                u8::try_from(level).is_ok_and(|level| level < 64 && self.played & (1 << level) != 0)
+            }
+            None => true,
+        }
+    }
+
+    /// A gun's or upgrade's price after the discount (`vendor_price`, 0x4B6C98).
+    pub fn discounted(&self, price: u32) -> u32 {
+        if self.discount {
+            (u64::from(price) * 9 / 10) as u32
+        } else {
+            price
+        }
+    }
 }
 
 /// How the menu is worked, UYA's by default (`weapons.md`, "The vendor's menu").
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VendorTuning {
     /// Held Left or Right steps between rows again on each tick held past `row_after`
@@ -98,7 +190,39 @@ pub struct VendorTuning {
     pub reach_height: f32,
     /// Its screen fades in and out by this each tick (0.1) [code].
     pub fade_step: f32,
+    /// The level each item goes on sale at, by item number; never for a negative level
+    /// (`vendor_stock_levels`, 0x2D1580, Veldin's copy) [data].
+    pub stock: Vec<(u16, i8)>,
+    /// Going Commando's guns, by item number: the GC list's (`vendor_gc_lines`) [code].
+    pub going_commando: Vec<u16>,
 }
+
+/// UYA's stock table: each gun's item and the level it goes on sale at.
+const UYA_STOCK: [(u16, i8); 20] = [
+    (0x27, 1),  // Shock Blaster, Veldin
+    (0x77, 1),  // Nitro Launcher
+    (0x2F, 2),  // N60 Storm, Florana
+    (0x7F, 2),  // Plasma Whip
+    (0x37, 3),  // Infector, Starship Phoenix
+    (0x87, 3),  // Suck Cannon
+    (0x47, 4),  // Spitting Hydra, Marcadia
+    (0x57, 7),  // Agents of Doom, Annihilation Nation
+    (0x6F, 8),  // Flux Rifle, Aquatos
+    (0x3F, 9),  // Annihilator, Tyhrranosis
+    (0x67, 9),  // Holo Shield Glove
+    (0x4F, 11), // Disc Blade Gun, Obani Gemini
+    (0x5F, 13), // Rift Inducer, Holostar Studios
+    (0x8F, 18), // Qwack-O-Ray, Aridia
+    (0x97, -2), // RY3NO, never
+    (0x15, 8),  // Miniturret Glove, Aquatos
+    (0x11, 8),  // Lava Gun
+    (0x10, 14), // Plasma Coil, Koros
+    (0x13, 19), // Bouncer, Qwark's Hideout
+    (0x16, 22), // Shield Charger, Command Center
+];
+
+/// Going Commando's five, by item.
+const GOING_COMMANDO: [u16; 5] = [0x15, 0x11, 0x13, 0x16, 0x10];
 
 impl Default for VendorTuning {
     fn default() -> Self {
@@ -120,6 +244,8 @@ impl Default for VendorTuning {
             reach: 4.0,
             reach_height: 2.0,
             fade_step: 0.1,
+            stock: UYA_STOCK.to_vec(),
+            going_commando: GOING_COMMANDO.to_vec(),
         }
     }
 }
@@ -161,12 +287,20 @@ pub enum Row {
     Gun(WeaponId),
     /// A gun's upgrade to the bought level.
     Upgrade(WeaponId),
+    /// In the GC list, a gun his Going Commando save made free (row +0x10).
+    Free(WeaponId),
+    /// In the GC list, a gun he owns (row +0x04): not for sale.
+    Owned(WeaponId),
 }
 
 impl Row {
     pub fn weapon(self) -> Option<WeaponId> {
         match self {
-            Row::Rounds(weapon) | Row::Gun(weapon) | Row::Upgrade(weapon) => Some(weapon),
+            Row::Rounds(weapon)
+            | Row::Gun(weapon)
+            | Row::Upgrade(weapon)
+            | Row::Free(weapon)
+            | Row::Owned(weapon) => Some(weapon),
             Row::BuyAll => None,
         }
     }
@@ -220,6 +354,8 @@ pub enum VendorSound {
 /// The menu on screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenMenu {
+    /// The vendor's list.
+    pub kind: VendorKind,
     pub rows: Vec<Row>,
     pub selected: usize,
     pub stage: Stage,
@@ -249,9 +385,32 @@ pub struct VendorMenu {
     right: u32,
 }
 
-/// The menu's rows for what he owns (`vendor_weapon_list`, 0x4B6E88).
-pub fn rows(arsenal: &Arsenal, armory: &Armory, tuning: &VendorTuning) -> Vec<Row> {
+/// The menu's rows for what he owns and what the shop sells (`vendor_weapon_list`,
+/// 0x4B6E88; the GC list's `vendor_gc_lines`, 0x4BE2F8). A GC list with none of GC's guns
+/// on sale is empty, and doesn't open.
+pub fn rows(
+    arsenal: &Arsenal,
+    armory: &Armory,
+    tuning: &VendorTuning,
+    shop: &VendorShop,
+    kind: VendorKind,
+) -> Vec<Row> {
     let weapons = || (0..armory.weapons.len()).map(WeaponId);
+    if kind == VendorKind::GoingCommando {
+        return weapons()
+            .filter_map(|weapon| {
+                let def = armory.get(weapon)?;
+                (tuning.going_commando.contains(&def.item) && shop.sells(def.item, tuning))
+                    .then_some(if arsenal.gun(weapon).is_some() {
+                        Row::Owned(weapon)
+                    } else if shop.free.contains(&def.item) {
+                        Row::Free(weapon)
+                    } else {
+                        Row::Gun(weapon)
+                    })
+            })
+            .collect();
+    }
     let mut rows: Vec<Row> = weapons()
         .filter(|&weapon| round_room(arsenal, armory, weapon).is_some_and(|(room, _)| room > 0))
         .map(Row::Rounds)
@@ -263,7 +422,7 @@ pub fn rows(arsenal: &Arsenal, armory: &Armory, tuning: &VendorTuning) -> Vec<Ro
             continue;
         };
         match arsenal.gun(weapon) {
-            None if def.price > 0 => rows.push(Row::Gun(weapon)),
+            None if def.price > 0 && shop.sells(def.item, tuning) => rows.push(Row::Gun(weapon)),
             Some(gun)
                 if tuning.upgrades
                     && def.upgrade_price > 0
@@ -298,13 +457,17 @@ pub fn buy_all_price(arsenal: &Arsenal, armory: &Armory) -> u32 {
         })
 }
 
-/// What a row costs: a gun's or upgrade's price, one round, or buy-all's total.
-pub fn price(row: Row, arsenal: &Arsenal, armory: &Armory) -> u32 {
+/// What a row costs: a gun's or upgrade's price (after the shop's discount), one round,
+/// or buy-all's total; nothing for a free or owned gun.
+pub fn price(row: Row, arsenal: &Arsenal, armory: &Armory, shop: &VendorShop) -> u32 {
     match row {
         Row::Rounds(weapon) => round_room(arsenal, armory, weapon).map_or(0, |(_, price)| price),
         Row::BuyAll => buy_all_price(arsenal, armory),
-        Row::Gun(weapon) => armory.get(weapon).map_or(0, |def| def.price),
-        Row::Upgrade(weapon) => armory.get(weapon).map_or(0, |def| def.upgrade_price),
+        Row::Gun(weapon) => shop.discounted(armory.get(weapon).map_or(0, |def| def.price)),
+        Row::Upgrade(weapon) => {
+            shop.discounted(armory.get(weapon).map_or(0, |def| def.upgrade_price))
+        }
+        Row::Free(_) | Row::Owned(_) => 0,
     }
 }
 
@@ -315,12 +478,21 @@ pub fn most_rounds(arsenal: &Arsenal, armory: &Armory, weapon: WeaponId, bolts: 
 
 /// Whether Jump on the row goes on to buy it, rather than being refused
 /// (`vendor_list_buttons`, 0x4B9A80).
-pub fn can_buy(row: Row, arsenal: &Arsenal, armory: &Armory, bolts: u32) -> bool {
+pub fn can_buy(
+    row: Row,
+    arsenal: &Arsenal,
+    armory: &Armory,
+    shop: &VendorShop,
+    bolts: u32,
+) -> bool {
     match row {
         Row::Rounds(weapon) => most_rounds(arsenal, armory, weapon, bolts) > 0,
         Row::BuyAll => (1..=bolts).contains(&buy_all_price(arsenal, armory)),
-        Row::Gun(weapon) => arsenal.gun(weapon).is_none() && price(row, arsenal, armory) <= bolts,
-        Row::Upgrade(_) => price(row, arsenal, armory) <= bolts,
+        Row::Gun(weapon) | Row::Free(weapon) => {
+            arsenal.gun(weapon).is_none() && price(row, arsenal, armory, shop) <= bolts
+        }
+        Row::Upgrade(_) => price(row, arsenal, armory, shop) <= bolts,
+        Row::Owned(_) => false,
     }
 }
 
@@ -332,13 +504,14 @@ pub fn buy(
     arsenal: &mut Arsenal,
     bolts: &mut Bolts,
     armory: &Armory,
+    shop: &VendorShop,
 ) -> bool {
-    let unit = price(row, arsenal, armory);
+    let unit = price(row, arsenal, armory, shop);
     let cost = match row {
         Row::Rounds(_) => unit.saturating_mul(rounds),
         _ => unit,
     };
-    if rounds == 0 || cost > bolts.0 || !can_buy(row, arsenal, armory, bolts.0) {
+    if rounds == 0 || cost > bolts.0 || !can_buy(row, arsenal, armory, shop, bolts.0) {
         return false;
     }
     match row {
@@ -360,7 +533,8 @@ pub fn buy(
                 }
             }
         }
-        Row::Gun(weapon) => arsenal.give(weapon, armory),
+        Row::Gun(weapon) | Row::Free(weapon) => arsenal.give(weapon, armory),
+        Row::Owned(_) => return false,
         Row::Upgrade(weapon) => {
             if arsenal.buy_upgrade(weapon, armory).is_none() {
                 return false;
@@ -408,6 +582,7 @@ impl VendorMenu {
         bolts: &mut Bolts,
         armory: &Armory,
         tuning: &VendorTuning,
+        shop: &VendorShop,
     ) -> Vec<VendorSound> {
         let mut sounds = Vec::new();
         self.hold(input, tuning);
@@ -428,7 +603,7 @@ impl VendorMenu {
         if let Some((_, ticks)) = &mut open.said {
             *ticks = ticks.saturating_add(1);
         }
-        refresh(open, arsenal, armory, tuning, bolts.0);
+        refresh(open, arsenal, armory, tuning, shop, bolts.0);
         let back = input.pressed(Action::QuickSelect);
         let buy_pressed = input.pressed(Action::Jump);
         let row = open.row();
@@ -449,7 +624,7 @@ impl VendorMenu {
                 }
                 if buy_pressed {
                     let row = open.row();
-                    if !can_buy(row, arsenal, armory, bolts.0) {
+                    if !can_buy(row, arsenal, armory, shop, bolts.0) {
                         open.said = Some((Said::Refused, 0));
                         sounds.push(VendorSound::Refused);
                     } else if let Row::Rounds(weapon) = row {
@@ -482,7 +657,7 @@ impl VendorMenu {
                     open.said = Some((Said::Back, 0));
                     sounds.push(VendorSound::Back);
                 } else if buy_pressed {
-                    let bought = buy(row, count, arsenal, bolts, armory);
+                    let bought = buy(row, count, arsenal, bolts, armory, shop);
                     sounds.push(said(open, bought));
                 }
             }
@@ -492,12 +667,12 @@ impl VendorMenu {
                     open.said = Some((Said::Back, 0));
                     sounds.push(VendorSound::Back);
                 } else if buy_pressed {
-                    let bought = buy(row, 1, arsenal, bolts, armory);
+                    let bought = buy(row, 1, arsenal, bolts, armory, shop);
                     sounds.push(said(open, bought));
                 }
             }
         }
-        refresh(open, arsenal, armory, tuning, bolts.0);
+        refresh(open, arsenal, armory, tuning, shop, bolts.0);
         sounds
     }
 }
@@ -521,9 +696,13 @@ fn refresh(
     arsenal: &Arsenal,
     armory: &Armory,
     tuning: &VendorTuning,
+    shop: &VendorShop,
     bolts: u32,
 ) {
-    let rows = rows(arsenal, armory, tuning);
+    let rows = rows(arsenal, armory, tuning, shop, open.kind);
+    if rows.is_empty() {
+        return;
+    }
     let was = open.rows.get(open.selected).copied();
     if rows != open.rows {
         // UYA keeps the selection on the row with the same item; buy-all has none.
@@ -553,6 +732,7 @@ fn refresh(
 pub(crate) fn run_vendors(
     tuning: Res<super::PickupTuning>,
     armory: Res<Armory>,
+    shop: Res<VendorShop>,
     inputs: Res<PlayerInputs>,
     tick: Res<SimTick>,
     mut vendors: Query<(&SimId, &mut Vendor, &Transform)>,
@@ -583,7 +763,7 @@ pub(crate) fn run_vendors(
             continue;
         }
         if menu.open.is_some() {
-            for kind in menu.update(&input, arsenal, bolts, &armory, tuning) {
+            for kind in menu.update(&input, arsenal, bolts, &armory, tuning, &shop) {
                 sound(kind);
             }
             if menu.open.is_none() {
@@ -597,15 +777,20 @@ pub(crate) fn run_vendors(
                 Some((_, vendor, _)) if vendor.screen <= 0.0 => {
                     // Nothing pressed as it opens counts.
                     menu.hold(&input, tuning);
+                    let rows = rows(arsenal, &armory, tuning, &shop, vendor.kind);
+                    menu.waiting = None;
+                    menu.prompt = false;
+                    if rows.is_empty() {
+                        continue;
+                    }
                     menu.open = Some(OpenMenu {
-                        rows: rows(arsenal, &armory, tuning),
+                        kind: vendor.kind,
+                        rows,
                         selected: 0,
                         stage: Stage::List,
                         said: None,
                     });
-                    menu.waiting = None;
                     menu.at = Some(waiting);
-                    menu.prompt = false;
                     sound(VendorSound::Opened);
                 }
                 Some(_) => menu.prompt = true,
@@ -721,7 +906,14 @@ mod tests {
     fn open(arsenal: &Arsenal, armory: &Armory, tuning: &VendorTuning) -> VendorMenu {
         VendorMenu {
             open: Some(OpenMenu {
-                rows: rows(arsenal, armory, tuning),
+                kind: VendorKind::Weapons,
+                rows: rows(
+                    arsenal,
+                    armory,
+                    tuning,
+                    &VendorShop::default(),
+                    VendorKind::Weapons,
+                ),
                 selected: 0,
                 stage: Stage::List,
                 said: None,
@@ -735,16 +927,22 @@ mod tests {
         let armory = Armory::uya();
         let tuning = VendorTuning::default();
         let arsenal = owning(30, 100);
-        let list = rows(&arsenal, &armory, &tuning);
+        let list = rows(
+            &arsenal,
+            &armory,
+            &tuning,
+            &VendorShop::default(),
+            VendorKind::Weapons,
+        );
         // The Blaster is full; the N60 isn't.
         assert_eq!(&list[..2], &[Row::Rounds(N60), Row::BuyAll]);
         // Every gun with a price he doesn't own, in the armory's order: not the free
-        // Nitro Launcher, nor the two he owns.
+        // Nitro Launcher, nor the two he owns, nor RY3NO, which UYA never sells.
         let for_sale: Vec<_> = armory
             .weapons
             .iter()
             .enumerate()
-            .filter(|(id, def)| def.price > 0 && *id != N60.0)
+            .filter(|(id, def)| def.price > 0 && *id != N60.0 && def.name != "RY3NO")
             .map(|(id, _)| Row::Gun(WeaponId(id)))
             .collect();
         assert_eq!(&list[2..], &for_sale[..]);
@@ -757,7 +955,13 @@ mod tests {
         };
         let mut arsenal = arsenal;
         arsenal.gun_mut(N60).unwrap().level = armory.rules.bought_level - 1;
-        let list = rows(&arsenal, &armory, &upgrades);
+        let list = rows(
+            &arsenal,
+            &armory,
+            &upgrades,
+            &VendorShop::default(),
+            VendorKind::Weapons,
+        );
         assert_eq!(
             list.iter()
                 .filter(|row| matches!(row, Row::Upgrade(_)))
@@ -773,15 +977,34 @@ mod tests {
         let arsenal = owning(20, 100);
         let total = 10 * blaster_round + 50 * n60_round();
         assert_eq!(buy_all_price(&arsenal, &armory), total);
-        assert!(!can_buy(Row::BuyAll, &arsenal, &armory, total - 1));
+        assert!(!can_buy(
+            Row::BuyAll,
+            &arsenal,
+            &armory,
+            &VendorShop::default(),
+            total - 1
+        ));
         let mut arsenal = arsenal;
         let mut bolts = Bolts(total + 7);
-        assert!(buy(Row::BuyAll, 1, &mut arsenal, &mut bolts, &armory));
+        assert!(buy(
+            Row::BuyAll,
+            1,
+            &mut arsenal,
+            &mut bolts,
+            &armory,
+            &VendorShop::default()
+        ));
         assert_eq!(bolts.0, 7);
         assert_eq!(arsenal.gun(BLASTER).unwrap().ammo, 30);
         assert_eq!(arsenal.gun(N60).unwrap().ammo, 150);
         // Nothing left to fill: refused.
-        assert!(!can_buy(Row::BuyAll, &arsenal, &armory, 1_000_000));
+        assert!(!can_buy(
+            Row::BuyAll,
+            &arsenal,
+            &armory,
+            &VendorShop::default(),
+            1_000_000
+        ));
     }
 
     #[test]
@@ -793,7 +1016,14 @@ mod tests {
         let mut bolts = Bolts(price * 6);
         let mut menu = open(&arsenal, &armory, &tuning);
         let mut tick = |menu: &mut VendorMenu, input: PlayerInput, arsenal: &mut Arsenal| {
-            menu.update(&input, arsenal, &mut bolts, &armory, &tuning);
+            menu.update(
+                &input,
+                arsenal,
+                &mut bolts,
+                &armory,
+                &tuning,
+                &VendorShop::default(),
+            );
         };
         tick(&mut menu, press(&[Action::Jump]), &mut arsenal);
         // The bolts buy 6, the gun has room for 10.
@@ -827,6 +1057,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         menu.update(
             &PlayerInput::default(),
@@ -834,6 +1065,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(menu.open.as_ref().unwrap().stage, Stage::Count(150));
         // Held 60 ticks: the press, then 16, 24, 32 and 40, then every tick from 48.
@@ -844,7 +1076,14 @@ mod tests {
             } else {
                 hold(&[Action::PrevWeapon])
             };
-            menu.update(&input, &mut arsenal, &mut bolts, &armory, &tuning);
+            menu.update(
+                &input,
+                &mut arsenal,
+                &mut bolts,
+                &armory,
+                &tuning,
+                &VendorShop::default(),
+            );
             let Stage::Count(count) = menu.open.as_ref().unwrap().stage else {
                 panic!();
             };
@@ -869,6 +1108,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(selected(&menu), 0);
         let mut at = Vec::new();
@@ -877,7 +1117,14 @@ mod tests {
                 move_stick: [127, 0],
                 ..default()
             };
-            menu.update(&input, &mut arsenal, &mut bolts, &armory, &tuning);
+            menu.update(
+                &input,
+                &mut arsenal,
+                &mut bolts,
+                &armory,
+                &tuning,
+                &VendorShop::default(),
+            );
             at.push(selected(&menu));
         }
         assert_eq!(at[0], 1);
@@ -893,6 +1140,7 @@ mod tests {
                 &mut bolts,
                 &armory,
                 &tuning,
+                &VendorShop::default(),
             );
             menu.update(
                 &press(&[Action::NextWeapon]),
@@ -900,6 +1148,7 @@ mod tests {
                 &mut bolts,
                 &armory,
                 &tuning,
+                &VendorShop::default(),
             );
         }
         assert_eq!(selected(&menu), last);
@@ -910,7 +1159,13 @@ mod tests {
         let armory = Armory::uya();
         let tuning = VendorTuning::default();
         let mut arsenal = owning(30, 150);
-        let menu_rows = rows(&arsenal, &armory, &tuning);
+        let menu_rows = rows(
+            &arsenal,
+            &armory,
+            &tuning,
+            &VendorShop::default(),
+            VendorKind::Weapons,
+        );
         let at = menu_rows
             .iter()
             .position(|row| matches!(row, Row::Gun(_)))
@@ -928,6 +1183,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         let open = menu.open.as_ref().unwrap();
         assert_eq!(
@@ -942,6 +1198,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         menu.update(
             &press(&[Action::Jump]),
@@ -949,6 +1206,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(menu.open.as_ref().unwrap().stage, Stage::Confirm);
         // Backing out buys nothing.
@@ -958,6 +1216,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(menu.open.as_ref().unwrap().stage, Stage::List);
         assert!(arsenal.gun(gun).is_none());
@@ -967,6 +1226,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         menu.update(
             &PlayerInput::default(),
@@ -974,6 +1234,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         menu.update(
             &press(&[Action::Jump]),
@@ -981,6 +1242,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert!(arsenal.gun(gun).is_some());
         assert_eq!(bolts.0, 5);
@@ -995,6 +1257,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert!(menu.open.is_none());
     }
@@ -1007,7 +1270,14 @@ mod tests {
         let mut bolts = Bolts(1_000_000);
         let mut menu = open(&arsenal, &armory, &tuning);
         let mut tick = |menu: &mut VendorMenu, input: PlayerInput| {
-            menu.update(&input, &mut arsenal, &mut bolts, &armory, &tuning)
+            menu.update(
+                &input,
+                &mut arsenal,
+                &mut bolts,
+                &armory,
+                &tuning,
+                &VendorShop::default(),
+            )
         };
         use VendorSound::*;
         assert_eq!(tick(&mut menu, press(&[Action::NextWeapon])), [Moved]);
@@ -1089,10 +1359,26 @@ mod tests {
         arsenal.give_at(N60, armory.rules.bought_level - 1, &armory);
         let cost = armory.get(N60).unwrap().upgrade_price;
         let mut bolts = Bolts(cost);
-        assert!(buy(Row::Upgrade(N60), 1, &mut arsenal, &mut bolts, &armory));
+        assert!(buy(
+            Row::Upgrade(N60),
+            1,
+            &mut arsenal,
+            &mut bolts,
+            &armory,
+            &VendorShop::default()
+        ));
         assert_eq!(arsenal.gun(N60).unwrap().level, armory.rules.bought_level);
         assert_eq!(bolts.0, 0);
-        assert!(!rows(&arsenal, &armory, &tuning).contains(&Row::Upgrade(N60)));
+        assert!(
+            !rows(
+                &arsenal,
+                &armory,
+                &tuning,
+                &VendorShop::default(),
+                VendorKind::Weapons
+            )
+            .contains(&Row::Upgrade(N60))
+        );
     }
 
     #[test]
@@ -1108,6 +1394,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(menu.open.as_ref().unwrap().stage, Stage::Count(10));
         // A pickup tops it up part way, then fills it.
@@ -1118,6 +1405,7 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         assert_eq!(menu.open.as_ref().unwrap().stage, Stage::Count(3));
         arsenal.gun_mut(N60).unwrap().ammo = 150;
@@ -1127,10 +1415,139 @@ mod tests {
             &mut bolts,
             &armory,
             &tuning,
+            &VendorShop::default(),
         );
         let open = menu.open.as_ref().unwrap();
         assert_eq!(open.stage, Stage::List);
         assert_eq!(open.row(), Row::BuyAll);
         assert_eq!(bolts.0, 10_000);
+    }
+
+    fn row_names(list: &[Row], armory: &Armory) -> Vec<String> {
+        list.iter()
+            .map(|row| {
+                let name = row
+                    .weapon()
+                    .map_or("all", |weapon| armory.get(weapon).unwrap().name.as_str());
+                match row {
+                    Row::Rounds(_) => format!("rounds {name}"),
+                    Row::BuyAll => "buy all".to_owned(),
+                    Row::Gun(_) => name.to_owned(),
+                    Row::Upgrade(_) => format!("upgrade {name}"),
+                    Row::Free(_) => format!("free {name}"),
+                    Row::Owned(_) => format!("owned {name}"),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn guns_go_on_sale_with_the_levels_played_and_all_in_challenge_mode() {
+        let armory = Armory::uya();
+        let tuning = VendorTuning::default();
+        let arsenal = owning(30, 150);
+        let guns = |shop: &VendorShop| {
+            row_names(
+                &rows(&arsenal, &armory, &tuning, shop, VendorKind::Weapons),
+                &armory,
+            )
+        };
+        // On Florana: Florana's Plasma Whip; Veldin's two are owned or free.
+        assert_eq!(
+            guns(&VendorShop::at_level(2).with_played(1)),
+            ["buy all", "Plasma Whip"]
+        );
+        // The Phoenix adds its two, in the armory's order.
+        let phoenix = VendorShop::at_level(1).with_played(2).with_played(3);
+        assert_eq!(
+            guns(&phoenix),
+            ["buy all", "Infector", "Plasma Whip", "Suck Cannon"]
+        );
+        // Aquatos (8) brings the Flux Rifle and two of Going Commando's guns.
+        let aquatos = phoenix.clone().with_played(8);
+        let names = guns(&aquatos);
+        for gun in ["Flux Rifle", "Lava Gun", "Miniturret Glove"] {
+            assert!(names.iter().any(|name| name == gun), "{gun}: {names:?}");
+        }
+        // Challenge mode sells everything, RY3NO too.
+        let challenge = VendorShop {
+            challenge: true,
+            ..VendorShop::at_level(1)
+        };
+        assert!(guns(&challenge).iter().any(|name| name == "RY3NO"));
+        // An item the table doesn't name is always on sale.
+        assert!(VendorShop::at_level(1).sells(0x999, &tuning));
+    }
+
+    #[test]
+    fn a_former_gadgetron_employee_pays_nine_tenths_for_guns_and_upgrades_only() {
+        let armory = Armory::uya();
+        let arsenal = owning(30, 100);
+        let shop = VendorShop {
+            discount: true,
+            ..default()
+        };
+        let whip = armory.find("Plasma Whip").unwrap();
+        // 7,500 at 9/10.
+        assert_eq!(price(Row::Gun(whip), &arsenal, &armory, &shop), 6_750);
+        let n60 = armory.get(N60).unwrap();
+        assert_eq!(
+            price(Row::Upgrade(N60), &arsenal, &armory, &shop),
+            n60.upgrade_price * 9 / 10
+        );
+        // Rounds keep their price.
+        assert_eq!(
+            price(Row::Rounds(N60), &arsenal, &armory, &shop),
+            n60_round()
+        );
+        // Rounded down, as the game's integers are.
+        assert_eq!(shop.discounted(15), 13);
+    }
+
+    #[test]
+    fn the_gc_list_sells_going_commandos_guns_on_sale_owned_free_or_priced() {
+        let armory = Armory::uya();
+        let tuning = VendorTuning::default();
+        let mut arsenal = owning(30, 100);
+        let lava = armory.find("Lava Gun").unwrap();
+        arsenal.give(lava, &armory);
+        let shop = VendorShop {
+            free: vec![0x15],
+            ..VendorShop::at_level(1).with_played(8).with_played(14)
+        };
+        let list = rows(&arsenal, &armory, &tuning, &shop, VendorKind::GoingCommando);
+        assert_eq!(
+            row_names(&list, &armory),
+            ["owned Lava Gun", "Plasma Coil", "free Miniturret Glove"]
+        );
+        let glove = armory.find("Miniturret Glove").unwrap();
+        assert_eq!(price(Row::Free(glove), &arsenal, &armory, &shop), 0);
+        assert!(can_buy(Row::Free(glove), &arsenal, &armory, &shop, 0));
+        assert!(!can_buy(
+            Row::Owned(lava),
+            &arsenal,
+            &armory,
+            &shop,
+            1_000_000
+        ));
+        let mut bolts = Bolts(0);
+        assert!(buy(
+            Row::Free(glove),
+            1,
+            &mut arsenal,
+            &mut bolts,
+            &armory,
+            &shop
+        ));
+        assert!(arsenal.gun(glove).is_some());
+        // None of GC's guns on sale yet: an empty list, which doesn't open.
+        let early = rows(
+            &arsenal,
+            &armory,
+            &tuning,
+            &VendorShop::at_level(1),
+            VendorKind::GoingCommando,
+        );
+        assert!(early.is_empty());
     }
 }

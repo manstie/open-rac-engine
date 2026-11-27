@@ -17,9 +17,11 @@
 
 use std::collections::BTreeMap;
 
-use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::camera::visibility::DynamicSkinnedMeshBounds;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
+use crate::GunJoint;
 use crate::clips::RigClip;
 use crate::hull::convex_hull;
 use crate::shapes::{beam, block};
@@ -111,6 +113,78 @@ pub(crate) struct RigGunSkeleton {
     pub motion: GunMotion,
 }
 
+/// A gun's model as spawned: its root, its joints (none for a rigid one) and the entities
+/// that draw it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpawnedGun {
+    pub root: Entity,
+    pub joints: Vec<Entity>,
+    pub parts: Vec<Entity>,
+}
+
+/// Spawns `gun` at rest at `transform`: skinned meshes are placed by its joints, rigid ones
+/// sit on the gun.
+pub(crate) fn spawn_gun(commands: &mut Commands, gun: &RigGun, transform: Transform) -> SpawnedGun {
+    let root = commands.spawn((transform, Visibility::default())).id();
+    let mut joints = Vec::new();
+    let parent = match &gun.skeleton {
+        Some(skeleton) => {
+            let origin = commands
+                .spawn((
+                    Name::new("gun origin"),
+                    GunJoint,
+                    skeleton.origin,
+                    Visibility::default(),
+                ))
+                .id();
+            commands.entity(root).add_child(origin);
+            for (index, rest) in skeleton.rest.iter().enumerate() {
+                let joint = commands
+                    .spawn((
+                        Name::new(format!("gun joint {index}")),
+                        GunJoint,
+                        *rest,
+                        Visibility::default(),
+                    ))
+                    .id();
+                let parent = skeleton.parents[index].map_or(origin, |p| joints[p]);
+                commands.entity(parent).add_child(joint);
+                joints.push(joint);
+            }
+            origin
+        }
+        None => root,
+    };
+    let mut parts = Vec::new();
+    for surface in &gun.surfaces {
+        let Paint::Own(material) = &surface.paint else {
+            continue;
+        };
+        let mut part = commands.spawn((
+            Mesh3d(surface.mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::default(),
+        ));
+        if let Some(skeleton) = &gun.skeleton {
+            part.insert((
+                SkinnedMesh {
+                    inverse_bindposes: skeleton.inverse_bindposes.clone(),
+                    joints: joints.clone(),
+                },
+                DynamicSkinnedMeshBounds,
+            ));
+        }
+        let part = part.id();
+        commands.entity(parent).add_child(part);
+        parts.push(part);
+    }
+    SpawnedGun {
+        root,
+        joints,
+        parts,
+    }
+}
+
 /// Every gun model the rig can put in a hero's hand.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct RigGuns {
@@ -168,6 +242,49 @@ impl RigGuns {
             .next_back()
             .or_else(|| self.guns.range((None, 0)..=(None, u8::MAX)).next())
             .map(|((_, from), gun)| (*from, gun))
+    }
+
+    /// Spawns the model for `item` at `level` at rest, at `transform`, as the rig puts one
+    /// in a hand: for a picture of the gun, such as the vendor's.
+    pub fn spawn_at_rest(
+        &self,
+        commands: &mut Commands,
+        item: u16,
+        level: u8,
+        transform: Transform,
+    ) -> Option<SpawnedGun> {
+        let (_, gun) = self.get(item, level)?;
+        Some(spawn_gun(commands, gun, transform))
+    }
+
+    /// The box round the model for `item` at `level` at rest, in the gun's space: its
+    /// least and greatest corners, once its meshes are loaded.
+    pub fn bounds(&self, item: u16, level: u8, meshes: &Assets<Mesh>) -> Option<(Vec3, Vec3)> {
+        let (_, gun) = self.get(item, level)?;
+        // At rest a skinned mesh sits in its origin's space.
+        let to_gun = gun
+            .skeleton
+            .as_ref()
+            .map_or(Mat4::IDENTITY, |skeleton| skeleton.origin.to_matrix());
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        for surface in &gun.surfaces {
+            if !matches!(surface.paint, Paint::Own(_)) {
+                continue;
+            }
+            let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) = meshes
+                .get(&surface.mesh)
+                .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION))
+            else {
+                continue;
+            };
+            for &position in positions {
+                let at = to_gun.transform_point3(Vec3::from(position));
+                low = low.min(at);
+                high = high.max(at);
+            }
+        }
+        low.cmple(high).all().then_some((low, high))
     }
 
     /// Whether `item` has a model of its own.
@@ -436,6 +553,31 @@ pub(crate) fn register_open_guns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gun_spawns_at_rest_for_a_picture_and_has_a_box_round_it() {
+        let mut world = World::new();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut bindposes = Assets::<SkinnedMeshInverseBindposes>::default();
+        let mut guns = RigGuns::default();
+        for gun in open_guns(&mut materials) {
+            guns.add(gun, &mut meshes, &mut bindposes);
+        }
+        let (low, high) = guns.bounds(item::SHOCK_BLASTER, 0, &meshes).unwrap();
+        // The barrel runs down -Z from the grip.
+        assert!(low.z < -0.2 && high.z > low.z, "{low} {high}");
+        let place = Transform::from_xyz(1.0, 2.0, 3.0);
+        let spawned = guns
+            .spawn_at_rest(&mut world.commands(), item::SHOCK_BLASTER, 0, place)
+            .unwrap();
+        world.flush();
+        assert!(!spawned.parts.is_empty());
+        assert_eq!(world.get::<Transform>(spawned.root), Some(&place));
+        for part in spawned.parts {
+            assert!(world.get::<Mesh3d>(part).is_some());
+        }
+    }
 
     #[test]
     fn every_open_gun_points_its_barrel_down_minus_z_from_a_grip_at_the_origin() {

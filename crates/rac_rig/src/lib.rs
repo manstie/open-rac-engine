@@ -49,7 +49,7 @@ pub use clips::{
     BackAnimations, BackHold, BackRow, FidgetRule, FlipSide, HoldAnimations, JumpTiming, Landing,
     RUN_BELOW, RigAnimations, RigClip, RigKeyframe, RigMove, SET_OFF_BELOW, Sample,
 };
-pub use guns::{GunData, GunMotion, GunSkeleton, Recoil, RigGuns, open_guns};
+pub use guns::{GunData, GunMotion, GunSkeleton, Recoil, RigGuns, SpawnedGun, open_guns};
 pub use hull::convex_hull;
 pub use moby::{MobySkeleton, SequencePlayer};
 pub use model::{JointDef, Look, ModelDef, PartDef, joint};
@@ -633,66 +633,12 @@ fn hold_guns(
             let (Some((item, from, gun)), Some(hand)) = (wanted, hand) else {
                 continue;
             };
-            let entity = commands
-                .spawn((
-                    Name::new(format!("gun {item:#x}")),
-                    HeldGun { item },
-                    rig.grip,
-                    Visibility::default(),
-                ))
-                .id();
+            let spawned = guns::spawn_gun(&mut commands, gun, rig.grip);
+            let (entity, joints) = (spawned.root, spawned.joints);
+            commands
+                .entity(entity)
+                .insert((Name::new(format!("gun {item:#x}")), HeldGun { item }));
             commands.entity(root).add_child(entity);
-            let mut joints = Vec::new();
-            // Skinned meshes are placed by their joints; rigid ones sit on the gun.
-            let parent = match &gun.skeleton {
-                Some(skeleton) => {
-                    let origin = commands
-                        .spawn((
-                            Name::new("gun origin"),
-                            GunJoint,
-                            skeleton.origin,
-                            Visibility::default(),
-                        ))
-                        .id();
-                    commands.entity(entity).add_child(origin);
-                    for (index, rest) in skeleton.rest.iter().enumerate() {
-                        let joint = commands
-                            .spawn((
-                                Name::new(format!("gun joint {index}")),
-                                GunJoint,
-                                *rest,
-                                Visibility::default(),
-                            ))
-                            .id();
-                        let parent = skeleton.parents[index].map_or(origin, |p| joints[p]);
-                        commands.entity(parent).add_child(joint);
-                        joints.push(joint);
-                    }
-                    origin
-                }
-                None => entity,
-            };
-            for surface in &gun.surfaces {
-                let Paint::Own(material) = &surface.paint else {
-                    continue;
-                };
-                let mut part = commands.spawn((
-                    Mesh3d(surface.mesh.clone()),
-                    MeshMaterial3d(material.clone()),
-                    Transform::default(),
-                ));
-                if let Some(skeleton) = &gun.skeleton {
-                    part.insert((
-                        SkinnedMesh {
-                            inverse_bindposes: skeleton.inverse_bindposes.clone(),
-                            joints: joints.clone(),
-                        },
-                        DynamicSkinnedMeshBounds,
-                    ));
-                }
-                let part = part.id();
-                commands.entity(parent).add_child(part);
-            }
             rig.gun = Some(InHand {
                 item,
                 from,

@@ -43,7 +43,10 @@ use crate::weapons::{Armory, Arsenal, Hand, WeaponId};
 pub use crates::{Crate, CrateDebris, CrateKind, CrateTable, capped_coins, kill_coins};
 pub use explosive::{Blast, CrateBlast, ExplosiveTuning, Fuse};
 pub use nanotech::{NanotechOrbs, NanotechTuning, Orb, OrbCluster};
-pub use vendor::{OpenMenu, Row, Said, Stage, Vendor, VendorMenu, VendorSound, VendorTuning};
+pub use vendor::{
+    OpenMenu, Row, Said, Stage, Vendor, VendorKind, VendorMenu, VendorShop, VendorSound,
+    VendorTuning,
+};
 
 /// The bundled tuning.
 pub const PICKUPS_RON: &str = include_str!("../../assets/pickups.ron");

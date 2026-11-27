@@ -7,25 +7,30 @@
 //! with the disc gives as [`VendorScreenParts`]; without them the demo draws its own
 //! outlines. The frame and panels never change, so they're painted once into an image
 //! ([`paint`]) whenever the parts or layout change, and only the words follow the menu.
-//! The words are the demo's, in UYA's places; the gun's picture and the strip of the rows'
-//! icons aren't drawn yet.
+//! The words are the demo's, in UYA's places. The row's gun turns in the picture panel, as
+//! UYA shows its model there, drawn by a camera of the screen's own into an image
+//! ([`draw_vendor_pictures`]); the rows' icons run along the strip with the one picked
+//! framed in the middle, and its icon stands by the price ([`draw_vendor_icons`]), in the
+//! HUD's placeholder icons, as UYA's images aren't read.
 
 use std::collections::BTreeMap;
 
 use bevy::{
     asset::RenderAssetUsages,
+    camera::{RenderTarget, visibility::RenderLayers},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use rac_combat::{
     Armory, Arsenal, VendorMenu, WeaponId,
-    pickups::{OpenMenu, Row, Said, Stage, vendor},
+    pickups::{OpenMenu, Row, Said, Stage, VendorShop, vendor},
 };
 use rac_hero::Hero;
+use rac_rig::RigGuns;
 use serde::{Deserialize, Serialize};
 
-use super::{grouped, tier};
-use crate::Bolts;
+use super::{HudLayout, IconLook, Shape, grouped, tier};
+use crate::{Bolts, DemoEntity};
 
 /// The bundled layout.
 pub const VENDOR_SCREEN_RON: &str = include_str!("../../assets/vendor_screen.ron");
@@ -63,7 +68,39 @@ pub struct VendorScreenLayout {
     pub buy: Spot,
     pub exit: Spot,
     pub details: TextBox,
-    pub strip: Spot,
+    /// Where the row's gun is drawn (0x48001E).
+    pub picture: Panel,
+    pub icons: IconsLayout,
+}
+
+/// The rows' icons: the row's by the price, and the strip's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IconsLayout {
+    /// The row's icon's middle (0x48001F).
+    pub row: (f32, f32),
+    /// The strip's middle, where the row picked is, and how far apart its icons are, as
+    /// shares of the screen's width.
+    pub strip: (f32, f32),
+    pub spacing: f32,
+    /// An icon's width and height, as a share of the screen's width.
+    pub size: f32,
+    /// The strip's icons' alphas, from the middle out; there are as many each side as
+    /// there are fades after the first.
+    pub fades: Vec<f32>,
+    /// The frame round the row picked: its size as shares of the screen, its edge's width
+    /// as a share of the screen's height.
+    pub frame: (f32, f32),
+    pub frame_width: f32,
+    /// Buy-all's icon.
+    pub ammo: AmmoIcon,
+}
+
+/// Buy-all's placeholder icon.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AmmoIcon {
+    pub shape: Shape,
+    pub colour: super::Rgb,
+    pub mark: String,
 }
 
 impl Default for VendorScreenLayout {
@@ -152,8 +189,6 @@ pub struct VendorWords {
     pub ammo: String,
     pub bolts: String,
     pub exit: &'static str,
-    /// Which row of how many.
-    pub strip: String,
 }
 
 /// The words for `menu`, for a hero with `arsenal` and `bolts`.
@@ -161,6 +196,7 @@ pub fn vendor_words(
     menu: &OpenMenu,
     arsenal: &Arsenal,
     armory: &Armory,
+    shop: &VendorShop,
     bolts: u32,
 ) -> VendorWords {
     let row = menu.row();
@@ -169,7 +205,7 @@ pub fn vendor_words(
             .get(weapon)
             .map_or(String::new(), |def| def.name_at(level).to_owned())
     };
-    let price = vendor::price(row, arsenal, armory);
+    let price = vendor::price(row, arsenal, armory, shop);
     let bought = armory.rules.bought_level;
     let (title, what, ammo) = match row {
         Row::Rounds(weapon) => {
@@ -189,6 +225,12 @@ pub fn vendor_words(
             String::new(),
         ),
         Row::Gun(weapon) => (name(weapon, 0), "A new gun".to_owned(), String::new()),
+        Row::Free(weapon) => (
+            name(weapon, 0),
+            "Free, for your Going Commando save".to_owned(),
+            String::new(),
+        ),
+        Row::Owned(weapon) => (name(weapon, 0), "You have it".to_owned(), String::new()),
         Row::Upgrade(weapon) => (
             name(weapon, bought),
             format!(
@@ -216,14 +258,13 @@ pub fn vendor_words(
         title,
         details: format!("{what}{ask}{said}"),
         price: grouped(price),
-        can: vendor::can_buy(row, arsenal, armory, bolts),
+        can: vendor::can_buy(row, arsenal, armory, shop, bolts),
         ammo,
         bolts: grouped(bolts),
         exit: match menu.stage {
             Stage::List => "Quick select: EXIT",
             Stage::Count(_) | Stage::Confirm => "Quick select: BACK",
         },
-        strip: format!("< {} of {} >", menu.selected + 1, menu.rows.len()),
     }
 }
 
@@ -448,10 +489,9 @@ pub(super) enum VendorWord {
     Bolts,
     Buy,
     Exit,
-    Strip,
 }
 
-const WORDS: [VendorWord; 9] = [
+const WORDS: [VendorWord; 8] = [
     VendorWord::Title,
     VendorWord::Details,
     VendorWord::Cost,
@@ -460,7 +500,6 @@ const WORDS: [VendorWord; 9] = [
     VendorWord::Bolts,
     VendorWord::Buy,
     VendorWord::Exit,
-    VendorWord::Strip,
 ];
 
 fn gs_colour((r, g, b, a): GsColour) -> Color {
@@ -520,8 +559,403 @@ pub(super) fn spawn(root: &mut ChildSpawnerCommands, player: usize) {
                         }),
                     ));
                 }
+                frame.spawn((
+                    VendorPictureNode,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                    ImageNode::default(),
+                    Visibility::Hidden,
+                ));
+                let slots = (-ICON_SLOTS..=ICON_SLOTS).map(IconSlot::Strip);
+                for slot in slots.chain([IconSlot::Row]) {
+                    frame
+                        .spawn((
+                            VendorIcon(slot),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            Visibility::Hidden,
+                        ))
+                        .with_children(|icon| {
+                            icon.spawn((
+                                VendorIconShape,
+                                Node::default(),
+                                BackgroundColor::default(),
+                                BorderColor::default(),
+                                UiTransform::default(),
+                            ));
+                            icon.spawn((
+                                VendorIconMark,
+                                Text::new(""),
+                                TextFont::default(),
+                                TextColor::default(),
+                            ));
+                        });
+                }
+                frame.spawn((
+                    VendorIconFrame,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                    BorderColor::default(),
+                ));
             });
     });
+}
+
+/// The most strip icons each side of the row picked.
+const ICON_SLOTS: i8 = 6;
+
+/// The panel the row's gun is drawn in.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VendorPictureNode;
+
+/// One of the rows' icons: in the strip, so many rows from the one picked, or the row's
+/// own by the price.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VendorIcon(IconSlot);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IconSlot {
+    Strip(i8),
+    Row,
+}
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VendorIconShape;
+
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VendorIconMark;
+
+/// The frame round the row picked in the strip.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct VendorIconFrame;
+
+/// The open menu of the player whose screen holds `frame` (the 4:3 box), and the box's size
+/// in logical pixels.
+fn open_at<'a>(
+    frame: (&ChildOf, &ComputedNode),
+    screens: &Query<&VendorScreen>,
+    heroes: &'a Query<(&Hero, Option<&Arsenal>, Option<&Bolts>, Option<&VendorMenu>)>,
+) -> Option<(&'a OpenMenu, Option<&'a Arsenal>, Vec2)> {
+    let (parent, computed) = frame;
+    let player = screens.get(parent.parent()).ok()?.player;
+    let (_, arsenal, _, menu) = heroes.iter().find(|(hero, ..)| hero.player == player)?;
+    let open = menu?.open.as_ref()?;
+    Some((
+        open,
+        arsenal,
+        computed.size() * computed.inverse_scale_factor(),
+    ))
+}
+
+/// How a row's icon is drawn: its gun's, or buy-all's.
+fn row_icon(row: Row, hud: &HudLayout, armory: &Armory, ammo: &AmmoIcon) -> IconLook {
+    match row.weapon() {
+        Some(weapon) => IconLook::of(hud, armory, weapon),
+        None => IconLook {
+            shape: ammo.shape,
+            colour: super::rgb(ammo.colour),
+            mark: ammo.mark.clone(),
+        },
+    }
+}
+
+/// Places and paints the rows' icons and the strip's frame.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub(super) fn draw_vendor_icons(
+    hud: Res<HudLayout>,
+    layout: Res<VendorScreenLayout>,
+    armory: Res<Armory>,
+    heroes: Query<(&Hero, Option<&Arsenal>, Option<&Bolts>, Option<&VendorMenu>)>,
+    screens: Query<&VendorScreen>,
+    boxes: Query<(Entity, &ChildOf, &ComputedNode), With<VendorBox>>,
+    mut icons: Query<
+        (&VendorIcon, &ChildOf, &mut Node, &mut Visibility, &Children),
+        (Without<VendorIconShape>, Without<VendorIconFrame>),
+    >,
+    mut shapes: Query<
+        (
+            &mut Node,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut UiTransform,
+        ),
+        (
+            With<VendorIconShape>,
+            Without<VendorIcon>,
+            Without<VendorIconFrame>,
+        ),
+    >,
+    mut marks: Query<(&mut Text, &mut TextFont, &mut TextColor), With<VendorIconMark>>,
+    mut frames: Query<
+        (&ChildOf, &mut Node, &mut BorderColor),
+        (
+            With<VendorIconFrame>,
+            Without<VendorIcon>,
+            Without<VendorIconShape>,
+        ),
+    >,
+) {
+    let icons_layout = &layout.icons;
+    for (frame, parent, computed) in &boxes {
+        let Some((open, _, size)) = open_at((parent, computed), &screens, &heroes) else {
+            continue;
+        };
+        let side = icons_layout.size * size.x;
+        for (icon, parent, mut node, mut seen, children) in &mut icons {
+            if parent.parent() != frame {
+                continue;
+            }
+            let (index, alpha, (x, y)) = match icon.0 {
+                IconSlot::Row => (Some(open.selected), 1.0, icons_layout.row),
+                IconSlot::Strip(slot) => {
+                    let fade = icons_layout.fades.get(usize::from(slot.unsigned_abs()));
+                    let index = open.selected.checked_add_signed(isize::from(slot));
+                    let (sx, sy) = icons_layout.strip;
+                    let x = sx + f32::from(slot) * icons_layout.spacing;
+                    (
+                        index.filter(|&index| index < open.rows.len() && fade.is_some()),
+                        fade.copied().unwrap_or(0.0),
+                        (x, sy),
+                    )
+                }
+            };
+            let Some(index) = index else {
+                seen.set_if_neq(Visibility::Hidden);
+                continue;
+            };
+            seen.set_if_neq(Visibility::Inherited);
+            node.left = px(x * size.x - side / 2.0);
+            node.top = px(y * size.y - side / 2.0);
+            node.width = px(side);
+            node.height = px(side);
+            let row = open.rows[index];
+            let look = row_icon(row, &hud, &armory, &icons_layout.ammo);
+            // A gun he owns, in the GC list, is greyed.
+            let alpha = if matches!(row, Row::Owned(_)) {
+                alpha * 0.4
+            } else {
+                alpha
+            };
+            for &child in children {
+                if let Ok((mut node, mut background, mut border, mut transform)) =
+                    shapes.get_mut(child)
+                {
+                    look.paint(
+                        side,
+                        alpha,
+                        &mut node,
+                        &mut background,
+                        &mut border,
+                        &mut transform,
+                    );
+                }
+                if let Ok((mut text, mut font, mut colour)) = marks.get_mut(child) {
+                    set_text(&mut text, &look.mark);
+                    font.font_size = FontSize::Px(side * 0.3);
+                    colour.set_if_neq(TextColor(look.mark_colour().with_alpha(alpha)));
+                }
+            }
+        }
+        for (parent, mut node, mut border) in &mut frames {
+            if parent.parent() != frame {
+                continue;
+            }
+            let (w, h) = icons_layout.frame;
+            let (x, y) = icons_layout.strip;
+            node.left = px((x - w / 2.0) * size.x);
+            node.top = px((y - h / 2.0) * size.y);
+            node.width = px(w * size.x);
+            node.height = px(h * size.y);
+            node.border = UiRect::all(px(icons_layout.frame_width * size.y));
+            border.set_if_neq(BorderColor::all(gs_colour(layout.text)));
+        }
+    }
+}
+
+/// A player's picture of the row's gun: a camera of its own drawing into an image the
+/// picture panel shows, the gun turning before it on a render layer of its own.
+#[derive(Component, Debug, Clone)]
+pub(super) struct VendorPicture {
+    image: Handle<Image>,
+    camera: Entity,
+    turn: Entity,
+    /// The model shown: its item and level, and its entity.
+    model: Option<(u16, u8, Entity)>,
+}
+
+/// The pictures' render layers start here, one a player.
+const PICTURE_LAYER: usize = 24;
+/// The picture's size in pixels, 4:3 as its panel is.
+const PICTURE_SIZE: (u32, u32) = (512, 384);
+/// How fast the gun turns, in radians a second [the demo's].
+const PICTURE_TURN: f32 = 0.6;
+
+/// The gun a row shows: its item and the level whose model it shows.
+fn row_gun(row: Row, arsenal: Option<&Arsenal>, armory: &Armory) -> Option<(u16, u8)> {
+    let weapon = row.weapon()?;
+    let def = armory.get(weapon)?;
+    let owned = arsenal
+        .and_then(|arsenal| arsenal.gun(weapon))
+        .map(|gun| gun.level);
+    let level = match row {
+        Row::Upgrade(_) => armory.rules.bought_level,
+        _ => owned.unwrap_or(0),
+    };
+    Some((def.item, level))
+}
+
+/// Gives each player's screen its picture, shows the row's gun in it while the menu is
+/// open, and turns it.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub(super) fn draw_vendor_pictures(
+    mut commands: Commands,
+    time: Res<Time>,
+    layout: Res<VendorScreenLayout>,
+    armory: Res<Armory>,
+    guns: Option<Res<RigGuns>>,
+    meshes: Option<Res<Assets<Mesh>>>,
+    images: Option<ResMut<Assets<Image>>>,
+    heroes: Query<(&Hero, Option<&Arsenal>, Option<&Bolts>, Option<&VendorMenu>)>,
+    mut pictures: Query<(Entity, &VendorScreen, Option<&mut VendorPicture>)>,
+    screens: Query<&VendorScreen>,
+    boxes: Query<(Entity, &ChildOf, &ComputedNode), With<VendorBox>>,
+    mut nodes: Query<
+        (&ChildOf, &mut Node, &mut ImageNode, &mut Visibility),
+        With<VendorPictureNode>,
+    >,
+    mut cameras: Query<(&mut Camera, &mut Transform)>,
+) {
+    let (Some(guns), Some(meshes), Some(mut images)) = (guns, meshes, images) else {
+        return;
+    };
+    for (entity, screen, picture) in &mut pictures {
+        let player = screen.player;
+        let Some(mut picture) = picture else {
+            let (width, height) = PICTURE_SIZE;
+            let image = images.add(Image::new_target_texture(
+                width,
+                height,
+                TextureFormat::Rgba8Unorm,
+                Some(TextureFormat::Rgba8UnormSrgb),
+            ));
+            let layer = RenderLayers::layer(PICTURE_LAYER + player);
+            // Far from the level, so nothing of it comes near.
+            let stand = Vec3::new(0.0, 1000.0 + 20.0 * player as f32, 0.0);
+            let turn = commands
+                .spawn((
+                    Name::new(format!("player {player} vendor picture")),
+                    DemoEntity,
+                    Transform::from_translation(stand),
+                    Visibility::default(),
+                ))
+                .id();
+            let camera = commands
+                .spawn((
+                    DemoEntity,
+                    Camera3d::default(),
+                    Camera {
+                        order: -10 - player as isize,
+                        is_active: false,
+                        clear_color: ClearColorConfig::Custom(Color::NONE),
+                        ..default()
+                    },
+                    RenderTarget::Image(image.clone().into()),
+                    Transform::from_translation(stand + Vec3::Z * 3.0).looking_at(stand, Vec3::Y),
+                    layer.clone(),
+                ))
+                .id();
+            commands.spawn((
+                DemoEntity,
+                DirectionalLight {
+                    illuminance: 6000.0,
+                    ..default()
+                },
+                Transform::from_xyz(1.0, 2.0, 3.0).looking_at(Vec3::ZERO, Vec3::Y),
+                layer,
+            ));
+            commands.entity(entity).insert(VendorPicture {
+                image,
+                camera,
+                turn,
+                model: None,
+            });
+            continue;
+        };
+        // The row's gun, while the menu is open.
+        let menu = heroes
+            .iter()
+            .find(|(hero, ..)| hero.player == player)
+            .and_then(|(_, arsenal, _, menu)| Some((menu?.open.as_ref()?, arsenal)));
+        let wanted = menu.and_then(|(open, arsenal)| row_gun(open.row(), arsenal, &armory));
+        if picture.model.map(|(item, level, _)| (item, level)) != wanted {
+            if let Some((.., model)) = picture.model.take() {
+                commands.entity(model).despawn();
+            }
+            if let Some((item, level)) = wanted
+                && let Some((low, high)) = guns.bounds(item, level, &meshes)
+            {
+                let middle = (low + high) / 2.0;
+                let reach = ((high - low).length() / 2.0).max(0.05);
+                let place = Transform::from_translation(-middle);
+                if let Some(spawned) = guns.spawn_at_rest(&mut commands, item, level, place) {
+                    let layer = RenderLayers::layer(PICTURE_LAYER + player);
+                    for &part in &spawned.parts {
+                        commands.entity(part).insert(layer.clone());
+                    }
+                    commands.entity(picture.turn).add_child(spawned.root);
+                    picture.model = Some((item, level, spawned.root));
+                }
+                // Far enough back that the whole gun fits as it turns.
+                if let Ok((_, mut transform)) = cameras.get_mut(picture.camera) {
+                    let stand = Vec3::new(0.0, 1000.0 + 20.0 * player as f32, 0.0);
+                    let eye = stand + Vec3::new(0.0, 0.3, 2.0) * reach;
+                    *transform = Transform::from_translation(eye).looking_at(stand, Vec3::Y);
+                }
+            }
+        }
+        let showing = picture.model.is_some() && menu.is_some();
+        if let Ok((mut camera, _)) = cameras.get_mut(picture.camera) {
+            camera.is_active = showing;
+        }
+        commands.entity(picture.turn).insert(
+            Transform::from_xyz(0.0, 1000.0 + 20.0 * player as f32, 0.0)
+                .with_rotation(Quat::from_rotation_y(time.elapsed_secs() * PICTURE_TURN)),
+        );
+        // The panel, in the screen's box.
+        for (frame, parent, computed) in &boxes {
+            if parent.parent() != entity {
+                continue;
+            }
+            let size = open_at((parent, computed), &screens, &heroes)
+                .map_or(Vec2::ZERO, |(.., size)| size);
+            for (parent, mut node, mut image, mut seen) in &mut nodes {
+                if parent.parent() != frame {
+                    continue;
+                }
+                let panel = &layout.picture;
+                node.left = px((panel.at.0 - panel.size.0 / 2.0) * size.x);
+                node.top = px((panel.at.1 - panel.size.1 / 2.0) * size.y);
+                node.width = px(panel.size.0 * size.x);
+                node.height = px(panel.size.1 * size.y);
+                if image.image != picture.image {
+                    image.image = picture.image.clone();
+                }
+                seen.set_if_neq(if showing {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
+        }
+    }
 }
 
 type WordItem<'a> = (
@@ -540,6 +974,7 @@ type WordItem<'a> = (
 pub(super) fn draw_vendor_screens(
     layout: Res<VendorScreenLayout>,
     armory: Res<Armory>,
+    shop: Res<VendorShop>,
     painted: Option<Res<VendorScreenImage>>,
     heroes: Query<(&Hero, Option<&Arsenal>, Option<&Bolts>, Option<&VendorMenu>)>,
     mut screens: Query<
@@ -565,6 +1000,7 @@ pub(super) fn draw_vendor_screens(
                     open,
                     arsenal?,
                     &armory,
+                    &shop,
                     bolts.map_or(0, |bolts| bolts.0),
                 ))
             });
@@ -605,7 +1041,6 @@ pub(super) fn draw_vendor_screens(
                 VendorWord::Bolts => (layout.bolts, shown.bolts.as_str(), layout.text, true),
                 VendorWord::Buy => (layout.buy, "Jump: BUY", layout.text, shown.can),
                 VendorWord::Exit => (layout.exit, shown.exit, layout.text, true),
-                VendorWord::Strip => (layout.strip, shown.strip.as_str(), layout.text, true),
                 VendorWord::Details => {
                     let boxed = layout.details;
                     let font_size = layout.text_size * boxed.scale * size.y;
@@ -670,6 +1105,31 @@ mod tests {
     }
 
     #[test]
+    fn the_picture_shows_the_row_s_gun_at_the_level_it_would_have() {
+        let armory = Armory::uya();
+        let mut owned = arsenal(&armory, &["N60 Storm"]);
+        let n60 = armory.find("N60 Storm").unwrap();
+        let item = armory.get(n60).unwrap().item;
+        owned.guns[0].level = 2;
+        assert_eq!(
+            row_gun(Row::Rounds(n60), Some(&owned), &armory),
+            Some((item, 2))
+        );
+        let bought = armory.rules.bought_level;
+        assert_eq!(
+            row_gun(Row::Upgrade(n60), Some(&owned), &armory),
+            Some((item, bought))
+        );
+        let whip = armory.find("Plasma Whip").unwrap();
+        let whip_item = armory.get(whip).unwrap().item;
+        assert_eq!(
+            row_gun(Row::Gun(whip), Some(&owned), &armory),
+            Some((whip_item, 0))
+        );
+        assert_eq!(row_gun(Row::BuyAll, Some(&owned), &armory), None);
+    }
+
+    #[test]
     fn the_bundled_layout_parses() {
         let layout = VendorScreenLayout::default();
         assert_eq!(layout.sprites.len(), 19);
@@ -683,12 +1143,13 @@ mod tests {
         owned.guns[0].ammo = 140;
         let n60 = armory.find("N60 Storm").unwrap();
         let mut menu = OpenMenu {
+            kind: Default::default(),
             rows: vec![Row::Rounds(n60), Row::BuyAll],
             selected: 0,
             stage: Stage::List,
             said: None,
         };
-        let words = vendor_words(&menu, &owned, &armory, 12_345);
+        let words = vendor_words(&menu, &owned, &armory, &VendorShop::default(), 12_345);
         assert_eq!(words.title, "N60 Storm");
         assert_eq!(words.details, "Ammo, 2 bolts a round");
         assert_eq!(
@@ -699,10 +1160,9 @@ mod tests {
             (words.bolts.as_str(), words.exit),
             ("12,345", "Quick select: EXIT")
         );
-        assert_eq!(words.strip, "< 1 of 2 >");
         menu.stage = Stage::Count(10);
         menu.said = Some((Said::Refused, 3));
-        let words = vendor_words(&menu, &owned, &armory, 1);
+        let words = vendor_words(&menu, &owned, &armory, &VendorShop::default(), 1);
         assert!(
             words.details.contains("Buy < 10 > for 20?"),
             "{}",
@@ -717,7 +1177,10 @@ mod tests {
         // One bolt buys no round.
         assert!(!words.can);
         menu.selected = 1;
-        assert_eq!(vendor_words(&menu, &owned, &armory, 1).title, "All Ammo");
+        assert_eq!(
+            vendor_words(&menu, &owned, &armory, &VendorShop::default(), 1).title,
+            "All Ammo"
+        );
     }
 
     /// A layout of one panel and one sprite on a black-free screen.
