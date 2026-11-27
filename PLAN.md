@@ -381,18 +381,19 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   `SimSet` Input → World → Hero → Particles → Camera, interpolated `SimTransform`,
   `SimRng`, Bevy's `libm` feature, and input record and replay. Cross-OS hash checks are
   P1.19.
-- [~] **P1.3** Input layer (`rac_input`, G3):
+- [x] **P1.3** Input layer (`rac_input`, G3):
   - Done: actions with UYA's pad layout and KB+M defaults (WASD, mouse look and aim, right
     mouse to look round, Left Shift to strafe), dead zones, sensitivity, invert and
     swapped sticks saved in the settings file, the 12-byte `PlayerInput` (§5), `ActionState`
     for menus, the `.orin` codec, two-button chords and gamepad-only lock-on (§5,
     2026-10-15). Rebinding (`rac_input/src/rebind.rs`; §5, 2026-11-03): two slots per
     device, swaps, clearing, reset, and `BindingCapture` for the next key, button, wheel
-    notch or chord. Keys named as the layout has them (`openrac/src/menu/names.rs`). Saved
-    settings that predate an action get its defaults.
-  - Not done: checking the full stick curve, since Bevy's own axis processing runs before
-    ours; catching a real gamepad's press (only tested on synthetic pads); a key's name
-    before its first press on a new layout (the US name).
+    notch or chord. Keys named as the layout has them (`openrac/src/menu/names.rs`):
+    learned as pressed, and the rest guessed from the common layouts that agree with the
+    presses so far. Saved settings that predate an action get its defaults.
+  - Checked on a real gamepad: rebinding, and the stick's feel in play.
+  - Known gap: a layout not in `LAYOUTS` (`names.rs`) gets names only for the keys
+    pressed, since the OS reports a key's name only on a press.
 - [x] **P1.4** Greybox level (`rac_demo`), as data tagged by purpose (`Surface`): ramps,
   stairs, ledge blocks, a wall-jump shaft to a high platform, a gap course, a moving
   platform, a turntable, a grind rail, a broken rail to jump across, a rail circuit of two

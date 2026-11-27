@@ -1,6 +1,7 @@
 //! What the menus call the controls and the bindings. The gamepad's buttons are named as
 //! on the PlayStation 2's pad, whose layout the defaults follow; the keys as the player's
-//! keyboard layout has them, once they've been pressed ([`KeyNames`]).
+//! keyboard layout has them, learned as they're pressed and guessed for the rest
+//! ([`KeyNames`]).
 
 use bevy::{
     input::{
@@ -15,49 +16,185 @@ use std::collections::BTreeMap;
 
 use crate::settings::{self, Paths};
 
-/// What the keyboard's layout calls the keys it doesn't name as a US keyboard does
-/// (`KeyCode` is the key's place): an AZERTY keyboard's `KeyW` is its Z. The platforms
-/// have no common way to ask the layout, so each key's name is learned as it is pressed,
-/// and saved (`key_names` in `settings.toml`) to be right from the next start.
+/// What the keyboard's layout calls its keys (`KeyCode` is the key's place): an AZERTY
+/// keyboard's `KeyW` is its Z. The platforms have no common way to ask the layout, so
+/// each key's name is learned as it is pressed, and saved (`key_names` in
+/// `settings.toml`) to be right from the next start. The keys not pressed yet are named
+/// as every layout in [`LAYOUTS`] that agrees with the names learned so far names them,
+/// so the first press of W on an AZERTY keyboard names the rest of it.
 #[derive(Resource, Debug, Default, Clone, PartialEq)]
-pub struct KeyNames(BTreeMap<KeyCode, String>);
+pub struct KeyNames {
+    /// What each key pressed typed, US names included: a W typed by `KeyW` rules
+    /// AZERTY out.
+    learned: BTreeMap<KeyCode, String>,
+    /// What the layouts that agree with `learned` all call the keys it lacks, where
+    /// that isn't the US name.
+    guessed: BTreeMap<KeyCode, String>,
+}
 
 impl KeyNames {
     /// The names saved, by their keys' `KeyCode` names; any the build doesn't know are
     /// left out.
     pub fn from_saved(saved: &BTreeMap<String, String>) -> Self {
-        Self(
-            saved
-                .iter()
-                .filter_map(|(code, name)| {
-                    let deserializer: serde::de::value::StrDeserializer<
-                        '_,
-                        serde::de::value::Error,
-                    > = code.as_str().into_deserializer();
-                    Some((KeyCode::deserialize(deserializer).ok()?, name.clone()))
-                })
-                .collect(),
-        )
+        let learned = saved
+            .iter()
+            .filter_map(|(code, name)| {
+                let deserializer: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
+                    code.as_str().into_deserializer();
+                Some((KeyCode::deserialize(deserializer).ok()?, name.clone()))
+            })
+            .collect();
+        Self::from_learned(learned)
+    }
+
+    fn from_learned(learned: BTreeMap<KeyCode, String>) -> Self {
+        let guessed = guess(&learned);
+        Self { learned, guessed }
     }
 
     pub fn to_saved(&self) -> BTreeMap<String, String> {
-        self.0
+        self.learned
             .iter()
             .map(|(code, name)| (format!("{code:?}"), name.clone()))
             .collect()
     }
 
-    /// Notes that `key` typed `typed`; whether its name changed.
+    /// Notes that `key` typed `typed`; whether its name was new.
     pub fn learn(&mut self, key: KeyCode, typed: &Key) -> bool {
         let Some(name) = typed_name(key, typed) else {
             return false;
         };
-        if name == place_name(key) {
-            self.0.remove(&key).is_some()
-        } else {
-            self.0.insert(key, name.clone()) != Some(name)
+        if self.learned.get(&key) == Some(&name) {
+            return false;
+        }
+        self.learned.insert(key, name);
+        self.guessed = guess(&self.learned);
+        true
+    }
+
+    fn name(&self, key: KeyCode) -> Option<&str> {
+        self.learned
+            .get(&key)
+            .or_else(|| self.guessed.get(&key))
+            .map(String::as_str)
+    }
+}
+
+/// The places [`LAYOUTS`] name, row by row: the signs left of 1 and right of 0, then
+/// the top, home and bottom rows.
+const PLACES: [KeyCode; 38] = {
+    use KeyCode::*;
+    [
+        Backquote,
+        Minus,
+        Equal,
+        KeyQ,
+        KeyW,
+        KeyE,
+        KeyR,
+        KeyT,
+        KeyY,
+        KeyU,
+        KeyI,
+        KeyO,
+        KeyP,
+        BracketLeft,
+        BracketRight,
+        Backslash,
+        KeyA,
+        KeyS,
+        KeyD,
+        KeyF,
+        KeyG,
+        KeyH,
+        KeyJ,
+        KeyK,
+        KeyL,
+        Semicolon,
+        Quote,
+        IntlBackslash,
+        KeyZ,
+        KeyX,
+        KeyC,
+        KeyV,
+        KeyB,
+        KeyN,
+        KeyM,
+        Comma,
+        Period,
+        Slash,
+    ]
+};
+
+/// In a layout, a key with no name to go by: a dead key, one the layout's keyboards
+/// lack, or one its variants disagree on. It neither rules the layout out nor names
+/// the key.
+const UNNAMED: char = '_';
+
+/// Common layouts, as what each of [`PLACES`] types unshifted (spaces part the rows).
+/// The guess goes only as far as the layouts agree, so one missing here costs only
+/// guesses, unless the keys pressed match a listed layout that differs elsewhere.
+const LAYOUTS: &[&str] = &[
+    "`-= qwertyuiop[]\\ asdfghjkl;' _zxcvbnm,./", // US
+    "`-= qwertyuiop[]# asdfghjkl;' \\zxcvbnm,./", // UK
+    "²)= azertyuiop_$* qsdfghjklmù <wxcvbn,;:!",  // French
+    "²)- azertyuiop_$µ qsdfghjklmù <wxcvbn,;:=",  // Belgian
+    "_ß_ qwertzuiopü+# asdfghjklöä <yxcvbnm,.-",  // German
+    "§'_ qwertzuiopü_$ asdfghjklöä <yxcvbnm,.-",  // Swiss German
+    "§'_ qwertzuiopè_$ asdfghjkléà <yxcvbnm,.-",  // Swiss French
+    "º'¡ qwertyuiop_+ç asdfghjklñ_ <zxcvbnm,.-",  // Spanish
+    "\\'ì qwertyuiopè+ù asdfghjklòà <zxcvbnm,.-", // Italian
+    "\\'« qwertyuiop+__ asdfghjklçº <zxcvbnm,.-", // Portuguese
+    "§+_ qwertyuiopå_' asdfghjklöä <zxcvbnm,.-",  // Swedish and Finnish
+    "|+\\ qwertyuiopå_' asdfghjkløæ <zxcvbnm,.-", // Norwegian
+    "½+_ qwertyuiopå_' asdfghjklæø <zxcvbnm,.-",  // Danish
+    "`[] ',.pyfgcrl/=\\ aoeuidhtns- _;qjkxbmwvz", // Dvorak
+    "`-= qwfpgjluy;[]\\ arstdhneio' _zxcvbkm,./", // Colemak
+];
+
+/// A layout's names for [`PLACES`], as a press would name them.
+fn layout_names(layout: &str) -> Vec<Option<String>> {
+    layout
+        .chars()
+        .filter(|sign| *sign != ' ')
+        .map(|sign| (sign != UNNAMED).then(|| sign_name(sign)).flatten())
+        .collect()
+}
+
+/// The names the layouts that agree with `learned` all give the keys it lacks. While
+/// the US layout agrees, they're all the US names, so nothing is guessed before a press
+/// rules it out.
+fn guess(learned: &BTreeMap<KeyCode, String>) -> BTreeMap<KeyCode, String> {
+    let agreeing: Vec<_> = LAYOUTS
+        .iter()
+        .map(|layout| layout_names(layout))
+        .filter(|names| {
+            PLACES
+                .iter()
+                .zip(names)
+                .all(|(key, name)| match (learned.get(key), name) {
+                    (Some(learned), Some(name)) => learned == name,
+                    _ => true,
+                })
+        })
+        .collect();
+    let mut guessed = BTreeMap::new();
+    let Some((first, rest)) = agreeing.split_first() else {
+        return guessed;
+    };
+    for (index, &key) in PLACES.iter().enumerate() {
+        if learned.contains_key(&key) {
+            continue;
+        }
+        let Some(name) = &first[index] else {
+            continue;
+        };
+        if rest.iter().all(|names| names[index].as_ref() == Some(name)) && *name != place_name(key)
+        {
+            guessed.insert(key, name.clone());
         }
     }
+    guessed
 }
 
 /// The keys that type a letter or a sign, which layouts move about. The digits are left
@@ -120,12 +257,18 @@ fn typed_name(key: KeyCode, typed: &Key) -> Option<String> {
     let (Some(sign), None) = (chars.next(), chars.next()) else {
         return None;
     };
+    sign_name(sign)
+}
+
+/// A sign's name: itself, a letter in capitals.
+fn sign_name(sign: char) -> Option<String> {
     if sign.is_control() || sign.is_whitespace() {
         return None;
     }
-    // One capital, not ß's SS.
+    // A capital only where it is the same letter: not ß's SS, nor the micro sign's
+    // Greek capital mu, which reads as an M.
     let capital: String = sign.to_uppercase().collect();
-    Some(if capital.chars().count() == 1 {
+    Some(if capital.to_lowercase() == sign.to_string() {
         capital
     } else {
         sign.into()
@@ -255,7 +398,9 @@ pub fn bindings_of(settings: &InputSettings, keys: &KeyNames, control: Control) 
 }
 
 fn key(key: KeyCode, keys: &KeyNames) -> String {
-    keys.0.get(&key).cloned().unwrap_or_else(|| place_name(key))
+    keys.name(key)
+        .map(str::to_owned)
+        .unwrap_or_else(|| place_name(key))
 }
 
 /// What a US keyboard calls the key in `key`'s place.
@@ -414,18 +559,72 @@ mod tests {
         // QWERTZ's ß stays one sign; the digits and keys typing nothing keep their names.
         assert!(keys.learn(KeyCode::Minus, &typed("ß")));
         assert_eq!(binding(Binding::Key(KeyCode::Minus), &keys), "ß");
+        assert!(keys.learn(KeyCode::Backslash, &typed("µ")));
+        assert_eq!(binding(Binding::Key(KeyCode::Backslash), &keys), "µ");
         assert!(!keys.learn(KeyCode::Digit1, &typed("&")));
         assert!(!keys.learn(KeyCode::KeyQ, &Key::Dead(Some('^'))));
-        // Back on QWERTY a key's name goes, and nothing is kept for it.
+        // Back on QWERTY a key takes its new name, which is kept too.
         assert!(keys.learn(KeyCode::KeyW, &typed("w")));
         assert_eq!(binding(Binding::Key(KeyCode::KeyW), &keys), "W");
         let saved = keys.to_saved();
         assert_eq!(saved.get("KeyA").map(String::as_str), Some("Q"));
-        assert!(!saved.contains_key("KeyW"));
+        assert_eq!(saved.get("KeyW").map(String::as_str), Some("W"));
         assert_eq!(KeyNames::from_saved(&saved), keys);
         let mut odd = saved.clone();
         odd.insert("NoSuchKey".into(), "?".into());
         assert_eq!(KeyNames::from_saved(&odd), keys);
+    }
+
+    #[test]
+    fn one_press_names_the_rest_of_the_layout() {
+        let typed = |text: &str| Key::Character(text.into());
+        let name = |keys: &KeyNames, key| binding(Binding::Key(key), keys);
+        // Nothing is guessed while the US layout still agrees.
+        let mut keys = KeyNames::default();
+        assert!(keys.learn(KeyCode::KeyS, &typed("s")));
+        assert_eq!(keys.guessed, BTreeMap::new());
+        // AZERTY's Z in W's place names its letters, and the signs French and Belgian
+        // keyboards share; where they differ, the US name stays.
+        let mut keys = KeyNames::default();
+        assert!(keys.learn(KeyCode::KeyW, &typed("z")));
+        assert_eq!(name(&keys, KeyCode::KeyQ), "A");
+        assert_eq!(name(&keys, KeyCode::KeyA), "Q");
+        assert_eq!(name(&keys, KeyCode::Semicolon), "M");
+        assert_eq!(name(&keys, KeyCode::KeyM), ",");
+        assert_eq!(name(&keys, KeyCode::Quote), "Ù");
+        assert_eq!(name(&keys, KeyCode::Slash), "/");
+        assert_eq!(name(&keys, KeyCode::KeyD), "D");
+        // A press the guess got wrong wins, and re-guesses the rest.
+        assert!(keys.learn(KeyCode::Slash, &typed("=")));
+        assert_eq!(name(&keys, KeyCode::Slash), "=");
+        assert_eq!(name(&keys, KeyCode::Backslash), "µ");
+        // The guess comes back with the saved names.
+        assert_eq!(KeyNames::from_saved(&keys.to_saved()), keys);
+        // QWERTZ narrows as the presses tell the German, Swiss German and Swiss French apart.
+        let mut keys = KeyNames::default();
+        assert!(keys.learn(KeyCode::KeyY, &typed("z")));
+        assert_eq!(name(&keys, KeyCode::KeyZ), "Y");
+        assert_eq!(name(&keys, KeyCode::Semicolon), ";");
+        assert!(keys.learn(KeyCode::Semicolon, &typed("ö")));
+        assert_eq!(name(&keys, KeyCode::Quote), "Ä");
+        assert_eq!(name(&keys, KeyCode::Minus), "-");
+        assert!(keys.learn(KeyCode::Backslash, &typed("#")));
+        assert_eq!(name(&keys, KeyCode::Minus), "ß");
+        // A layout none of them matches guesses nothing.
+        let mut keys = KeyNames::default();
+        assert!(keys.learn(KeyCode::KeyW, &typed("z")));
+        assert!(keys.learn(KeyCode::KeyQ, &typed("q")));
+        assert_eq!(keys.guessed, BTreeMap::new());
+    }
+
+    #[test]
+    fn every_layout_names_every_place() {
+        let mut seen = std::collections::BTreeSet::new();
+        for layout in LAYOUTS {
+            let names = layout_names(layout);
+            assert_eq!(names.len(), PLACES.len(), "{layout}");
+            assert!(seen.insert(names), "{layout} is listed twice");
+        }
     }
 
     #[test]
