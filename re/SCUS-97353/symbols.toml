@@ -6228,6 +6228,80 @@ kind = "function"
 confidence = "medium"
 note = "(text, help entry): shows a voiced help message unless one is showing or its entry (0x1A7E18 + 24 x entry) is spent; the vendor's calls for GC guns use it."
 
+# 2026-11-27, the screen meshes ("BE_HW3D") the vendor's frame is drawn with: read by
+# static analysis of the Veldin savestate image (P3.19; docs/research/weapons.md, "The
+# vendor's screen"; rac_formats::hw3d).
+
+[[symbol]]
+name = "ui_sprite_new"
+address = 0x005147F0
+kind = "function"
+confidence = "high"
+note = "(x, y, w, h, 0, id, part, colour): a type-1 widget, a mesh sprite: makes it (0x476820), sets its set (hw3d_set), part, colour, scale (w, h) and place."
+
+[[symbol]]
+name = "hw3d_set"
+address = 0x004179C8
+kind = "function"
+confidence = "high"
+note = "The HUD's BE_HW3D resource: *0x1D67C8 + 0x7090, or 0."
+
+[[symbol]]
+name = "ui_sprite_draw"
+address = 0x0051D658
+kind = "function"
+confidence = "high"
+note = "A sprite widget's draw method (class at 0x1DC288): its part (+0x44 set, +0x40 number), place (+0x10, +0x14) times 512 and 416, scale (+0x18, +0x1C), pose frame (+0x3C), colour (+0x38) to hw3d_draw."
+
+[[symbol]]
+name = "hw3d_part"
+address = 0x004C9A70
+kind = "function"
+confidence = "high"
+note = "(set, number): the part with that number from the set's {number, part} pairs at +0x1C (count at +0x18), or 0."
+
+[[symbol]]
+name = "hw3d_draw"
+address = 0x004C7F48
+kind = "function"
+confidence = "high"
+note = "(x, y, sx, sy, frame, part, colour): scales the part's scale by sx and sy and draws it (hw3d_draw_part); nothing at alpha 0."
+
+[[symbol]]
+name = "hw3d_draw_part"
+address = 0x004C7FF0
+kind = "function"
+confidence = "high"
+note = "Uploads the part's textures (TEX0 rewritten in place), poses its bones (hw3d_pose), transforms its vertices to scratchpad and sends each quad as a REGLIST strip 0, 1, 3, 2."
+
+[[symbol]]
+name = "hw3d_pose"
+address = 0x004C79E0
+kind = "function"
+confidence = "high"
+note = "(frame, part, out): each bone's matrix at out + 0x40 x bone from the part's frames (0x18 bytes a bone), lerped to the next frame by the fraction, times its parent's."
+
+[[symbol]]
+name = "hw3d_size"
+address = 0x004C7BF8
+kind = "function"
+confidence = "high"
+note = "(sx, sy, frame, part, &w, &h): a part's bounding box on screen, in pixels."
+
+[[symbol]]
+name = "hw3d_transform_full"
+address = 0x00433C28
+kind = "function"
+confidence = "high"
+note = "Unpacked vertices (16 bytes: x, y, z, bone, u, v, RGBA) through their bone and the screen matrix to scratchpad RGBAQ, ST, XYZ2."
+
+[[symbol]]
+name = "hw3d_transform_packed"
+address = 0x00433D68
+kind = "function"
+confidence = "high"
+note = "Packed vertices (a word: x bits 0-13 x4, y bits 12-27, bone 28-31) in the part's one colour to scratchpad RGBAQ, XYZ2."
+
 # 2026-11-27, jumping a gap from a rail (PLAN.md P1.5; docs/research/hero-controller.md,
 # "Jumping a gap"). Veldin's build. What sets the gap block wasn't found.
 

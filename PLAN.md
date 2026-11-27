@@ -41,7 +41,8 @@ plugins for game mash-ups, with a demo app around it.
   (P1.7), and melee for both games (P1.8).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
-  and bolt bank (P1.10); a HUD on UYA's timings with the crosshairs, lock-on reticle and
+  and bolt bank (P1.10), the vendor's screen laid out as UYA's with its frame from the
+  disc (P3.19); a HUD on UYA's timings with the crosshairs, lock-on reticle and
   Flux scope (P1.12). Their effects and sounds are placeholders made in code, or the
   game's own with a UYA disc (P1.13, P3.13, P3.18).
 - **The rig** (P1.17) has UYA's hero's skeleton. He wears the open blocky model or, from
@@ -829,21 +830,24 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     which the kit reads as the hand's travel added to links 1 and 2.
   - Next step: the guns' looks, in the order P1.9's review gives.
 - [~] **P3.19** The vendor's screen from the disc, UYA's (`weapons.md`, "The vendor's
-  screen"), in place of the demo's text box (`rac_demo::hud::vendor_text`), with the
-  demo's own drawing as the placeholder.
-  - Done: read in UYA's code: the screen is widget page 0x48, built from a table of
-    widget records in level data (layout, colours, text numbers); its frame's sprites are
-    2D meshes in a "BE_HW3D" resource in global WAD 7; the texts are the game's (Veldin's
-    table at 0x1DFD40). Screenshots of the real screen on Florana for comparison
+  screen").
+  - Done: the screen (`rac_demo::hud::vendor_screen`, `assets/vendor_screen.ron`): a
+    wash over the view and a 4:3 screen with Veldin's widget table's frame, panels and
+    words in their places, the demo's words. The frame is UYA's "BE_HW3D" meshes
+    (`rac_formats::hw3d`, read from the eighth global WAD by `openrac/src/screen_parts.rs`),
+    painted once into an image; without the disc, the demo's outlines. Seen on Xvfb
+    both ways; the meshes' placing matches the Florana screenshots
     (`uyantsc-florana-vendor.sh`, kept in `cache/pcsx2/vendor-shots/`).
-  - Not done: the HW3D parts' layout; where the 16-bit image ids (the icons), the font
-    and the text table live on the disc; the icon strip (0x4BD8B8 or 0x4BEB70); the gun's
-    picture, a 3D model in the panel (`openrac/src/gun_models.rs` has the models); reading
-    the widget table from a level's overlay on the disc, or carrying its numbers in a
-    kit layout file.
-  - Next step: read an HW3D part's layout from the type-1 widget's draw method (the
-    method table at 0x26DE30 for the image setter, 0x5147F0's widget class), and parse
-    the resource with a test on synthetic data.
+  - Bevy blends the UI in linear light and the GS in sRGB; `linear_alpha` raises the
+    alphas so the wash and panels leave as much of the view showing as the game's.
+  - Not done: the gun's picture, a 3D model in the panel (`openrac/src/gun_models.rs`
+    has the models); the rows' icons in the strip (0x4BD8B8 or 0x4BEB70) and the two
+    icons by the price, whose 16-bit image ids aren't traced; the game's font and words
+    (Veldin's text table at 0x1DFD40, not found on the disc); the HUD hidden while the
+    screen shows; the HW3D bones' poses and parts 54's and 64's textures (no vendor part
+    uses them).
+  - Next step: the gun's picture: draw the row's gun model (`DiscGuns`) turning in the
+    picture panel, through a camera rendering to an image.
 
 ### Phase 7: Release
 

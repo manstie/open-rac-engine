@@ -14,6 +14,7 @@
 //! - [`wad`]: the games' LZ compression.
 //! - [`level`]: UYA's table of contents and level files, down to the moby classes.
 //! - [`gameplay`]: a level's gameplay file: its grind paths so far.
+//! - [`hw3d`]: UYA's screen meshes, the sprites of its menus and HUD.
 //! - [`sound`]: 989snd sound banks, the moby classes' sound tables and the SPU's ADPCM.
 //!
 //! Bad data gives a [`FormatError`], never a panic: users' discs can be damaged or of a
@@ -23,6 +24,7 @@ pub mod armor;
 pub mod elf;
 pub mod gadget;
 pub mod gameplay;
+pub mod hw3d;
 pub mod image;
 pub mod level;
 pub mod moby;

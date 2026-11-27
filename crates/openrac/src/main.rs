@@ -22,6 +22,7 @@ mod hero_model;
 mod menu;
 mod moves;
 mod options;
+mod screen_parts;
 mod settings;
 mod shot_models;
 
@@ -291,6 +292,7 @@ fn main() -> Result<AppExit> {
         .insert_resource(shot_models::DiscEffectModels(read.effect_models))
         .insert_resource(shot_models::DiscRopeModels(read.rope_models))
         .insert_resource(read.effect_textures)
+        .insert_resource(read.screen_parts)
         .add_systems(
             bevy::prelude::Startup,
             (
@@ -360,6 +362,8 @@ struct FromDisc {
     rope_models: Vec<shot_models::DiscEffectModel>,
     effect_textures: fx_textures::DiscEffectTextures,
     gun_sounds: Option<gun_sounds::DiscGunSounds>,
+    /// The vendor's frame; empty for the demo's own.
+    screen_parts: rac_demo::hud::VendorScreenParts,
 }
 
 /// The hero's animations, models and guns from the user's discs in `folder`: from UYA his
@@ -441,6 +445,16 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         particles: particles.0,
         particle_lists: particles.1,
     };
+    let screen_parts = match rac_formats::hw3d::Hw3d::read_uya(&mut disc) {
+        Ok(hw3d) => screen_parts::screen_parts(&hw3d),
+        Err(error) => {
+            warn!(
+                "couldn't read the screen meshes from {}: {error}",
+                path.display()
+            );
+            Default::default()
+        }
+    };
     let gun_sounds = match gun_sounds::import(&mut disc, &core, hero_anims::LEVEL) {
         Ok(sounds) => Some(sounds),
         Err(error) => {
@@ -500,6 +514,7 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         rope_models,
         effect_textures,
         gun_sounds,
+        screen_parts,
     }
 }
 

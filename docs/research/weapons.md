@@ -388,8 +388,8 @@ buffer, +0x28 a scale, +0x2C flags (4: +0x24 is a text number). Colours are RGBA
 in the low byte and 0x80 for opaque: the screen's amber is (0xFF, 0xCC, 0x66), greyed
 (0x70, 0x70, 0x70).
 
-- **Types:** 0 a group; 1 a sprite from the HUD's texture set by number (0x5147F0,
-  texture through 0x4179C8); 2 a panel, plain or an image by a 16-bit id (0x514A38); 3 an
+- **Types:** 0 a group; 1 a sprite, a mesh part by number with w and h its scale, not its
+  size (0x5147F0; its class's methods at 0x1DC288, drawn by 0x51D658); 2 a panel, plain or an image by a 16-bit id (0x514A38); 3 an
   outline (0x514B70); 4 a line of text (0x5149B8); 5 a wrapped text box (0x514C58).
 - **What Veldin's table holds** (x, y, w, h):
   - a black wash over the whole screen (alpha 0x70);
@@ -420,18 +420,41 @@ in the low byte and 0x80 for opaque: the screen's amber is (0xFF, 0xCC, 0x66), g
 - **Per level:** the vendor's code and data are in each level's overlay, so its addresses
   move: on Florana, Veldin's 0x244880 (the rows) holds other data. Read Florana's from its
   own image before peeking there.
-- **The sprites are meshes** [data, code; 2026-11-26]: type 1's set is `*0x1D67C8 +
-  0x7090` (0x4179C8), a resource tagged "BE_HW3D" (version 3) that UYA stores uncompressed
-  in global WAD 7 (header 0x2AB0, first sector 1142849; taken to be the HUD's), as the
-  entry `{10226, 45}` (in sectors) at header offset 6264, and loads whole. Its header:
-  the tag (8 bytes), 3, 0x1B, 0x7D4, 0x2A, 0x92, 0; then 0x2A `{offset, number}` pairs
-  (numbers 1–42, offsets from its start, made pointers as it loads), then more pairs
-  from number 0x2B. Each part is a small 2D mesh, not an image: part 0x13 holds a count
-  and flags, colours (0x80808080), packed coordinates, a list of indices (0, 1, 2, … 10)
-  and 0x1000 and 0x7FFF fixed-point fields. Its layout isn't read.
-- Not read: the HW3D parts' layout, the 16-bit image ids (icons) and where their images
-  live, the icon strip, the font, and the gun's picture (a 3D model drawn into the
-  panel).
+- **The sprites are meshes** [code, data, UYA NTSC; verified against the Florana
+  screenshots 2026-11-27; `rac_formats::hw3d`]: type 1's set is `*0x1D67C8 + 0x7090`
+  (0x4179C8), a resource tagged "BE_HW3D" (version 3) stored uncompressed in the eighth
+  global WAD, whose header holds its `{sector, count}` at +0x1878 (from that WAD's first
+  sector; UYA NTSC {10226, 45}, R&C3 PAL {9298, 45}). Its offsets count from its start,
+  and the game makes them pointers at load.
+  - **Header:** the tag (8 bytes), the version 3, three words (0x1B, 0x7D4, 0x2A), the
+    part count at +0x18 (146), then `{number, offset}` pairs; a sprite finds its part by
+    number (0x4C9A70).
+  - **A part** (0x2C bytes; offsets from the part): 16-bit counts of vertices (+0),
+    quads (+2), bones (+4), textures (+6) and frames (+8), a frame's bytes (+0xA), the
+    scale (+0xC, which the game divides by 311.37 at load), then the vertices (+0x10),
+    quads (+0x14), textures (+0x18, 16 bytes each, rewritten as a GS TEX0 when drawn:
+    8-bit with a CSM1 palette, log₂ width and height at +0xC and +0xE, pixels and palette
+    at +0xA and +0x8 in 16-byte units from +0x1C), the frames (+0x20, 0x18 bytes a bone:
+    a quaternion over 32768, a scale over 4096, a translation, the parent at +0x16),
+    whether the vertices are packed (+0x24), and packed vertices' colour (+0x28).
+  - **Vertices:** packed, a word each, x in bits 0–13 and y in bits 12–27 (both signed,
+    x in quarters), the bone in 28–31; or 16 bytes, x, y, z and the bone (16-bit), u and
+    v (4.12), RGBA. The meshes lie in x and z (z up the screen); bone -1 is none. 144 of
+    the 146 parts are packed and flat-coloured; parts 54 and 64 are textured.
+  - **Quads:** four vertex indices a byte each, round the edge; the GS draws 0, 1, 3, 2
+    as a strip (0x4C7FF0, REGLIST TEX0, PRIM 0x5C or 0x4C, then RGBAQ, ST, XYZ2 four
+    times), Gouraud and alpha-blended (alpha 0x80 full). A word whose last three bytes
+    are 0xFF picks the next quads' texture by its first; an untextured part's list
+    starts with one, skipped.
+  - **On screen:** a vertex lands `x × scale × 1.565 / 16` pixels right of the sprite's
+    middle on the 512 × 416 screen, times the widget's w, and as much up times h. 1.565
+    is the screen matrix's 256 / 0.62 × 1.18 across and 208 / 0.36 × 1.126 × 0.75 down
+    (0x1E76B0, 0x1E76B4 and the flags 0x1DB0C0 and 0x1439FD in the vendor's mode, Veldin
+    savestate) over the 311.37. Drawn that way, Veldin's table's sprites lie on the
+    frame in the Florana screenshots to a pixel or two.
+- Not read: the bones' poses, parts 54's and 64's images, the 16-bit image ids (icons)
+  and where their images live, the icon strip's icons, the font, and the gun's picture (a
+  3D model drawn into the panel).
 
 ### The vendor moby [code, data, UYA NTSC, 2026-11-26]
 

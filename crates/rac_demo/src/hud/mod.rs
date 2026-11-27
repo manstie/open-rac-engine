@@ -2,7 +2,8 @@
 //! nanotech and bolts, with the doubler's x2 while it runs; a help message the first time
 //! something calls for one; the gun in his hand with its name at its level, its tier, ammo and
 //! XP, and the next two of his recent guns; a flash when ammo goes up, a notice when a gun
-//! levels up; the ring while it is open; and the vendor's menu while it is open.
+//! levels up; the ring while it is open; a vendor's prompt, and its screen while his menu is
+//! open ([`vendor_screen`]).
 //!
 //! The HUD only shows the simulation, so it runs in `Update`. Each frame plain functions
 //! work out a [`HudView`] from a hero's components ([`hud_view`]), its [`HudClock`] says
@@ -19,11 +20,12 @@ use std::f32::consts::{FRAC_PI_4, TAU};
 
 pub mod clock;
 pub mod sights;
+pub mod vendor_screen;
 
 use bevy::{math::ops, prelude::*, transform::TransformSystems, ui::UiSystems};
 use rac_combat::{
     Armory, Arsenal, Destroyed, GunEvent, GunEventKind, VendorMenu, WeaponId,
-    pickups::{BoltMultiplier, Help, HelpAsked, OpenMenu, Row, Said, Stage, vendor},
+    pickups::{BoltMultiplier, Help, HelpAsked},
     weapons::{
         FireMode, Hand, WeaponDef,
         ring::{RINGS, SLOTS},
@@ -35,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Bolts, DemoEntity};
 pub use clock::{BoltCount, HelpPhase, HudClock, HudTimings, Seen, Showing};
 pub use sights::{SightImages, SightsClock};
+pub use vendor_screen::{ScreenMesh, VendorScreenLayout, VendorScreenParts, vendor_words};
 
 /// The bundled layout.
 pub const HUD_RON: &str = include_str!("../../assets/hud.ron");
@@ -516,75 +519,6 @@ pub fn level_up_notice(def: &WeaponDef, level: u8) -> String {
     format!("{} upgraded to {}", def.name_at(level), tier(def, level))
 }
 
-/// A said word stays on the vendor's menu this many ticks.
-const SAID_TICKS: u32 = 90;
-
-/// The vendor's menu as words: the row picked, what it costs and what the buttons do, and
-/// whether he can buy it.
-pub fn vendor_text(
-    menu: &OpenMenu,
-    arsenal: &Arsenal,
-    armory: &Armory,
-    bolts: u32,
-) -> (String, bool) {
-    let row = menu.row();
-    let name = |weapon: WeaponId, level: u8| {
-        armory
-            .get(weapon)
-            .map_or(String::new(), |def| def.name_at(level).to_owned())
-    };
-    let price = vendor::price(row, arsenal, armory);
-    let what = match row {
-        Row::Rounds(weapon) => {
-            let gun = arsenal.gun(weapon);
-            let level = gun.map_or(0, |gun| gun.level);
-            let most = armory.get(weapon).map_or(0, |def| def.level(level).ammo);
-            let now = gun.map_or(0, |gun| gun.ammo);
-            format!(
-                "{} ammo {now}/{most}: {} a round",
-                name(weapon, level),
-                grouped(price)
-            )
-        }
-        Row::BuyAll => format!("All ammo: {}", grouped(price)),
-        Row::Gun(weapon) => format!("{}: {}", name(weapon, 0), grouped(price)),
-        Row::Upgrade(weapon) => format!(
-            "{} {}: {}",
-            name(weapon, armory.rules.bought_level),
-            armory
-                .get(weapon)
-                .map_or("", |def| tier(def, armory.rules.bought_level)),
-            grouped(price)
-        ),
-    };
-    let ask = match menu.stage {
-        Stage::List => format!(
-            "< {} of {} >  {what}\nJump buys, quick select leaves",
-            menu.selected + 1,
-            menu.rows.len()
-        ),
-        Stage::Count(count) => format!(
-            "Buy < {count} > for {}?\nJump buys, quick select backs out",
-            grouped(price * count)
-        ),
-        Stage::Confirm => format!("Buy {what}?\nJump buys, quick select backs out"),
-    };
-    let said = match menu.said {
-        Some((said, ticks)) if ticks < SAID_TICKS => match said {
-            Said::Bought => "\nBought",
-            Said::Refused => "\nYou can't buy that",
-            Said::Short => "\nNot enough bolts",
-            Said::Back => "",
-        },
-        _ => "",
-    };
-    let can = vendor::can_buy(row, arsenal, armory, bolts);
-    (
-        format!("Vendor: {} bolts\n{ask}{said}", grouped(bolts)),
-        can,
-    )
-}
-
 /// A count with its thousands apart: 12,345.
 pub fn grouped(count: u32) -> String {
     let digits = count.to_string();
@@ -604,7 +538,13 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudLayout>()
+            .init_resource::<VendorScreenLayout>()
+            .init_resource::<VendorScreenParts>()
             .add_systems(Startup, sights::paint_sight_images)
+            .add_systems(
+                Update,
+                vendor_screen::paint_vendor_screen.run_if(vendor_screen::changed),
+            )
             .add_systems(
                 Update,
                 (
@@ -613,6 +553,7 @@ impl Plugin for HudPlugin {
                     note_respawns,
                     note_help,
                     draw_huds,
+                    vendor_screen::draw_vendor_screens,
                     sights::add_sight_sprites,
                 )
                     .chain(),
@@ -1059,6 +1000,8 @@ pub fn spawn_hud(commands: &mut Commands, player: usize, layout: &HudLayout) -> 
                         ));
                     });
             });
+            // Last, over everything else.
+            vendor_screen::spawn(root, player);
         })
         .id()
 }
@@ -1128,7 +1071,8 @@ struct Shown {
     notice: Option<(String, f32)>,
     /// A help message's words and where it is.
     help: Option<(&'static str, HelpPhase)>,
-    /// The vendor's menu as words, and whether he can buy the row picked.
+    /// A vendor's prompt, while his menu isn't open (the open menu is
+    /// [`vendor_screen`]'s).
     vendor: Option<(String, bool)>,
 }
 
@@ -1214,13 +1158,8 @@ fn draw_huds(
             notice: hud.notice.clone(),
             help,
             vendor: match menu {
-                Some(VendorMenu {
-                    open: Some(open), ..
-                }) => arsenal.map(|arsenal| {
-                    vendor_text(open, arsenal, &armory, bolts.map_or(0, |bolts| bolts.0))
-                }),
                 // UYA's prompt (text 0x856, "△ Activate Vendor"), worded by the demo.
-                Some(menu) if menu.prompt => {
+                Some(menu) if menu.prompt && menu.open.is_none() => {
                     Some(("Quick select: Activate Vendor".to_string(), true))
                 }
                 _ => None,
@@ -1608,34 +1547,6 @@ mod tests {
             arsenal.give(armory.find(name).unwrap(), armory);
         }
         arsenal
-    }
-
-    #[test]
-    fn the_vendor_s_menu_names_the_row_its_price_and_whether_he_can_buy_it() {
-        let armory = Armory::uya();
-        let mut owned = arsenal(&armory, &["N60 Storm"]);
-        owned.guns[0].ammo = 140;
-        let n60 = armory.find("N60 Storm").unwrap();
-        let mut menu = OpenMenu {
-            rows: vec![Row::Rounds(n60), Row::BuyAll],
-            selected: 0,
-            stage: Stage::List,
-            said: None,
-        };
-        let (words, can) = vendor_text(&menu, &owned, &armory, 12_345);
-        assert_eq!(
-            words,
-            "Vendor: 12,345 bolts\n< 1 of 2 >  N60 Storm ammo 140/150: 2 a round\n\
-             Jump buys, quick select leaves"
-        );
-        assert!(can);
-        menu.stage = Stage::Count(10);
-        menu.said = Some((Said::Refused, 3));
-        let (words, _) = vendor_text(&menu, &owned, &armory, 1);
-        assert!(words.contains("Buy < 10 > for 20?"), "{words}");
-        assert!(words.ends_with("You can't buy that"), "{words}");
-        // One bolt buys no round.
-        assert!(!vendor_text(&menu, &owned, &armory, 1).1);
     }
 
     #[test]

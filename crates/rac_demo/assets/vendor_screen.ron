@@ -1,0 +1,63 @@
+// The vendor's screen (rac_demo::hud::vendor_screen), laid out as UYA's: widget page 0x48
+// as Veldin's table (0x2F1D58) builds it (docs/research/weapons.md, "The vendor's
+// screen"). Places are fractions of the game's 4:3 screen, x and y a thing's middle;
+// colours are the game's RGBA bytes, with 128 (0x80) opaque.
+(
+    // Over the whole view, behind the screen (0x480031).
+    wash: (0, 0, 0, 0x70),
+    // The frame: mesh sprites by part number, scaled (a negative scale mirrors), drawn
+    // in this order. Groups 0x480001 (the top), 0x480002 (the strip) and 0x480004.
+    sprites: [
+        (part: 0x13, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x13, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x13, at: (0.5, 0.45), scale: (1.0, -1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x13, at: (0.5, 0.45), scale: (-1.0, -1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x15, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x15, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x15, at: (0.5, 0.45), scale: (1.0, -1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x15, at: (0.5, 0.45), scale: (-1.0, -1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x16, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x16, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x16, at: (0.5, 0.45), scale: (1.0, -1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x16, at: (0.5, 0.45), scale: (-1.0, -1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x14, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x14, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (part: 0x6C, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x6C, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x33)),
+        (part: 0x6D, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x6D, at: (0.5, 0.45), scale: (-1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+        (part: 0x6E, at: (0.5, 0.45), scale: (1.0, 1.0), colour: (0xDE, 0x99, 0x22, 0x50)),
+    ],
+    // Plain panels, drawn before the sprites: the back (0x480012), the description's
+    // (0x480013), the price bar (0x480014) and the picture's (0x480015).
+    panels: [
+        (at: (0.5, 0.355), size: (0.84, 0.56), colour: (0xB7, 0x65, 0x14, 0x1A)),
+        (at: (0.303, 0.331), size: (0.387, 0.35), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (at: (0.498, 0.56), size: (0.59, 0.045), colour: (0xB7, 0x65, 0x14, 0x33)),
+        (at: (0.707, 0.334), size: (0.35, 0.35), colour: (0xB7, 0x65, 0x14, 0x33)),
+    ],
+    // Without the disc's sprites, the demo's own frame: outlines round the top and the
+    // strip, in the frame's orange.
+    placeholder: [
+        (at: (0.5, 0.355), size: (0.87, 0.6), width: 0.006, colour: (0xDE, 0x99, 0x22, 0x50)),
+        (at: (0.5, 0.8), size: (0.84, 0.13), width: 0.006, colour: (0xDE, 0x99, 0x22, 0x50)),
+    ],
+    // The words' amber, and the grey of a price his bolts fall short of.
+    text: (0xFF, 0xCC, 0x66, 0x80),
+    grey: (0x70, 0x70, 0x70, 0x80),
+    // A font size of 1 as a share of the screen's height.
+    text_size: 0.042,
+    // The row's name (0x480023), "Cost:" (0x480024, text 0x8F5) and the price (0x480025),
+    // the ammo (0x480027) and bolts (0x480028), BUY (0x480029) and EXIT (0x48002A).
+    title: (at: (0.5, 0.12), align: Centre, scale: 1.1),
+    cost: (at: (0.45, 0.562), align: Right, scale: 1.0),
+    price: (at: (0.5, 0.558), align: Left, scale: 1.0),
+    ammo: (at: (0.2, 0.606), align: Left, scale: 1.0),
+    bolts: (at: (0.8, 0.606), align: Right, scale: 1.0),
+    buy: (at: (0.3, 0.895), align: Centre, scale: 1.0),
+    exit: (at: (0.7, 0.895), align: Centre, scale: 1.0),
+    // The demo's: what the row is, in the description's panel (UYA's description, 0x480026,
+    // 0.36 wide), and which row of how many, in the strip where UYA has the rows' icons.
+    details: (at: (0.125, 0.18), size: (0.36, 0.3), scale: 0.85),
+    strip: (at: (0.5, 0.8), align: Centre, scale: 1.0),
+)
