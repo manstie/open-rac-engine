@@ -6,7 +6,7 @@
 //! `parry3d`.
 
 use crate::{rail::GrindRail, water::WaterVolume};
-use bevy::prelude::*;
+use bevy::{math::ops, prelude::*};
 use parry3d::{
     math::Pose,
     query::{Ray, ShapeCastOptions, cast_shapes, contact},
@@ -62,6 +62,74 @@ pub struct Penetration {
     pub body: BodyId,
 }
 
+/// How a platform carries the hero, after the flags of UYA's moving-collision record
+/// (+0x3C; `hero-controller.md`, "Moving platforms"). The default is the plain kind.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Carry {
+    /// Flag 2: it carries him in the air too, as when he stands on it, until he lands on
+    /// something else.
+    pub in_air: bool,
+    /// Flag 0x10: off it, its carry across dies away faster
+    /// ([`crate::profile::PlatformProfile::air_brake_quick`]).
+    pub quick_release: bool,
+}
+
+/// How a body moved during the current tick: turned by `turn` about where it was, and
+/// moved by `translation`, so a point riding it goes where [`BodyMotion::carry`] says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BodyMotion {
+    /// Where the body's origin is now.
+    pub origin: Vec3,
+    pub translation: Vec3,
+    pub turn: Quat,
+    pub carry: Carry,
+}
+
+impl Default for BodyMotion {
+    fn default() -> Self {
+        Self {
+            origin: Vec3::ZERO,
+            translation: Vec3::ZERO,
+            turn: Quat::IDENTITY,
+            carry: Carry::default(),
+        }
+    }
+}
+
+impl BodyMotion {
+    /// How far a point fixed to the body moved this tick, from where it was at its start
+    /// (UYA's old matrix to the new, 0x4493C0). A body that doesn't turn carries exactly
+    /// its translation, with no rounding from going round its origin, so standing on still
+    /// ground can't drift him and peers stay bit for bit the same.
+    pub fn carry(&self, point: Vec3) -> Vec3 {
+        if self.turn == Quat::IDENTITY {
+            return self.translation;
+        }
+        let before = self.origin - self.translation;
+        self.origin + self.turn * (point - before) - point
+    }
+
+    /// The heading a facing of `yaw` turns to with the body (the hero's yaw, about +Y from
+    /// −Z, as [`crate::HeroMotion::yaw`]): what its turn does to the facing, seen from
+    /// above.
+    pub fn turned_yaw(&self, yaw: f32) -> f32 {
+        if self.turn == Quat::IDENTITY {
+            return yaw;
+        }
+        let facing = Vec3::new(-ops::sin(yaw), 0.0, -ops::cos(yaw));
+        let turned = self.turn * facing;
+        if turned.x.abs() + turned.z.abs() <= f32::EPSILON {
+            return yaw;
+        }
+        ops::atan2(-turned.x, -turned.z)
+    }
+
+    /// Whether it moved at all.
+    pub fn is_still(&self) -> bool {
+        self.translation == Vec3::ZERO && self.turn == Quat::IDENTITY
+    }
+}
+
 pub trait CollisionWorld: Send + Sync {
     /// The first body hit by `capsule` moving from `centre` by `motion`.
     fn cast_capsule(&self, capsule: CapsuleShape, centre: Vec3, motion: Vec3) -> Option<SweepHit>;
@@ -72,8 +140,8 @@ pub trait CollisionWorld: Send + Sync {
     fn cast_ray(&self, origin: Vec3, motion: Vec3) -> Option<SweepHit>;
     /// Every body `capsule` overlaps at `centre`.
     fn capsule_penetrations(&self, capsule: CapsuleShape, centre: Vec3) -> Vec<Penetration>;
-    /// How far `body` moved during the current tick, so the hero can ride it.
-    fn body_motion(&self, body: BodyId) -> Vec3;
+    /// How `body` moved during the current tick, so the hero can ride it.
+    fn body_motion(&self, body: BodyId) -> BodyMotion;
     fn material(&self, body: BodyId) -> Material;
     /// The rails the hero can grind along. A [`crate::rail::RailPoint`] names one by its
     /// index here.
@@ -106,7 +174,11 @@ pub struct BodyPlacement {
     pub rotation: Quat,
     /// How far it moved this tick.
     pub motion: Vec3,
+    /// How it turned this tick, about its origin: its rotation now times the inverse of
+    /// its rotation at the tick's start.
+    pub turn: Quat,
     pub material: Material,
+    pub carry: Carry,
 }
 
 impl BodyPlacement {
@@ -117,7 +189,9 @@ impl BodyPlacement {
             translation,
             rotation,
             motion: Vec3::ZERO,
+            turn: Quat::IDENTITY,
             material: Material::Solid,
+            carry: Carry::default(),
         }
     }
 }
@@ -127,7 +201,7 @@ impl BodyPlacement {
 struct Body {
     pose: Pose,
     shape: Arc<dyn Shape>,
-    motion: Vec3,
+    motion: BodyMotion,
     material: Material,
 }
 
@@ -202,7 +276,12 @@ impl ParryWorld {
                 Body {
                     pose: Pose::from_parts(body.translation, body.rotation),
                     shape,
-                    motion: body.motion,
+                    motion: BodyMotion {
+                        origin: body.translation,
+                        translation: body.motion,
+                        turn: body.turn,
+                        carry: body.carry,
+                    },
                     material: body.material,
                 }
             })
@@ -311,10 +390,10 @@ impl CollisionWorld for ParryWorld {
             .collect()
     }
 
-    fn body_motion(&self, body: BodyId) -> Vec3 {
+    fn body_motion(&self, body: BodyId) -> BodyMotion {
         self.bodies
             .get(body.0 as usize)
-            .map_or(Vec3::ZERO, |body| body.motion)
+            .map_or(BodyMotion::default(), |body| body.motion)
     }
 
     fn material(&self, body: BodyId) -> Material {
@@ -389,7 +468,37 @@ mod tests {
         // The wall's face is at x = 2.5, so the capsule's side reaches it after 2 units.
         assert!((hit.fraction - 0.5).abs() < 0.01, "{}", hit.fraction);
         assert!((hit.normal - Vec3::NEG_X).length() < 1e-3);
-        assert_eq!(world.body_motion(hit.body), Vec3::new(0.0, 0.0, 0.1));
+        assert_eq!(
+            world.body_motion(hit.body).carry(Vec3::ZERO),
+            Vec3::new(0.0, 0.0, 0.1)
+        );
+    }
+
+    #[test]
+    fn a_point_on_a_turning_body_is_carried_round_its_origin() {
+        // A quarter turn about +Y at (2, 0, 0) that also moves it 1 u up.
+        let motion = BodyMotion {
+            origin: Vec3::new(2.0, 1.0, 0.0),
+            translation: Vec3::Y,
+            turn: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            carry: Carry::default(),
+        };
+        // 1 u along +X from the origin goes to 1 u along −Z, and up.
+        let carried = motion.carry(Vec3::new(3.0, 0.0, 0.0));
+        assert!(
+            (carried - Vec3::new(-1.0, 1.0, -1.0)).length() < 1e-5,
+            "{carried}"
+        );
+        // Facing −Z (yaw 0), the turn faces him −X: yaw a quarter turn on.
+        let yaw = motion.turned_yaw(0.0);
+        assert!((yaw - std::f32::consts::FRAC_PI_2).abs() < 1e-5, "{yaw}");
+        assert_eq!(BodyMotion::default().turned_yaw(0.3), 0.3);
+        // Far from its origin, a still body carries nothing at all.
+        let still = BodyMotion {
+            origin: Vec3::new(0.1, -0.5, -40.0),
+            ..BodyMotion::default()
+        };
+        assert_eq!(still.carry(Vec3::new(3.7, 1e-7, -8.85)), Vec3::ZERO);
     }
 
     #[test]

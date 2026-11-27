@@ -707,9 +707,10 @@ fn a_gap_jumps_height_comes_down_on_its_target() {
 
 #[test]
 fn a_jump_pressed_before_a_gap_waits_for_the_take_off_and_comes_down_across_it() {
-    // DL's grind jump never lands on another rail past its rail's end; aimed across a gap
-    // it does, in both games.
+    // Both games hold the press over to the take-off; UYA's aimed jump gets on the rail
+    // across, while DL's grind jump never takes another rail, aimed or not (0x673810).
     for profile in [HeroProfile::uya(), HeroProfile::dl()] {
+        let finds_rails = profile.grind.jump_finds_rails;
         let speed = profile.grind.speed;
         let mut rig = grinding(profile, gapped_rails(), 0.0);
         // 4 u before the end: inside the window.
@@ -735,10 +736,16 @@ fn a_jump_pressed_before_a_gap_waits_for_the_take_off_and_comes_down_across_it()
             }
             rig.tick(&input(None, &[Action::Jump], &[]));
         }
-        assert_eq!(rig.hero.state, HeroState::Grind);
-        // Caught coming down, within reach of the rail across (0.9 u).
-        assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
-        assert!(rig.hero.position.z < -35.1, "{}", rig.hero.position);
+        if finds_rails {
+            assert_eq!(rig.hero.state, HeroState::Grind);
+            // Caught coming down, within reach of the rail across (0.9 u).
+            assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
+            assert!(rig.hero.position.z < -35.1, "{}", rig.hero.position);
+        } else {
+            // DL's comes down past the rail across and on into the gap.
+            assert_ne!(rig.hero.state, HeroState::Grind);
+            assert!(rig.hero.position.y < 0.0, "{}", rig.hero.position);
+        }
     }
 }
 

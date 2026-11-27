@@ -98,6 +98,8 @@
         // below are UYA's, unused.
         crouches: false,
         crouch_brake: 27.0,
+        ground_push: 0.9,
+        crouch_entry_cap: 7.0,
         crouch_turn: (gain: 0.002, damping: 0.07, cap: 0.165806),
         crouch_turn_stick: 0.2,
         // "Long jump", run or standing jump: picked by the stick, not the speed [code].
@@ -486,8 +488,8 @@
         blocked_below: 0.75,
         wall_probe_height: 1.0,
         wall_probe_reach: 1.25,
-        // State 121, "jump bounce" [verified on DL NTSC; its gravity is code]. It lasts as
-        // long as its animation, 54 frames [measured].
+        // State 121, "jump bounce" [verified on DL NTSC; its gravity is code]. It idles
+        // when its animation ends (0x6A0914) [code], 54 frames in [measured].
         bounce_speed: 9.0,
         bounce_brake: 24.0,
         bounce_gravity: 25.0,
@@ -534,7 +536,7 @@
         chain: (within: 0.5, above: 0.9),
         jump_press_window: 7,
         land_ticks: 0, // DL: state 39 the same frame (0x6A2978)
-        jump_finds_rails: false, // DL: never in the grind jump (0x673810)
+        jump_finds_rails: false, // DL: never in the grind jump, aimed across a gap or not (0x673810)
         gap_turn: (gain: 0.04, damping: 0.2, cap: 0.10471976), // UYA's, in DL's grind update [code]
         // States 40 and 41, "Jump parameters by state" [code].
         jump: (
@@ -690,6 +692,7 @@
     // "Moving platforms" [code, DL NTSC, 2026-10-23; untraced]: UYA's, in 0x68B258.
     platform: (
         air_brake: 2.0,
+        air_brake_quick: 20.0,
         air_brake_vertical: 25.0,
     ),
     // "Deadlocked's melee" [code, DL NTSC: the attack states, DL's attack table at 0x3B0358

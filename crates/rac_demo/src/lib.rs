@@ -753,9 +753,13 @@ fn hide_hero_in_first_person(
     }
 }
 
+/// Turning pieces are placed unturned, so their turn is their whole rotation.
 fn move_platforms(tick: Res<SimTick>, mut platforms: Query<(&Mover, &mut SimTransform)>) {
     for (mover, mut transform) in &mut platforms {
         transform.translation = mover.position_at(tick.0);
+        if mover.turn_ticks.is_some() {
+            transform.rotation = mover.turn_at(tick.0);
+        }
     }
 }
 

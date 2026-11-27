@@ -56,6 +56,8 @@ pub enum RigMove {
     JumpAttack,
     Throw,
     Hit,
+    /// Hurt by a hazard floor: UYA's state 177 plays a sequence of its own.
+    FloorHit,
     LedgeGrab,
     LedgeHang,
     ShimmyLeft,
@@ -143,6 +145,7 @@ impl RigMove {
             HeroState::Combo(swing) => RigMove::Combo(swing),
             HeroState::JumpAttack => RigMove::JumpAttack,
             HeroState::Throw => RigMove::Throw,
+            HeroState::Hit if hero.hit_by_floor() => RigMove::FloorHit,
             HeroState::Hit => RigMove::Hit,
             HeroState::GloveThrow => RigMove::GloveThrow,
             HeroState::LedgeGrab => RigMove::LedgeGrab,
@@ -671,5 +674,10 @@ mod tests {
         hero.strafing_back = true;
         assert_eq!(RigMove::of(&hero), Some(RigMove::StrafeBack));
         assert_eq!(RigMove::LongJump.landing(), None, "a long jump skids");
+        let profile = rac_hero::HeroProfile::uya();
+        rac_hero::controller::hurt(&mut hero, Vec3::ZERO, false, &profile);
+        assert_eq!(RigMove::of(&hero), Some(RigMove::Hit));
+        rac_hero::controller::hurt_by_floor(&mut hero, false, &profile);
+        assert_eq!(RigMove::of(&hero), Some(RigMove::FloorHit));
     }
 }

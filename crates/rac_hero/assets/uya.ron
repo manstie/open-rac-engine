@@ -87,6 +87,11 @@
         turn_stall_degrees: 45.0,
         crouches: true, // R1 [verified on UYA NTSC]
         crouch_brake: 27.0, // [verified on UYA NTSC]
+        // The crouch's entry (0x4FC518): the intended velocity's part across along the
+        // motion, which holds the ground's push of -0.015 u a frame, at most 0.116667
+        // [code; verified on UYA NTSC, three crouches to 1e-7].
+        ground_push: 0.9,
+        crouch_entry_cap: 7.0,
         // Turning in a crouch (0x4F2090, state 4) [code; verified on UYA NTSC, all 34
         // frames of uyantsc-veldin-crouchflip-1's take 5].
         crouch_turn: (gain: 0.002, damping: 0.07, cap: 0.165806),
@@ -630,10 +635,11 @@
         stop_below: 3.2, // 0.053333 u per frame
     ),
     // "Moving platforms" [code, UYA NTSC, 2026-10-23; untraced]: hero_platform_carry
-    // (0x50DB78), for a platform without the flags that make it 20 u/s² or carry him
-    // rigidly.
+    // (0x50DB78). A body's `Carry` stands in for the moby's flags: 0x10 brakes harder,
+    // 2 carries him in the air as on it.
     platform: (
         air_brake: 2.0, // 0.00027778 u per frame per frame off it
+        air_brake_quick: 20.0, // 0.0055556, with the moby's flag 0x10
         air_brake_vertical: 25.0, // 0.0069444
     ),
     // "Melee" [code, UYA NTSC, 2026-10-13; the wrench's line from the traces

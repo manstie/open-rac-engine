@@ -42,7 +42,9 @@ use rac_sim::{
 };
 
 pub use camera::{CameraSetting, CameraVolume, FollowCamera, UnzoomedFov};
-pub use collision::{BodyPlacement, Collider, CollisionWorld, Material, ParryWorld};
+pub use collision::{
+    BodyMotion, BodyPlacement, Carry, Collider, CollisionWorld, Material, ParryWorld,
+};
 pub use controller::{
     Abilities, AttackBlend, Clank, HeroMotion, HeroState, JumpKind, Ledge, Side, StrafeSide,
     Strike, StrikeShape, ThrownWrench,
@@ -196,14 +198,16 @@ impl Plugin for HeroPlugin {
 
 /// Rebuilds the [`CollisionScene`] from every [`Collider`], [`GrindRail`] (rails in world
 /// space), [`Water`] (placed by its `Transform`) and [`AimTarget`]. Colliders with a
-/// `SimTransform` may move, and the hero rides them; others are placed by their
-/// `Transform`. They are ordered by `SimId` so every peer builds the same list.
+/// `SimTransform` may move and turn, and the hero rides them as their [`Carry`] says;
+/// others are placed by their `Transform`. They are ordered by `SimId` so every peer
+/// builds the same list.
 fn gather_colliders(
     colliders: Query<(
         &SimId,
         &Collider,
         &Transform,
         Option<&Material>,
+        Option<&Carry>,
         Option<(&SimTransform, &PreviousSimTransform)>,
     )>,
     rails: Query<(&SimId, &GrindRail)>,
@@ -238,18 +242,22 @@ fn gather_colliders(
         .set_rails(rail_list.into_iter().map(|(_, rail)| rail).collect());
     let mut bodies: Vec<(SimId, BodyPlacement)> = colliders
         .iter()
-        .map(|(id, collider, transform, material, simulated)| {
+        .map(|(id, collider, transform, material, carry, simulated)| {
             let material = material.copied().unwrap_or_default();
+            let carry = carry.copied().unwrap_or_default();
             let placement = match simulated {
                 Some((current, previous)) => BodyPlacement {
                     collider: *collider,
                     translation: current.translation,
                     rotation: current.rotation,
                     motion: current.translation - previous.0.translation,
+                    turn: turn_between(previous.0.rotation, current.rotation),
                     material,
+                    carry,
                 },
                 None => BodyPlacement {
                     material,
+                    carry,
                     ..BodyPlacement::fixed(*collider, transform.translation, transform.rotation)
                 },
             };
@@ -259,6 +267,16 @@ fn gather_colliders(
     bodies.sort_by_key(|(id, _)| *id);
     let placements: Vec<BodyPlacement> = bodies.into_iter().map(|(_, body)| body).collect();
     scene.0.set_bodies(&placements);
+}
+
+/// The turn from `before` to `after`, exactly none when they are the same, so a body that
+/// only slides doesn't turn the hero by rounding.
+fn turn_between(before: Quat, after: Quat) -> Quat {
+    if before == after {
+        Quat::IDENTITY
+    } else {
+        (after * before.inverse()).normalize()
+    }
 }
 
 fn move_heroes(
@@ -519,6 +537,39 @@ mod tests {
 
     fn body(app: &App, hero: Entity) -> &HeroMotion {
         &app.world().get::<HeroBody>(hero).unwrap().0
+    }
+
+    /// Turns every simulated body by 0.02 rad a tick about +y.
+    fn turn_tables(mut tables: Query<&mut SimTransform, With<Collider>>) {
+        for mut table in &mut tables {
+            table.rotation = Quat::from_rotation_y(0.02) * table.rotation;
+        }
+    }
+
+    #[test]
+    fn a_turning_body_carries_the_hero_round_and_turns_him() {
+        let (mut app, hero) = app();
+        app.add_systems(FixedUpdate, turn_tables.in_set(SimSet::World));
+        app.world_mut().spawn((
+            Collider::Cuboid {
+                half_extents: Vec3::new(5.0, 0.25, 5.0),
+            },
+            SimTransform::from_translation(Vec3::new(0.0, 0.25, 0.0)),
+        ));
+        app.world_mut()
+            .get_mut::<HeroBody>(hero)
+            .unwrap()
+            .0
+            .position = Vec3::new(3.0, 0.5, 0.0);
+        ticks(&mut app, 5);
+        let (start, yaw) = (body(&app, hero).position, body(&app, hero).yaw);
+        ticks(&mut app, 30);
+        // Each tick's turn, from the body's rotation at the tick's start to its end.
+        let angle = 30.0 * 0.02;
+        let expected = Quat::from_rotation_y(angle) * start;
+        let at = body(&app, hero).position;
+        assert!((at - expected).length() < 0.01, "{at} for {expected}");
+        assert!((body(&app, hero).yaw - yaw - angle).abs() < 1e-3);
     }
 
     #[test]

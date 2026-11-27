@@ -7,7 +7,7 @@
 //!
 //! Bevy's axes: y is up, and the player starts at the origin looking down −z.
 
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 use bevy::{math::ops, prelude::*};
 use rac_combat::CrateKind;
@@ -85,17 +85,30 @@ pub enum Shape {
     },
 }
 
-/// Moves a piece back and forth between two points, easing at each end. Its position
-/// depends only on the tick, so every peer agrees on it.
+/// Moves a piece back and forth between two points, easing at each end, and may turn it
+/// round. Where it is depends only on the tick, so every peer agrees on it.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Mover {
     pub from: Vec3,
     pub to: Vec3,
     /// Ticks for a full trip there and back.
     pub period_ticks: u32,
+    /// Ticks for a whole turn about +y, anticlockwise seen from above, if it turns.
+    pub turn_ticks: Option<u32>,
 }
 
 impl Mover {
+    /// Its turn from where it was placed, at `tick`.
+    pub fn turn_at(&self, tick: u64) -> Quat {
+        match self.turn_ticks {
+            Some(ticks) => {
+                let ticks = u64::from(ticks.max(1));
+                Quat::from_rotation_y(TAU * (tick % ticks) as f32 / ticks as f32)
+            }
+            None => Quat::IDENTITY,
+        }
+    }
+
     pub fn position_at(&self, tick: u64) -> Vec3 {
         let period = u64::from(self.period_ticks.max(2));
         let phase = (tick % period) as f32 / period as f32;
@@ -399,6 +412,7 @@ pub fn greybox_level() -> Vec<Piece> {
             from: Vec3::new(33.0, 0.25, -36.0),
             to: Vec3::new(33.0, 12.25, -36.0),
             period_ticks: 8 * 60,
+            turn_ticks: None,
         }),
         ..Piece::new(
             "lift",
@@ -477,6 +491,7 @@ pub fn greybox_level() -> Vec<Piece> {
             from: Vec3::new(-24.0, 2.75, -56.5),
             to: Vec3::new(-24.0, 2.75, -71.5),
             period_ticks: 10 * 60,
+            turn_ticks: None,
         }),
         ..Piece::new(
             "shuttle",
@@ -485,6 +500,24 @@ pub fn greybox_level() -> Vec<Piece> {
                 half_extents: Vec3::new(2.0, 0.25, 2.0),
             },
             Vec3::new(-24.0, 2.75, -56.5),
+        )
+    });
+    // A turntable, turning once every 12 s: standing on it turns the hero round with it.
+    let table = Vec3::new(-12.0, 0.25, -64.0);
+    pieces.push(Piece {
+        mover: Some(Mover {
+            from: table,
+            to: table,
+            period_ticks: 2,
+            turn_ticks: Some(12 * 60),
+        }),
+        ..Piece::new(
+            "turntable",
+            Surface::Moving,
+            Shape::Box {
+                half_extents: Vec3::new(4.0, 0.25, 4.0),
+            },
+            table,
         )
     });
 
@@ -917,11 +950,24 @@ mod tests {
             from: Vec3::ZERO,
             to: Vec3::new(0.0, 10.0, 0.0),
             period_ticks: 100,
+            turn_ticks: None,
         };
         assert_eq!(mover.position_at(0), Vec3::ZERO);
         assert_eq!(mover.position_at(50), Vec3::new(0.0, 10.0, 0.0));
         assert_eq!(mover.position_at(100), Vec3::ZERO);
         assert!(mover.position_at(25).y > 0.0 && mover.position_at(25).y < 10.0);
+        assert_eq!(mover.turn_at(25), Quat::IDENTITY);
+    }
+
+    #[test]
+    fn the_turntable_turns_round_once_a_period() {
+        let table = find(&greybox_level(), "turntable").mover.unwrap();
+        let ticks = u64::from(table.turn_ticks.unwrap());
+        assert_eq!(table.turn_at(0), Quat::IDENTITY);
+        assert_eq!(table.turn_at(ticks), Quat::IDENTITY);
+        let quarter = table.turn_at(ticks / 4) * Vec3::X;
+        assert!((quarter - Vec3::NEG_Z).length() < 1e-4, "{quarter}");
+        assert_eq!(table.position_at(ticks / 3), table.from);
     }
 
     #[test]

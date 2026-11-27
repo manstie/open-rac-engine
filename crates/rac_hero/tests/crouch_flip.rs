@@ -250,14 +250,16 @@ fn a_crouch_flip_turns_back_to_where_he_faced_ten_ticks_before() {
 #[test]
 fn a_crouch_flip_from_a_run_carries_the_run_on_along_his_facing() {
     // Take 6: running, crouch, then the stick from forward to left and X on the crouch's
-    // 5th frame. The run's speed carries on forward while the flip moves left.
+    // 5th frame. The run's speed carries on forward while the flip moves left: the speed
+    // after the crouch's braking on the flip's own frame too, 3.86 u/s (the trace carried
+    // 3.82).
     let mut rig = Rig::new();
     rig.ticks(30, &input(Some(FORWARD), &[], &[]));
     rig.tick(&input(Some(FORWARD), &[Action::Crouch], &[Action::Crouch]));
     rig.ticks(2, &crouch(Some(FORWARD)));
     rig.ticks(2, &crouch(Some(LEFT)));
-    let carried = rig.horizontal().length();
-    assert!(carried > 1.5, "{carried}");
+    let carried = rig.horizontal().length() - 27.0 * TICK;
+    assert!((carried - 3.855).abs() < 0.01, "{carried}");
     rig.tick(&crouch_jump(Some(LEFT)));
     assert!(rig.flipping());
     assert_eq!(rig.hero.flip_side, StrafeSide::Left);

@@ -5,8 +5,8 @@
 
 use bevy::prelude::*;
 use rac_hero::{
-    BodyPlacement, Collider, GrindRail, HeroMotion, HeroProfile, HeroState, JumpKind, Material,
-    ParryWorld, Side,
+    BodyPlacement, Carry, Collider, GrindRail, HeroMotion, HeroProfile, HeroState, JumpKind,
+    Material, ParryWorld, Side,
     controller::{self, Abilities, StepEvents, TICK, step},
     motor,
     water::WaterVolume,
@@ -487,6 +487,7 @@ fn a_hit_knocks_back_at_most_7_and_ends_after_28_ticks() {
         &rig.profile,
     );
     assert_eq!(rig.hero.state, HeroState::Hit);
+    assert!(!rig.hero.hit_by_floor());
     assert!((rig.hero.velocity.length() - 7.0).abs() < 1e-4);
     assert!(!rig.hero.can_be_hurt());
     rig.tick(&idle());
@@ -511,6 +512,8 @@ fn a_hazard_floor_holds_him_where_he_stands_for_41_ticks() {
     rig.ticks(20, &forward);
     controller::hurt_by_floor(&mut rig.hero, false, &rig.profile);
     assert_eq!(rig.hero.velocity, Vec3::ZERO);
+    // It is a state of its own in the games, with its own animation.
+    assert!(rig.hero.hit_by_floor());
     let start = rig.hero.position;
     let held = rig.until(60, &forward, |hero| hero.state != HeroState::Hit);
     // 41 ticks in the state, then the tick that ends it, as the hit's 28.
@@ -1624,8 +1627,13 @@ fn standing_after_a_far_fall_he_neither_walks_nor_jumps_until_the_controls_come_
 /// A platform under x < 1 reporting `motion` a tick (its box stays put; only the ride
 /// moves him), and still ground beyond, with the hero standing on the platform.
 fn moving_platform(motion: Vec3) -> Rig {
+    moving_platform_of_kind(motion, Carry::default())
+}
+
+fn moving_platform_of_kind(motion: Vec3, carry: Carry) -> Rig {
     let platform = BodyPlacement {
         motion,
+        carry,
         ..block(
             Vec3::new(-49.0, -0.5, 0.0),
             Vec3::new(50.0, 0.5, 50.0),
@@ -1670,6 +1678,87 @@ fn a_jump_off_a_moving_platform_carries_on_losing_2_u_s_a_second() {
     let landed = rig.hero.position.x;
     rig.ticks(30, &idle());
     assert!((rig.hero.position.x - landed).abs() < 1e-3);
+}
+
+/// Jumps off `rig`'s platform and returns how far he moved along +x each tick off it, by
+/// the ticks since he left.
+fn carried_off_the_platform(rig: &mut Rig) -> Vec<(u32, f32)> {
+    rig.tick(&input(None, &[], &[Action::Jump]));
+    let mut off = 0;
+    let mut moves = Vec::new();
+    while rig.hero.state.is_airborne() && off < 120 {
+        let before = rig.hero.position.x;
+        off = if rig.hero.ground.is_some() {
+            0
+        } else {
+            off + 1
+        };
+        rig.tick(&idle());
+        if rig.hero.state.is_airborne() {
+            moves.push((off, rig.hero.position.x - before));
+        }
+    }
+    moves
+}
+
+#[test]
+fn a_quick_release_platforms_carry_dies_away_at_20_u_s_a_second() {
+    // The moby's flag 0x10: 20 u/s² across in place of 2.
+    let quick = Carry {
+        quick_release: true,
+        ..Carry::default()
+    };
+    let mut rig = moving_platform_of_kind(Vec3::new(0.1, 0.0, 0.0), quick);
+    let moves = carried_off_the_platform(&mut rig);
+    assert!(moves.len() > 20);
+    for (off, moved) in moves {
+        let expected = (0.1 - 20.0 * off as f32 / 3600.0).max(0.0);
+        assert!((moved - expected).abs() < 1e-5, "{off} off: {moved}");
+    }
+}
+
+#[test]
+fn a_platform_that_carries_in_the_air_carries_him_all_the_way() {
+    // The moby's flag 2: in the air he moves with it, as on it.
+    let in_air = Carry {
+        in_air: true,
+        ..Carry::default()
+    };
+    let mut rig = moving_platform_of_kind(Vec3::new(0.1, 0.0, 0.0), in_air);
+    let moves = carried_off_the_platform(&mut rig);
+    assert!(moves.len() > 20);
+    for (off, moved) in moves {
+        assert!((moved - 0.1).abs() < 1e-5, "{off} off: {moved}");
+    }
+}
+
+#[test]
+fn a_turning_platform_carries_him_round_and_turns_him_with_it() {
+    // A turntable about the y axis through its middle, turning 0.02 rad a tick, with him
+    // standing 3 u out along +x and facing −z.
+    let turn = 0.02;
+    let table = BodyPlacement {
+        turn: Quat::from_rotation_y(turn),
+        ..block(
+            Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(10.0, 0.5, 10.0),
+            Material::Solid,
+        )
+    };
+    let mut rig = Rig::new(&[table], Vec3::new(3.0, 0.0, 0.0), 0.0);
+    // `Rig::new` stood him there for a tick already.
+    let (start, yaw) = (rig.hero.position, rig.hero.yaw);
+    rig.ticks(50, &idle());
+    let angle = 50.0 * turn;
+    let expected = Quat::from_rotation_y(angle) * start;
+    assert!(
+        (rig.hero.position - expected).length() < 1e-3,
+        "{} for {expected}",
+        rig.hero.position
+    );
+    let turned = rig.hero.yaw - yaw;
+    assert!((turned - angle).abs() < 1e-4, "{turned}");
+    assert_eq!(rig.hero.state, HeroState::Idle);
 }
 
 #[test]

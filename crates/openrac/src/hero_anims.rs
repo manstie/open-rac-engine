@@ -95,6 +95,8 @@ const MOVES: &[(RigMove, usize, bool, usize)] = &[
     (RigMove::JumpAttack, 40, false, 0),
     (RigMove::Throw, 26, false, 0),
     (RigMove::Hit, 16, false, 0),
+    // State 177's entry (0x4E9828), on a hazard floor; the game blends it in over 12 frames.
+    (RigMove::FloorHit, 99, false, 0),
     (RigMove::LedgeGrab, 32, false, 1),
     (RigMove::LedgeHang, 33, true, 0),
     (RigMove::ShimmyLeft, 36, true, 0),

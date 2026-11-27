@@ -20,7 +20,7 @@ pub use melee::{AttackBlend, Clank, Strike, StrikeShape, ThrownWrench, best_targ
 
 use crate::{
     camera::CameraSetting,
-    collision::{BodyId, CollisionWorld, Material},
+    collision::{BodyId, BodyMotion, CollisionWorld, Material},
     gun::{GunArm, GunHand, Hold, Shield},
     motor::{self, Ground},
     profile::{
@@ -528,6 +528,8 @@ pub struct HeroMotion {
     hit_fatal: bool,
     /// How long this hit lasts on the ground: a blow's, or a hazard floor's.
     hit_ticks: u32,
+    /// The current hit is a hazard floor's (UYA's state 177), not a blow's.
+    floor_hit: bool,
     /// Ticks left in which a crouch press starts a charge.
     charge_window: u32,
     /// Ticks left before a charge can start again.
@@ -567,6 +569,10 @@ pub struct HeroMotion {
     /// he left it, through which it carries on.
     carry: Vec3,
     carry_ticks: u32,
+    /// The body he last stood or hung on, while it carries him in the air as on it
+    /// ([`crate::Carry::in_air`]); and whether its carry dies away quickly.
+    carrier: Option<BodyId>,
+    carry_quick: bool,
     /// The pitch's spring rate, radians per tick.
     pitch_rate: f32,
     /// On the surface: the height his feet float at follows the water's, and an offset
@@ -669,6 +675,7 @@ impl HeroMotion {
             climb_speed: 0.0,
             hit_fatal: false,
             hit_ticks: 0,
+            floor_hit: false,
             charge_window: 0,
             charge_cooldown: 0,
             charge_steer: 0.0,
@@ -691,6 +698,8 @@ impl HeroMotion {
             water: None,
             carry: Vec3::ZERO,
             carry_ticks: 0,
+            carrier: None,
+            carry_quick: false,
             pitch_rate: 0.0,
             float_height: 0.0,
             float_rate: 0.0,
@@ -738,6 +747,12 @@ impl HeroMotion {
     /// Keeps him from being hurt again for `ticks`.
     pub fn stay_safe_for(&mut self, ticks: u32) {
         self.safe_ticks = ticks;
+    }
+
+    /// Hurt by a hazard floor (UYA's state 177, DL's 144), which plays an animation of its
+    /// own, rather than by a blow (22).
+    pub fn hit_by_floor(&self) -> bool {
+        self.state == HeroState::Hit && self.floor_hit
     }
 
     /// Coming down: past a jump's apex, or falling in any other airborne state.
@@ -1040,6 +1055,7 @@ pub fn hurt(hero: &mut HeroMotion, knockback: Vec3, fatal: bool, profile: &HeroP
     hero.safe_ticks = profile.hit.safe_ticks;
     hero.hit_fatal = fatal;
     hero.hit_ticks = profile.hit.ticks;
+    hero.floor_hit = false;
     hero.state = HeroState::Hit;
     hero.ticks = 0;
 }
@@ -1049,6 +1065,7 @@ pub fn hurt(hero: &mut HeroMotion, knockback: Vec3, fatal: bool, profile: &HeroP
 pub fn hurt_by_floor(hero: &mut HeroMotion, fatal: bool, profile: &HeroProfile) {
     hurt(hero, Vec3::ZERO, fatal, profile);
     hero.hit_ticks = profile.hit.hazard_ticks;
+    hero.floor_hit = true;
 }
 
 /// Kills the hero at once.
@@ -1118,31 +1135,46 @@ pub fn step(
     hero.no_rail_ticks = hero.no_rail_ticks.saturating_sub(1);
     hero.no_zip_ticks = hero.no_zip_ticks.saturating_sub(1);
 
-    // Ride whatever he stands on or hangs from; off it, its last move carries on through
-    // the air, slowing (`hero-controller.md`, "Moving platforms").
+    // Ride whatever he stands on or hangs from, turning with it; off it, its last move
+    // carries on through the air, slowing, or the body itself carries him on if it is of
+    // that kind (`hero-controller.md`, "Moving platforms").
     if let Some(ground) = hero.ground {
         let motion = world.body_motion(ground.body);
-        hero.position += motion;
-        hero.carry = motion;
-        hero.carry_ticks = 0;
+        ride(hero, ground.body, &motion);
     } else if hero.state.is_on_ledge()
-        && let Some(ledge) = hero.ledge.as_mut()
+        && let Some(mut ledge) = hero.ledge
     {
         let motion = world.body_motion(ledge.body);
-        ledge.hang += motion;
-        ledge.lip += motion;
-        hero.position += motion;
-        hero.carry = motion;
-        hero.carry_ticks = 0;
+        ledge.hang += motion.carry(ledge.hang);
+        ledge.lip += motion.carry(ledge.lip);
+        if motion.turn != Quat::IDENTITY {
+            ledge.normal = flat(motion.turn * ledge.normal).normalize_or(ledge.normal);
+        }
+        hero.ledge = Some(ledge);
+        ride(hero, ledge.body, &motion);
     } else if hero.state.is_airborne() {
         hero.carry_ticks += 1;
-        let carry = carried_on(hero.carry, hero.carry_ticks, &profile.platform);
+        let carry = match hero.carrier {
+            Some(body) => {
+                let motion = world.body_motion(body);
+                hero.yaw = motion.turned_yaw(hero.yaw);
+                hero.carry = motion.carry(hero.position);
+                hero.carry
+            }
+            None => carried_on(
+                hero.carry,
+                hero.carry_ticks,
+                hero.carry_quick,
+                &profile.platform,
+            ),
+        };
         if carry != Vec3::ZERO {
             hero.position =
                 motor::move_body(world, &profile.body, hero.position, carry, false).position;
         }
     } else {
         hero.carry = Vec3::ZERO;
+        hero.carrier = None;
     }
     hero.height_above_ground = height_above_ground(world, hero.position);
     hero.flip_over_drop = flip_over_drop(hero, profile, world);
@@ -1561,6 +1593,14 @@ fn ground_tick(
 
     if crouch_held(input, profile) || hero.state == HeroState::Crouch {
         let long = &profile.long_jump;
+        // A crouch under way brakes and turns before anything takes him out of it, as the
+        // game runs a state's update before its transitions: so a jump or flip from it,
+        // or standing up, starts a tick's braking slower (`hero-controller.md`, "Long
+        // jump"). Its first tick doesn't brake (`crouch_entry_speed`).
+        let crouching = hero.state == HeroState::Crouch && hero.ticks > 0;
+        if crouching {
+            crouch_update(hero, stick, wish_direction, profile);
+        }
         // A flip from a crouch doesn't wait for it to be old enough (UYA 0x502ED8).
         if hero.state == HeroState::Crouch {
             let side = flip_side(hero, wish_direction);
@@ -1595,14 +1635,12 @@ fn ground_tick(
             return;
         }
         if crouch_held(input, profile) {
-            hero.set_state(HeroState::Crouch);
-            hero.speed = approach(hero.speed, 0.0, walk.crouch_brake * TICK);
-            // A slow turn of its own, so a stick pushed to a side stays there for a flip.
-            if stick.magnitude > walk.crouch_turn_stick {
-                turn(hero, yaw_of(wish_direction), walk.crouch_turn);
+            if !crouching {
+                hero.set_state(HeroState::Crouch);
+                hero.speed = crouch_entry_speed(hero, walk);
+                let facing = hero.facing();
+                hero.set_horizontal_velocity(facing * hero.speed);
             }
-            let facing = hero.facing();
-            hero.set_horizontal_velocity(facing * hero.speed);
             return;
         }
     }
@@ -1910,6 +1948,37 @@ fn flip_side(hero: &HeroMotion, wish_direction: Vec3) -> StrafeSide {
         Vec2::new(wish_direction.dot(right), wish_direction.dot(facing)),
         45.0,
     )
+}
+
+/// A tick of the crouch (UYA's state 4): it brakes, and with the stick pushed turns on a
+/// slow spring of its own, so a stick pushed to a side stays there for a flip.
+fn crouch_update(
+    hero: &mut HeroMotion,
+    stick: &Stick,
+    wish_direction: Vec3,
+    profile: &HeroProfile,
+) {
+    let walk = &profile.walk;
+    hero.speed = approach(hero.speed, 0.0, walk.crouch_brake * TICK);
+    if stick.magnitude > walk.crouch_turn_stick {
+        turn(hero, yaw_of(wish_direction), walk.crouch_turn);
+    }
+    let facing = hero.facing();
+    hero.set_horizontal_velocity(facing * hero.speed);
+}
+
+/// The speed a crouch starts with (UYA's entry to state 4, 0x4FC518): the part across of
+/// the intended velocity along the motion it got, at most `crouch_entry_cap`. The intended
+/// velocity holds the ground push, which collision cancels, so on level ground that is
+/// s²/√(s² + push²) for a speed s: a run's 6.17 u/s starts the crouch at 6.11.
+/// **[simplified]:** the motion is taken as level; on a slope the game's differs.
+fn crouch_entry_speed(hero: &HeroMotion, walk: &WalkProfile) -> f32 {
+    let speed = hero.horizontal_velocity().length();
+    if speed <= f32::EPSILON {
+        return 0.0;
+    }
+    let along = speed * speed / ops::sqrt(speed * speed + walk.ground_push * walk.ground_push);
+    along.min(walk.crouch_entry_cap)
 }
 
 /// Crouch held, in a game whose hero crouches. DL's doesn't: its code reads the button
@@ -2503,17 +2572,17 @@ fn try_get_on_rail(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Col
         HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Crouch
     );
     // A jump off a rail lands on the rail it follows (`follow_rail_in_air`); only past that
-    // rail's end does it look for another, and DL's grind jump never does (0x673810),
-    // unless it is aimed across a gap (UYA's flag 0x1A5214, read by `hero_find_rail`).
+    // rail's end, or aimed across a gap (UYA's flag 0x1A5214, which `hero_find_rail` takes
+    // as the rail's end), does it look for another. DL's grind jump never takes one, aimed
+    // or not (0x673810 returns in state 40), so its aimed jump comes down only on its own
+    // rail.
     let may = on_ground
         || match hero.state {
             HeroState::Fall => true,
             HeroState::Jump(kind) if kind.follows_rail() => {
-                hero.rail.is_none()
+                (hero.rail.is_none() || hero.jump.gap.is_some())
                     && hero.jump.past_apex
-                    && (kind != JumpKind::Grind
-                        || profile.grind.jump_finds_rails
-                        || hero.jump.gap.is_some())
+                    && (kind != JumpKind::Grind || profile.grind.jump_finds_rails)
             }
             HeroState::Jump(_) => hero.jump.past_apex,
             HeroState::DoubleJump | HeroState::Glide => hero.velocity.y <= 0.0,
@@ -2993,13 +3062,31 @@ fn zip_line_tick(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Colli
     hero.velocity = (target - hero.position) / TICK;
 }
 
+/// Carries the hero on `body` for the tick, as it moved: his feet go where the body takes
+/// them, and his facing turns with it (UYA 0x50DB78, through the moby's old matrix to its
+/// new, 0x4493C0).
+fn ride(hero: &mut HeroMotion, body: BodyId, motion: &BodyMotion) {
+    let carry = motion.carry(hero.position);
+    hero.position += carry;
+    hero.yaw = motion.turned_yaw(hero.yaw);
+    hero.carry = carry;
+    hero.carry_ticks = 0;
+    hero.carrier = motion.carry.in_air.then_some(body);
+    hero.carry_quick = motion.carry.quick_release;
+}
+
 /// A platform's move a tick, `ticks` ticks after he left it: the part across shortened,
 /// and the part up or down brought towards 0, by the brakes × the ticks (UYA 0x50DB78).
-fn carried_on(carry: Vec3, ticks: u32, platform: &PlatformProfile) -> Vec3 {
+/// A platform with `quick` (its flag 0x10) brakes the part across harder.
+fn carried_on(carry: Vec3, ticks: u32, quick: bool, platform: &PlatformProfile) -> Vec3 {
     let per_tick = TICK * TICK * ticks as f32;
+    let brake = if quick {
+        platform.air_brake_quick
+    } else {
+        platform.air_brake
+    };
     let across = Vec2::new(carry.x, carry.z);
-    let across =
-        across.normalize_or_zero() * (across.length() - platform.air_brake * per_tick).max(0.0);
+    let across = across.normalize_or_zero() * (across.length() - brake * per_tick).max(0.0);
     let up = approach(carry.y, 0.0, platform.air_brake_vertical * per_tick);
     Vec3::new(across.x, up, across.y)
 }
@@ -3522,12 +3609,15 @@ fn air_tick(
                     // The base speed heads for the walk speed, and each push-off tick
                     // adds a push that grows with t; after push-off the velocity is kept
                     // for the whole flight (`hero-controller.md`, "Long jump").
+                    // The velocity is the base before this tick's step
+                    // (`uyantsc-veldin-moves-1`: the intended velocity is the speed of
+                    // the frame before, plus the push).
+                    let push = hero.long_jump_base + t as f32 * profile.long_jump.forward_push;
                     hero.long_jump_base = approach(
                         hero.long_jump_base,
                         profile.walk.speed,
                         air.pushoff_towards_cap * TICK,
                     );
-                    let push = hero.long_jump_base + t as f32 * profile.long_jump.forward_push;
                     let facing = hero.facing();
                     hero.set_horizontal_velocity(facing * push);
                 }

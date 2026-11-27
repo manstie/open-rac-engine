@@ -293,7 +293,8 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     `hero-controller.md`, "Reading the traces").
   - Open: where DL's chained rails put him on the new rail (they keep the segment index;
     the kit starts at the new rail's start; "Deadlocked's grinding"); the grind's own step
-    cap, which only DL's 28 u/s after a descent reaches.
+    cap, which only DL's 28 u/s after a descent reaches; what sets a rail's gap for the
+    aimed jump (presumably a level object none of our images has; "Jumping a gap").
   - Next step, at low priority: trace lock-on on UYA NTSC with a gun granted as
     `uyantsc-veldin-fire.sh` grants one, then the others as savestates with a rail,
     shallow water or a moving platform turn up.
@@ -393,12 +394,13 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     before its first press on a new layout (the US name).
 - [x] **P1.4** Greybox level (`rac_demo`), as data tagged by purpose (`Surface`): ramps,
   stairs, ledge blocks, a wall-jump shaft to a high platform, a gap course, a moving
-  platform, a grind rail, a rail circuit of two lanes 3 u apart to switch between, a zip
-  line, a pool, a melee yard, a hazard pad, checkpoints and the enemies' arena (P1.11).
+  platform, a turntable, a grind rail, a broken rail to jump across, a rail circuit of two
+  lanes 3 u apart to switch between, a zip line, a pool, a melee yard, a hazard pad,
+  checkpoints and the enemies' arena (P1.11).
   - The circuit's lanes are closed loops. At a lap's seam the hero rides on by DL's rule
     (`grind.chain`, P1.20); UYA's own hero would drop off the rail's end and get back on
     8 ticks later.
-- [~] **P1.5** Kinematic hero controller (`rac_hero`), the UYA and DL move sets from RE.3.
+- [x] **P1.5** Kinematic hero controller (`rac_hero`), the UYA and DL move sets from RE.3.
   - **Design:** a pure step function over (state, input, camera yaw, profile, collision)
     (`controller::step`), so tests drive it without an app. Collision goes through
     `CollisionWorld` (sweeps, rays, a `Material` per body, rails, water) with a
@@ -406,30 +408,20 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     up to 0.25 u need no code.
   - **Profiles:** each game's numbers are a RON profile, each value's source in a comment:
     `assets/uya.ron` (the default) and `assets/dl.ron`, until P1.20 merges them into one.
-  - **Done:** idle, walk (turn springs, the stop, the sharp-turn skid), wading, crouch and
-    its turn; standing, run, long and heli jumps, flips (strafe, landing and crouch), the
-    double jump, glide, falls, air control and landings; moving platforms and the carry
-    off them; the wall jump; ledges; hits, hazards, death, falling out of the level,
-    checkpoints and the respawn's fade; DL's charge boots; the ability flags; grinding,
-    with the grind jump and the switch jump between rails; swimming; zip lines; strafing
-    and lock-on; melee (P1.8). DL's own flips, ledges, hits, stick, strafe sides and
-    grinding (facing along the rail, its hop round, chained rails), and the moves it
-    lacks, are switches in `dl.ron`. Tests: `rac_hero/tests/` and
-    `rac_demo/tests/greybox_moves.rs`.
-  - **Jumping a gap** from a rail (`hero-controller.md`, "Jumping a gap"): done from
-    UYA's code, as a `RailGap` on the rail (the demo's broken rail). It isn't automatic: a
-    press in the window is held over to the take-off and aimed at the rail across.
-    - What sets the gap in the games wasn't found in any image we have (a level object,
-      presumably); the kit's rail carries it instead. Untraced, as no UYA level grinds.
-    - Open: whether DL's aimed jump lands on the rail across (its rail search never takes
-      one in the grind jump); the kit lets it in both profiles.
-  - **Placeholders:** the end of the charge's bounce; on the hazard surface the rig plays
-    the get-hit animation [simplified]. Not modelled: a platform turning the hero, and the
-    moby flags.
-  - **Known mismatch:** a long jump from a 7-tick crouch leaves at 8.2 u/s in the kit and
-    7.8 u/s in the trace: the game's first crouch frame brakes less, and its jump frame
-    brakes once more. A crouch flip from a run carries one crouch tick's braking more
-    speed than the game's for the same reason.
+  - **Done:** idle, walk (turn springs, the stop, the sharp-turn skid), wading, crouch
+    (its entry speed and turn); standing, run, long and heli jumps, flips (strafe, landing
+    and crouch), the double jump, glide, falls, air control and landings; moving and
+    turning platforms, with the moby flags' carry (`Carry`) and the carry off them; the
+    wall jump; ledges; hits, hazards (with their own animation), death, falling out of the
+    level, checkpoints and the respawn's fade; DL's charge boots and their bounce; the
+    ability flags; grinding, with the grind jump, the switch jump between rails and the
+    jump across a rail's gap (`RailGap`, held over to the take-off); swimming; zip lines;
+    strafing and lock-on; melee (P1.8). DL's own flips, ledges, hits, stick, strafe sides
+    and grinding (facing along the rail, its hop round, chained rails, its aimed jump
+    keeping to its own rail), and the moves it lacks, are switches in `dl.ron`. Tests:
+    `rac_hero/tests/` and `rac_demo/tests/greybox_moves.rs`.
+  - Simplifications are marked [simplified] in `hero-controller.md` under each move;
+    where the two games' rules differ, P1.20 picks; research still open is RE.3's.
 - [x] **P1.7** The hero's camera (`rac_hero/src/camera/`, the profile's `camera` section),
   from RE.4 (`camera.md`, "In the kit"):
   - **The follow camera** (third person): UYA's drag camera with its height modes,

@@ -168,7 +168,20 @@ R&C3/UYA, with UYA NTSC per-frame values and R&C3 PAL values in brackets.
 - **Other braking [code]:**
   - Walking with the stick pulled back to a lower target speed: 30 u/s², 0.008333 per
     frame (0.012).
-  - Crouching: 27 u/s², 0.0075 per frame (0.0108) **[verified on UYA NTSC]**.
+  - Crouching: 27 u/s², 0.0075 per frame (0.0108) **[verified on UYA NTSC]**, from the
+    crouch's second frame.
+- **The crouch's first frame [code, UYA NTSC state 4's entry in `hero_change_state`
+  0x4FC518; verified on UYA NTSC, 2026-11-27]:** it doesn't brake. The entry sets the speed
+  to the length across (0x40BF68, x and y only) of hero+0x140, at most 7 u/s (0.11667).
+  The hero's move (0x4ECDA0, 0x4ED0AC–0x4ED11C) writes hero+0x140 each frame: the
+  intended velocity's direction (hero+0x110), at the length of its part along the motion
+  it got (the position's change). The intended velocity holds the ground's push of
+  −0.015 u a frame, which collision cancels, so on level ground a speed s starts the
+  crouch at s²/√(s² + 0.015²) a frame: 0.10175606 from the run's 0.10283334. That
+  predicts the three crouches from a walk or landing in `uyantsc-veldin-moves-1`,
+  `-melee-1` and `-crouchflip-1` to 10⁻⁷ (one on a slight slope, one stepping down).
+- **Out of a crouch** the crouch's update runs first, as every state's does before its
+  transitions, so the frame a jump or flip leaves it brakes once more.
 - **Turning in a crouch [code, UYA NTSC state 4 in `hero_update_state`; verified on UYA
   NTSC]:** with the stick past 0.2 he turns to it on a slow spring of his own: gain 0.002,
   damping 0.07, cap 0.1658 rad a frame. That reproduces all 34 frames of the crouch turn
@@ -531,10 +544,18 @@ Most jump-type states steer the same way after push-off:
 - **Push-off (5 frames, PAL 4):**
   - the speed steps towards the 6.17 u/s air cap at 20 u/s²;
   - on top, `t × 0.014722` u/frame (PAL `t × 0.0212`) is added along the facing
-    direction each frame, so the forward speed climbs faster on each push-off frame.
+    direction each frame, so the forward speed climbs faster on each push-off frame;
+  - **the velocity takes the speed before the frame's step [verified on UYA NTSC,
+    2026-11-27]:** in `uyantsc-veldin-moves-1` the intended velocity on the jump's frame
+    t is the speed field of frame t − 1 plus (t − 1) × 0.014722, frame for frame. From
+    the 7-frame crouch's 0.04933 that gives 0.04933, 0.06961, 0.08988, 0.11016 and
+    0.13044.
 - **In the air there is no air control.** The horizontal velocity reached on the last
   push-off frame is kept for the whole flight.
-  - In our trace that was 0.13044 u/frame (7.8 u/s).
+  - In our trace that was 0.13044 u/frame (7.8 u/s). The kit leaves at 0.130367 from
+    the same crouch on level ground (`feel.rs`,
+    `a_long_jump_from_a_7_tick_crouch_leaves_at_7_8`); the trace's crouch was on a slight
+    slope, which started it 0.00007 u a frame faster.
   - From a full run it would be 0.1617 u/frame (9.7 u/s).
 - **Vertically** it is the standard model with 11 u/s² gravity. With a hold of 3 frames
   the take-off was 0.0919 u/frame, and the flight lasted about 70 frames.
@@ -660,8 +681,8 @@ rad.
   Simplified:
   - the frames to the landing use the ground straight below, not where the path meets
     the ground (the same on flat ground);
-  - the carried speed is the last tick's, where the game first brakes the crouch once
-    more, as with the long jump (PLAN.md P1.5, "Known mismatch").
+  - the carried speed is the crouch's after its braking on the flip's own frame, as the
+    game's (2026-11-27; 3.86 u/s in the kit's take 6 on level ground, 3.82 traced).
 
 ### Double jump (state 14) [verified on UYA NTSC, R&C3 and Gladiator PAL]
 
@@ -1634,7 +1655,9 @@ slide along a wall, which had cut each of DL's shimmy steps by 0.0016 u.
     rounded down, so 1 at first, and sets a 90-frame repeat timer. Then state 177: its
     entry zeroes every velocity (0x4E9828) and plays sequence 99 over a 12-frame blend;
     it shares the get-hit update, which has nothing left to brake, so he stands; after
-    41 frames he idles, or dies with no health. No push and no lift.
+    41 frames he idles, or dies with no health. No push and no lift. In the kit it is
+    the hit state with `HeroMotion::hit_by_floor`, and the rig plays sequence 99 for it
+    (`RigMove::FloorHit`), without the blend, as the rig blends only attacks.
   - Material 1 (lava) gives the lava jump (56), or death (57) at no health.
   - Material 3 (quicksand, corrected 2026-10-13: see "Swimming") gives state 106, or
     the 125 sink when health is 0. In UYA's single-player code, 125 (libuya's "charge")
@@ -1865,7 +1888,10 @@ so gadget 0x11 was granted by writing its gadget-box entry. These match the code
   - On entry he keeps his facing and moves backwards at **9 u/s**, slowing at
     **24 u/s²**.
   - Off the ground he falls at 25 u/s².
-  - It ends with its animation (length not read), into another state not read.
+  - **It ends with its animation, into idle [code, 2026-11-27]:** state 121's case in
+    `hero_transitions` (jump table 0x3B0E50, entry 0x6A0914) waits for the animation's
+    done bit (hero+0x648 bit 2), then calls `hero_change_state` with state 0. The
+    animation lasted 54 frames in the traces; its length wasn't read from the sequence.
 - **Also in the update, but not movement:**
   - A sphere 0.57 u wide, 3 u ahead, damages mobys it touches. That is how a charge
     breaks crates and hits enemies.
@@ -1874,7 +1900,8 @@ so gadget 0x11 was granted by writing its gadget-box entry. These match the code
 - **In the hero kit (P1.5):**
   - All of this is implemented, with the hero's feet kept on the ground: the 0.17 u lift
     is left to the animation [simplified].
-  - Also from the traces: the 0.43 u step limit, the bounce's 54 ticks, and the skid's
+  - Also from the traces: the 0.43 u step limit, the bounce's 54 ticks (then idle, as
+    the code has it), and the skid's
     slide that stops when the lock ends. The skid then idles at once, rather than
     standing out its animation [simplified].
 
@@ -2053,18 +2080,30 @@ isn't.
   arithmetic. So it is presumably a level object these levels lack, writing through a
   pointer. UYA's single player has no rails to grind, so there the code may never run.
 - **In DL** the same block sits 0x130 lower (hero+0x490, and +0x4F8 to +0x508). Its
-  transitions hold the press over and clear the block (0x6A200C, 0x6A2194–0x6A223C), and
-  its grind update has the same turn. But DL's `hero_find_rail` never takes a rail in the
-  grind jump and uses +0x504 in the hop round (63), so whether DL's aimed jump lands on
-  the rail across wasn't worked out.
+  transitions hold the press over (0x6A200C) and, at the take-off, start state 40 through
+  `hero_change_state` (0x6A21B4), set the aimed flag (+0x504) and the heights and gravity
+  as UYA's (0x6A21C0–0x6A2230), then clear the block; its grind update has the same turn.
+- **DL's aimed jump comes down only on its own rail [code, DL NTSC, 2026-11-27]:**
+  - `hero_find_rail` (0x673810) searches in the grind's jumps (40, 41, 63) once past the
+    rail's end (+0x4B0) or with the aimed flag set, as UYA's does, but a rail found in
+    state 40 is never taken: it returns before storing it. In the hop round (63) with the
+    flag set it skips the rail he is on; nothing sets the flag there.
+  - The jumps' landing (0x6A2394–0x6A23C4): within 6 frames of the rail's end and aimed,
+    he lands on a rail the search took this frame (+0x4AC) when his feet are less than
+    0.35 u above its point. In state 40 the search never takes one, so this never passes,
+    and he lands back on his own rail if it is still under him, as any grind jump does.
+  - So in DL the rail across a gap has to be the same rail; a jump to another rail falls
+    past it. Whether DL's levels jump gaps at all wasn't looked for.
 - **In the hero kit (P1.5):** a `GrindRail` can carry a `RailGap`, which stands in for the
   level object: the target and gravity, the take-off as a distance before the rail's
   end, and the window as a distance before the take-off. The held press, the height, the
   heights h and h + 0.05, the gravity swap, the turn (`grind.gap_turn`) and the landing on
   any rail are as above, in both profiles. The demo's broken rail (x = 42) has one. Tests:
-  `rac_hero/tests/deadlocked.rs`, `rac_demo/tests/greybox_moves.rs`. **[simplified]:** the
-  take-off is checked as a distance along the rail, so it comes on the tick the ride
-  reaches it; DL's aimed jump lands like UYA's.
+  `rac_hero/tests/deadlocked.rs`, `rac_demo/tests/greybox_moves.rs`. In `dl.ron`
+  (`jump_finds_rails: false`) the aimed jump takes no other rail, so DL's hero can't
+  cross the demo's broken rail (one of the rules P1.20 picks between). **[simplified]:**
+  the take-off is checked as a distance along the rail, so it comes on the tick the ride
+  reaches it.
 
 ### Deadlocked's grinding (states 39–42, 62, 63) [code, DL NTSC, 2026-10-23; untraced]
 
@@ -2423,8 +2462,9 @@ match the code:
       code doesn't touch the pitch.
     - The water jump keeps the velocity it swam with, without the game's flattening in
       water deeper than 1.25 u, which is a no-op for a flat swim anyway.
-    - The drift is taken from the velocity. The game copies a vector at hero+0x140,
-      taken here to be the velocity.
+    - The drift is taken from the velocity. The game copies hero+0x140, the intended
+      velocity's part along the motion it got ("Ground movement", the crouch's first
+      frame), which for a swim without obstacles is the velocity.
     - Diving is allowed everywhere. A level would forbid it with the game's no-dive
       timer.
     - The kit's capsule slides along walls under water, which has the effect of the
@@ -2551,14 +2591,24 @@ frame_dt, and runs only off multiplayer levels (`multiplayer_flag`).
   losing 2 u/s each second, until he lands on ground with no moby (a 5 u/s platform
   carries a jump about 4 u in its first second).
   - With the moby's flag 2, the moby itself carries him in the air too, as on it.
-- **In the kit (P1.5, 2026-10-23):** bodies only translate, by their `motion` a tick.
-  He rides the ground body each tick, and off it its last motion carries him through
-  the air, collided, losing 2 u/s² across and 25 u/s² up or down for every tick off it
-  (`platform` in both profiles). Tested in `rac_hero/tests/moves.rs`
-  (`a_jump_off_a_moving_platform_*`, `a_jump_off_a_rising_platform_*`).
-  - **[simplified]:** platforms don't turn him; the ride on the ground is added before
-    his own move, without collision; standing still isn't pinned (a translation can't
-    drift); every platform is the plain kind, without flags 2 and 0x10.
+- **In the kit (P1.5; turning and the flags 2026-11-27):** a body reports its move a
+  tick as a `BodyMotion`: its translation and its turn about its origin, from its
+  rotation at the tick's start to its end (`rac_hero`'s plugin works both out from a
+  `SimTransform`). He rides the body he stands or hangs on: his feet go where the move
+  takes them and his facing turns with it, and a ledge's points and normal go with it
+  too. Off it, its last carry a tick takes him through the air, collided, losing 2 u/s²
+  across and 25 u/s² up or down for every tick off it (`platform` in both profiles). A
+  body's `Carry` stands in for the moby's flags: `quick_release` (0x10) brakes the carry
+  across at 20 u/s² (`platform.air_brake_quick`), and `in_air` (2) carries him in the
+  air as on it until he lands on something else. The demo has a turntable (P1.4).
+  Tested in `rac_hero/tests/moves.rs` (`a_jump_off_a_moving_platform_*`,
+  `a_jump_off_a_rising_platform_*`, `a_quick_release_*`, `a_platform_that_carries_*`,
+  `a_turning_platform_*`) and `rac_hero`'s `a_turning_body_carries_the_hero_round_*`.
+  - **[simplified]:** the ride on the ground is added before his own move, without
+    collision; standing still isn't pinned (the kit's carry is exact, so he can't
+    drift); only the facing turns with a platform, not the headings moves keep (the
+    flip's look back, the stick's history); UYA's critter mode 5 (at least 23 u/s²) isn't
+    modelled.
 
 ## Animations per state [code and trace, UYA NTSC, 2026-10-13]
 
@@ -2589,6 +2639,7 @@ moby's sequence every frame). **[verified]** marks sequences the trace showed.
 | Jump attack (20) | 40 **[verified]** | |
 | Throw (21) | 26 **[verified]** | Frames 30–118, 95 ticks as traced. |
 | Hit (22) | 16 | |
+| Hurt by a hazard floor (177) | 99 [code] | Blends in over 12 frames (0x4E9828). |
 | Ledge grab (23) | 32 | |
 | Ledge hang (24) | 33 | |
 | Shimmy (25, 26) | 36 left, 37 right | |

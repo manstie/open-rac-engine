@@ -6360,3 +6360,19 @@ address = 0x001A5218
 kind = "data"
 confidence = "medium"
 note = "Hero+0x638: the aimed jump's gravity, written into jump_gravity after its height is worked out with the grind jump's own."
+
+# 2026-11-27, the crouch's first frame (docs/research/hero-controller.md, "Ground movement").
+
+[[symbol]]
+name = "vec_length_xy"
+address = 0x0040BF68
+kind = "function"
+confidence = "high"
+note = "(vector *): the length of its x and y only, the part across in the game's z-up space. 0x40BF38 beside it is the whole length."
+
+[[symbol]]
+name = "hero_motion_along"
+address = 0x001A4D00
+kind = "data"
+confidence = "high"
+note = "Hero+0x140, written by hero_move_step (0x4ED0AC-0x4ED11C) after the hero's own move: the intended velocity's direction at the length of its part along the motion he got (at least 0). The crouch's entry (state 4 in hero_change_state) starts the speed at its length across, at most 0.11667; verified on three crouches in the UYA NTSC traces."

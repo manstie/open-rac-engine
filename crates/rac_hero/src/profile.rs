@@ -202,6 +202,10 @@ pub struct WalkProfile {
     /// that start from a crouch (the crouch flip, the long and heli jumps) never happen.
     pub crouches: bool,
     pub crouch_brake: f32,
+    /// The downward push the ground gets every tick, as a speed (u/s): collision cancels
+    /// it, but a crouch starts slower for it (`crouch_entry_cap` caps that speed).
+    pub ground_push: f32,
+    pub crouch_entry_cap: f32,
     /// Crouching with the stick past `crouch_turn_stick` turns him on a spring of its own.
     pub crouch_turn: TurnSpring,
     pub crouch_turn_stick: f32,
@@ -917,6 +921,8 @@ pub struct WadeProfile {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlatformProfile {
     pub air_brake: f32,
+    /// The brake across from a platform with UYA's flag 0x10 ([`crate::Carry`]).
+    pub air_brake_quick: f32,
     pub air_brake_vertical: f32,
 }
 

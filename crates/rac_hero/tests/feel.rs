@@ -439,3 +439,39 @@ fn the_same_inputs_give_the_same_motion() {
     };
     assert_eq!(run(), run());
 }
+
+#[test]
+fn a_long_jump_from_a_7_tick_crouch_leaves_at_7_8() {
+    // "Long jump" (`uyantsc-veldin-moves-1`, the long jump at frame 178722, and the level
+    // crouch of `uyantsc-veldin-melee-1`): the crouch starts at the run's speed along its
+    // motion, s²/√(s² + 0.015²) a frame with no braking; it brakes 0.0075 a frame after,
+    // the jump's frame too; then the push-off's velocity is the speed of the frame before
+    // plus t × 0.014722, for 5 frames.
+    let mut rig = Rig::new();
+    rig.run_up();
+    let forward = Some([0, 127]);
+    rig.tick(&input(forward, &[Action::Crouch], &[Action::Crouch]));
+    let entry = rig.hero.speed / 60.0;
+    assert!((entry - 0.10175606).abs() < 1e-6, "{entry}");
+    rig.ticks(5, &input(forward, &[Action::Crouch], &[]));
+    rig.tick(&input(forward, &[Action::Crouch], &[Action::Jump]));
+    assert_eq!(rig.hero.state, HeroState::Crouch);
+    let take_off_base = entry - 7.0 * 0.0075;
+    let mut push = Vec::new();
+    for _ in 0..8 {
+        rig.tick(&input(forward, &[Action::Crouch, Action::Jump], &[]));
+        assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Long));
+        push.push(rig.horizontal_speed() / 60.0);
+    }
+    for (t, &speed) in push.iter().take(5).enumerate() {
+        let expected = take_off_base + t as f32 * (20.0 / 3600.0 + 0.014722);
+        assert!(
+            (speed - expected).abs() < 1e-5,
+            "tick {t}: {speed} for {expected}"
+        );
+    }
+    // Kept after the push-off: 7.82 u/s, where the trace's crouch on a slight slope left
+    // at 0.130438 u a frame (7.83).
+    assert!((push[7] - push[4]).abs() < 1e-6);
+    assert!((push[4] - 0.130367).abs() < 1e-5, "{}", push[4]);
+}

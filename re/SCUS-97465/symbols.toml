@@ -2052,7 +2052,7 @@ name = "hero_find_rail"
 address = 0x00673810
 kind = "function"
 confidence = "high"
-note = "UYA's hero_find_rail: with the no-rail timer (hero+0x3FE) at 0, looks for a rail with the feet 0.5 below to 0.57 above its nearest point and sets the found flag (hero+0x4AC). Never takes one in the grind jump (40); in state 63 with hero+0x504 set, skips the rail ridden."
+note = "UYA's hero_find_rail: with the no-rail timer (hero+0x3FE) at 0, looks for a rail with the feet 0.5 below to 0.57 above its nearest point and sets the found flag (hero+0x4AC). Never takes one in the grind jump (40), even aimed across a gap (hero+0x504, the aimed flag), so DL's aimed jump lands only on its own rail; in state 63 with hero+0x504 set, skips the rail ridden."
 
 [[symbol]]
 name = "rail_nearest"
