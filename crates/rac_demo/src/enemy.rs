@@ -32,6 +32,7 @@ use rac_sim::{
 
 use crate::DemoEntity;
 use crate::drops;
+use crate::sync::Absent;
 use brain::{EnemyMotion, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundings};
 use def::{Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
@@ -120,7 +121,10 @@ fn hurtbox(def: &EnemyDef) -> impl Bundle {
     target_bundle(def.radius + 0.1, def.height / 2.0, def.hitpoints)
 }
 
-fn hero_views(heroes: &Query<(&Hero, &HeroBody)>) -> Vec<HeroView> {
+/// The heroes enemies can see: not those of players away from a state-sync game.
+type SeenHeroes<'w, 's> = Query<'w, 's, (&'static Hero, &'static HeroBody), Without<Absent>>;
+
+fn hero_views(heroes: &SeenHeroes) -> Vec<HeroView> {
     let mut views: Vec<HeroView> = heroes
         .iter()
         .map(|(hero, body)| HeroView {
@@ -176,7 +180,7 @@ fn run_enemies(
     mut struck: SimMessageReader<Struck>,
     mut destroyed: SimMessageReader<Destroyed>,
     mut afflicted: SimMessageReader<Afflicted>,
-    heroes: Query<(&Hero, &HeroBody)>,
+    heroes: SeenHeroes,
     doublers: Query<(&Hero, &BoltMultiplier)>,
     mut enemies: Query<EnemyItem>,
     mut hurt: MessageWriter<HurtHero>,
@@ -310,7 +314,7 @@ fn fly_shots(
     hero_tuning: Res<HeroTuning>,
     armory: Res<Armory>,
     scene: Res<CollisionScene>,
-    heroes: Query<(&Hero, &HeroBody)>,
+    heroes: SeenHeroes,
     enemies: Query<(Entity, &SimId, &Enemy, &EnemyBody)>,
     mut arsenals: Query<(&Hero, &mut Arsenal)>,
     mut shots: Query<(Entity, &SimId, &mut EnemyShot, &mut SimTransform)>,

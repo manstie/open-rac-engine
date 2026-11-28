@@ -22,10 +22,14 @@
 //! - **Synced state:** [`SimTransform`] always, and whatever plugins add with
 //!   [`SyncApp::sync_component`]. Peers must register the same components in the same
 //!   order, which the handshake's build check ensures.
+//! - **Retiring:** a thing with an [`Authority`] the simulation retires on any peer
+//!   (`rac_sim`'s `retire`) is retired on every peer, after a grace in which its own
+//!   simulation may retire it first ([`SyncSettings::gone_grace_ticks`]). The host keeps
+//!   the list, so players who join later don't see what is gone.
 //!
-//! Not yet (PLAN.md P1.21): spawning and retiring entities across peers (only those every
-//! peer spawns alike, such as a level's, are matched, by [`SimId`]); smoothing a
-//! correction; sending a hit on something another peer owns to its owner.
+//! Not yet (PLAN.md P1.21): spawning entities across peers (only those every peer spawns
+//! alike, such as a level's, are matched, by [`SimId`]); smoothing a correction; sending
+//! a hit on something another peer owns to its owner.
 
 mod session;
 
@@ -35,7 +39,7 @@ use bevy::{
 };
 use bincode::Options;
 use rac_link::MAX_PAYLOAD;
-use rac_sim::{SimId, SimTransform};
+use rac_sim::{Retiring, SimId, SimTransform};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use rac_input::MAX_PLAYERS;
@@ -267,6 +271,7 @@ impl Plugin for SyncPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SyncEvent>()
             .sync_component_as::<SimTransform, WireTransform>()
+            .add_observer(note_retiring)
             // Before the tick, so the others' state and input are in place when it runs,
             // and after `FixedFirst`, so a moved entity slides from where it was.
             .add_systems(
@@ -278,6 +283,19 @@ impl Plugin for SyncPlugin {
                 FixedPostUpdate,
                 session::send.run_if(resource_exists::<SyncSession>),
             );
+    }
+}
+
+/// Notes a shared thing the simulation retires here, for the others to retire too.
+fn note_retiring(
+    retiring: On<Retiring>,
+    things: Query<(&SimId, &Authority)>,
+    session: Option<ResMut<SyncSession>>,
+) {
+    if let (Some(mut session), Ok((id, authority))) = (session, things.get(retiring.entity))
+        && id.get() != 0
+    {
+        session.note_retired(id.get(), *authority);
     }
 }
 

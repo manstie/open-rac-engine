@@ -232,6 +232,20 @@ happened to it.
   its hero as it is steered. Of two updates of one thing from one sender, the later
   wins; an update from a peer that isn't its owner is ignored, but for `Nearest` things
   while they change hands.
+- **Retiring** (2026-11-28): a thing with an `Authority` that the simulation retires on
+  any peer (`retire()`, which triggers `rac_sim::Retiring` before the thing goes) is
+  retired on every peer, whoever owns it. The peer that retired it sends its number and
+  authority in a `Gone` packet every tick for `refresh_every` ticks, which the host
+  relays. A receiver whose thing of that number has the same authority retires it once a
+  grace of 20 ticks is over (`SyncSettings::gone_grace_ticks`). Its own simulation
+  usually retires it first, as the other's input arrives, and then it breaks there with
+  its blast and pickups instead of vanishing. Any peer's retirement counts, not only the
+  owner's: a crate breaks first and most surely on the peer of the player who broke it,
+  where their hero and shots are exact, and the host's copy of a guest's shot can miss.
+  The host keeps every retirement it knows of and sends the list with each roster, so a
+  player who joins later, or lost the packets, doesn't see what is gone; it costs a few
+  bytes a thing every 30 ticks. Despawning that isn't the simulation's, such as a level
+  spawned again, isn't sent.
 - **The host relays.** Guests send only to the host, which sends each guest's packets on
   to the others as they came, so only the host must be reachable (D8). It tells the
   guests who is playing every 30 ticks and whenever that changes. Guests may join while
@@ -248,16 +262,17 @@ happened to it.
   received place is put back on the next tick. Code that must run once for a thing,
   not once per peer (dropping its bolts, counting its kill), runs only where it is
   `Owned`. Updates whose `Authority` differs from the receiver's thing of that number
-  are refused, as numbers given during play can differ between peers.
+  are refused, as numbers given during play can differ between peers, and so are
+  retirements. Remove shared things with `retire()`, so the others hear of it.
 - **In the demo** (`rac_demo/src/sync.rs`, `openrac/src/coop.rs`): heroes are their
   player's (`Avatar`s), enemies the nearest player's, dummies and crates the host's;
   heroes send their controller's place, motion and state and their health, enemies their
   brain's and their hit points, targets their hit points. Heroes of players not playing
-  are hidden. The model and the number of players are the host's settings, sent in its
-  welcome (its setup's second byte). A guest spawns the level as player 2 of two while
-  it waits, and spawns it again (`rac_demo::respawn_demo`) if the host gives it another
-  slot or player count; every level numbers its entities from the start, so the
-  numbers match the host's.
+  are hidden and `Absent`, which enemies and their shots leave be. The model and the
+  number of players are the host's settings, sent in its welcome (its setup's second
+  byte). A guest spawns the level as player 2 of two while it waits, and spawns it
+  again (`rac_demo::respawn_demo`) if the host gives it another slot or player count;
+  every level numbers its entities from the start, so the numbers match the host's.
 - **Checked in the app** (2026-11-26, one machine, off-screen under Lavapipe): a host for
   three by state sync (`--coop state-sync --players 3`) and two guests joining it by
   `--join`, the second spawning the level again as player 3 of 3, played two minutes
@@ -270,17 +285,20 @@ happened to it.
   at most 6 steps late; a full game refuses a fourth; a thing near the host passes to
   the guest once its hero walks nearer, and the host then shows the guest's count; a
   silent guest is dropped, its hero passes to the host and the other guest hears of it;
-  a guest that loses the host owns everything; 402 things' state arrives in several
+  a guest that loses the host owns everything; a thing the host retires goes on a guest
+  after the grace and not before, one a guest retires that the host owns goes on the
+  host, and a player joining afterwards sees neither, while a retirement whose number
+  names another authority's thing on the receiver leaves it be; 402 things' state arrives in several
   packets and matches; an update for a thing of another authority is refused. And
   `rac_demo/tests/sync.rs`, the whole demo: a host for three, two guests joining while
   it plays, the third spawning the level again as player 3; each walks its own way, and
   every peer ends with every hero where its player put him; the host's hero hurt on the
   host shows hurt on the guests; enemies are the nearest player's and targets the
-  host's, owned on the host alone.
+  host's, owned on the host alone; a crate the host broke before anyone joined, and one
+  a guest broke, are gone on all three peers.
 - **Not yet** (PLAN.md P1.21): entities spawned during play (shots, pickups) have no
   network id, so only those every peer spawns alike, such as a level's, are matched by
-  `SimId`, and retiring isn't sent (a crate the host broke still stands on a guest that
-  joined after); a hit on another peer's thing isn't
+  `SimId`; a hit on another peer's thing that doesn't retire it isn't
   sent to its owner, which sees it only if its own simulation of the shooter lands it;
   a correction slides over one tick rather than being smoothed; packets aren't limited
   to players nearby, as sm64coopdx's are to its level and area.

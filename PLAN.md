@@ -236,6 +236,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-11-04 | **Co-op in the demo:** the host is player 1, the guest player 2; they must run the same build with the same movement profile, guns and gun level (a digest in the handshake), and each keeps their own camera setting, sent in the handshake. During a session the pause menu doesn't stop the game and sends neutral input, and Moves and Camera can't change. A peer that leaves is dropped and the other plays on alone. UDP port 26450 by default. |
 | 2026-11-26 | **D7, replacing 2026-10-15's profile per game: one hero with the best of both games.** One controller and one movement profile hold every move either game has, the moves granted as items included (2026-10-12). Where the games' rules differ, the hero takes the one that plays better, so a quirk of UYA's that DL smooths over goes: first, chained rails ride on into the next rail as DL's do, where UYA's hero stops at a rail's end and gets back on 8 ticks later. Where the numbers differ, the owner picks (§5, Open). Every value is still read from the code of the game it comes from, which its comment names; the research keeps both games' values. The profile stays RON, so a project reusing the kit can retune it, but the kit ships one, and `--moves` goes. The camera setting stays the player's option: third person, lock-strafe and first person. |
 | 2026-11-27 | **One vendor, UYA's.** The kit has UYA's vendor (P1.10, P3.19) and no other; DL's vendor isn't read or built. |
+| 2026-11-28 | **State sync: a thing retired on any peer is retired on every peer**, not only on its owner's word (P1.21; `netcode.md`, "State sync"). The peer of the player who broke a crate sees the break most surely, as their hero and shots are exact there; waiting for the owner would leave the crate standing wherever the owner's copy of the shot missed. Receivers wait 20 ticks first, so their own simulation's break, with its blast and pickups, usually comes before. |
 
 ## 6. Roadmap
 
@@ -700,7 +701,11 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     (`flow.rs`). Up to eight players (`MAX_PLAYERS`), each in colours of their own, 5 to
     8 starting behind 1 to 4 (`rac_demo::hero_spawn`); things whose state hasn't
     changed are sent every 30 ticks, not every tick. Checked headless on the whole demo
-    with three peers and with eight (`rac_demo/tests/sync.rs`).
+    with three peers and with eight (`rac_demo/tests/sync.rs`). Retiring across peers
+    (`rac_sim::Retiring`; `netcode.md`, "State sync", "Retiring"): a thing retired on any
+    peer goes on every peer after a grace of 20 ticks, and the host sends the list with
+    each roster, so a crate broken before a player joined is gone for them too. Heroes of
+    players not playing are `Absent`, and enemies and their shots leave them be.
   - Measured: with eight players walking, the host sent 437 kB in a second, mostly
     enemies relayed to every guest (`docs/netcode.md`, "What it costs").
   - Problem met: the heroes' and enemies' controllers keep their place in their own
@@ -714,18 +719,21 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     (`SyncSettings::join_timeout_ticks`). Then a host and two guests, the second
     joining as player 3 of 3, played two minutes on one machine with no errors.
   - To do, state sync: sending each guest only what is near its hero (interest
-    management), the next saving in the host's upload; network ids for entities
-    spawned during play (shots, pickups,
-    the arena's waves), and retiring across peers (a crate the host broke stands on a
-    guest that joined later); a hit on another peer's thing sent to its owner; smoothing
-    corrections; absent players' heroes still stand in the level, hidden, and enemies can
-    go after them.
+    management), the next saving in the host's upload; network ids for things spawned
+    during play (shots, pickups, nanotech orbs; the arena has no waves, its enemies are
+    the level's and respawn in place), which no peer syncs yet, so each peer's are its
+    own and a player joining sees none of those already lying about; a hit on another
+    peer's thing that doesn't retire it sent to its owner; smoothing corrections.
   - To do, rollback for more than two: `ggrs` sessions with a remote player per guest,
     whose inputs guests can't send each other directly relayed by the host through
     `rac_link`, up to four; the whole demo's sync test with four heroes, timed.
   - Next step: the owner's run on two or three machines (Co-op, "Co-op by" State sync,
     Players 3, Host a game; the others Join with the code), watching heroes, enemies and
-    crates; then network ids for things spawned during play.
+    crates, breaking crates before and after a guest joins; then network ids for things
+    spawned during play. The likely way: the spawner names what it spawns (a crate's
+    number and the pickup's place among its contents, a hero's slot and his shot's
+    count), so every peer's simulation, which spawns them anyway, names them alike, and
+    the owner's updates and retirements find them.
 - **Done when:**
   - The demo plays for 5–10 minutes with gamepad and KB+M, on Windows and Linux.
   - Remapped bindings persist.

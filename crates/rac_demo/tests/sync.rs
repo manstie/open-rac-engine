@@ -8,15 +8,15 @@ use bevy::{
     asset::AssetPlugin, ecs::system::RunSystemOnce, mesh::skinning::SkinnedMeshInverseBindposes,
     prelude::*, time::TimeUpdateStrategy,
 };
-use rac_combat::{Armory, Hitpoints};
+use rac_combat::{Armory, Crate, CrateKind, Destroyed, Hitpoints};
 use rac_demo::{
-    DemoGunLevel, DemoPlugin, DemoSettings, Enemy, hero_spawn, respawn_demo, spawn_demo,
+    DemoGunLevel, DemoPlugin, DemoSettings, Enemy, EnemyBody, hero_spawn, respawn_demo, spawn_demo,
 };
-use rac_hero::{Health, Hero, HeroProfile, HeroTuning};
+use rac_hero::{Health, Hero, HeroBody, HeroProfile, HeroTuning};
 use rac_input::{LocalPlayer, PlayerInput, PlayerInputs};
 use rac_link::{Answer, Host, Joiner, Link, MemoryNet, Terms};
 use rac_rig::RigLook;
-use rac_sim::{SimPlugin, SimTransform, TICK_HZ};
+use rac_sim::{SimId, SimPlugin, SimTransform, TICK_HZ};
 use rac_sync::{Authority, Owned, SyncSession, SyncSettings, start_sync};
 use std::{net::SocketAddr, time::Duration, time::Instant};
 
@@ -191,6 +191,119 @@ fn three_players_play_the_demo_by_state_sync() {
                 .iter(world)
                 .all(|(kind, owned)| *kind == Authority::Host && owned == is_host)
         );
+    }
+}
+
+/// The numbers of the bolt crates standing on this peer, in order.
+fn bolt_crates(app: &mut App) -> Vec<u32> {
+    let mut query = app.world_mut().query::<(&SimId, &Crate)>();
+    let mut crates: Vec<u32> = query
+        .iter(app.world())
+        .filter(|(_, kind)| kind.0 == CrateKind::Bolts)
+        .map(|(id, _)| id.get())
+        .collect();
+    crates.sort();
+    crates
+}
+
+/// Breaks this peer's crate numbered `id`, as its player's wrench would.
+fn break_crate(app: &mut App, id: u32) {
+    let world = app.world_mut();
+    let mut query = world.query::<(Entity, &SimId)>();
+    let target = query
+        .iter(world)
+        .find(|(_, of)| of.get() == id)
+        .map(|(entity, _)| entity)
+        .unwrap();
+    let player = world.resource::<LocalPlayer>().0;
+    world.write_message(Destroyed {
+        target,
+        player,
+        weapon: None,
+    });
+}
+
+/// A crate broken on one peer is gone on every peer, and on those who join after.
+#[test]
+fn a_crate_broken_on_any_peer_is_gone_on_every_peer() {
+    let net = MemoryNet::new(2, 0.0, 41);
+    let link = Link::new(net.endpoint(address(7000)));
+    let handshake = Host::new(link.clone(), terms(), Vec::new()).with_players(3);
+    let mut host = demo_app(0, 3);
+    start_sync(
+        host.world_mut(),
+        SyncSession::host(link, handshake, &[], SyncSettings::default()),
+    );
+    let crates = bolt_crates(&mut host);
+    assert!(crates.len() >= 2);
+    let mut peers = vec![host];
+    for _ in 0..5 {
+        step(&net, &mut peers, false);
+    }
+    // The host breaks one before anyone joins.
+    break_crate(&mut peers[0], crates[0]);
+    for _ in 0..5 {
+        step(&net, &mut peers, false);
+    }
+    assert_eq!(bolt_crates(&mut peers[0]), crates[1..]);
+    join(&net, &mut peers, 7001);
+    for _ in 0..60 {
+        step(&net, &mut peers, false);
+    }
+    assert_eq!(bolt_crates(&mut peers[1]), crates[1..]);
+    // A guest breaks the host's next: it goes on the host, and the next player to join
+    // sees neither.
+    break_crate(&mut peers[1], crates[1]);
+    for _ in 0..30 {
+        step(&net, &mut peers, false);
+    }
+    join(&net, &mut peers, 7002);
+    for _ in 0..60 {
+        step(&net, &mut peers, false);
+    }
+    for (peer, app) in peers.iter_mut().enumerate() {
+        assert_eq!(bolt_crates(app), crates[2..], "peer {peer}");
+    }
+}
+
+/// Enemies leave be the heroes of players not yet playing, who stand hidden at their
+/// starts: a hero put beside an enemy is gone for outside a session, and not by a host
+/// waiting for his player.
+#[test]
+fn enemies_leave_absent_players_heroes_be() {
+    for hosting in [false, true] {
+        let net = MemoryNet::new(2, 0.0, 43);
+        let mut app = demo_app(0, 3);
+        if hosting {
+            let link = Link::new(net.endpoint(address(7000)));
+            let handshake = Host::new(link.clone(), terms(), Vec::new()).with_players(3);
+            start_sync(
+                app.world_mut(),
+                SyncSession::host(link, handshake, &[], SyncSettings::default()),
+            );
+        }
+        let mut targets = Vec::new();
+        for _ in 0..30 {
+            let world = app.world_mut();
+            let mut enemies = world.query::<(&SimId, &EnemyBody)>();
+            let beside = enemies
+                .iter(world)
+                .min_by_key(|(id, _)| **id)
+                .map(|(_, body)| body.0.position + Vec3::X * 1.5)
+                .unwrap();
+            let mut heroes = world.query::<(&Hero, &mut HeroBody)>();
+            for (hero, mut body) in heroes.iter_mut(world) {
+                if hero.player == 1 {
+                    body.0.position = beside;
+                }
+            }
+            app.update();
+            net.advance();
+            let world = app.world_mut();
+            let mut enemies = world.query::<&EnemyBody>();
+            targets.extend(enemies.iter(world).filter_map(|body| body.0.target));
+        }
+        assert_eq!(targets.contains(&1), !hosting, "hosting {hosting}");
     }
 }
 

@@ -123,6 +123,15 @@ pub struct Retired {
     pub tick: u64,
 }
 
+/// Triggered on an entity as the simulation retires it ([`RetireExt::retire`]), before it
+/// goes: for plugins that must hear of what the simulation removes, as `rac_sync` tells
+/// the other peers. Entities despawned outside the simulation, a level cleared to spawn it
+/// again, don't trigger it.
+#[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retiring {
+    pub entity: Entity,
+}
+
 /// How the simulation removes entities.
 pub trait RetireExt {
     /// Despawns the entity, or, during a rollback session, disables it and its children
@@ -138,12 +147,16 @@ impl RetireExt for EntityCommands<'_> {
 
 /// [`RetireExt::retire`] as an entity command.
 pub fn retire(mut entity: EntityWorldMut) {
+    if entity.contains::<Retired>() {
+        return;
+    }
+    entity.trigger(|entity| Retiring { entity });
+    if entity.is_despawned() {
+        return;
+    }
     let world = entity.world();
     if world.get_resource::<RollbackWindow>().is_none() || !entity.contains::<SimId>() {
         entity.despawn();
-        return;
-    }
-    if entity.contains::<Retired>() {
         return;
     }
     let tick = world.get_resource::<SimTick>().map_or(0, |tick| tick.0);
@@ -618,6 +631,33 @@ mod tests {
         world.commands().entity(entity).retire();
         world.flush();
         assert!(world.get_entity(entity).is_err());
+    }
+
+    /// Observers hear of a retirement once, while the entity is still there to read.
+    #[test]
+    fn retiring_is_heard_once_before_the_entity_goes() {
+        #[derive(Resource, Default)]
+        struct Heard(Vec<u32>);
+        for window in [false, true] {
+            let mut app = app();
+            if window {
+                app.insert_resource(RollbackWindow);
+            }
+            app.init_resource::<Heard>().add_observer(
+                |retiring: On<Retiring>, ids: Query<&SimId>, mut heard: ResMut<Heard>| {
+                    heard
+                        .0
+                        .push(ids.get(retiring.entity).map_or(0, |id| id.get()));
+                },
+            );
+            let world = app.world_mut();
+            let entity = world.spawn(Counter(0)).id();
+            let number = world.get::<SimId>(entity).unwrap().get();
+            world.commands().entity(entity).retire();
+            world.commands().entity(entity).retire();
+            world.flush();
+            assert_eq!(world.resource::<Heard>().0, [number], "window {window}");
+        }
     }
 
     #[test]

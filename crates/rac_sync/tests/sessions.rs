@@ -5,7 +5,7 @@
 use bevy::{app::FixedMain, prelude::*};
 use rac_input::{PlayerInput, PlayerInputs};
 use rac_link::{Answer, Host, Joiner, Link, MemoryNet, Refusal, Terms};
-use rac_sim::{SimPlugin, SimSet, SimTransform};
+use rac_sim::{RetireExt, SimId, SimPlugin, SimSet, SimTransform};
 use rac_sync::{
     Authority, Avatar, Owned, SyncApp, SyncEvent, SyncPlugin, SyncSession, SyncSettings, start_sync,
 };
@@ -390,6 +390,100 @@ fn a_thing_whose_number_names_another_kind_of_thing_here_is_left_alone() {
         .unwrap();
     assert!(!owned);
     assert_eq!((count.0, transform.translation.x), (0, -50.0));
+
+    // Nor is it retired when the host's thing of that number is.
+    let id = guest_numbered(guest, Authority::Nearest, -10.0);
+    let gone = numbered(host, id);
+    host.world_mut().commands().entity(gone).retire();
+    host.world_mut().flush();
+    steps(
+        &net,
+        &mut peers,
+        2 * LATENCY as usize + settings().gone_grace_ticks as usize + 5,
+    );
+    assert!(things(&mut peers[1], Authority::Nearest) == 2);
+}
+
+/// The number of the guest's `authority` thing beyond `x` (to the left).
+fn guest_numbered(app: &mut App, authority: Authority, x: f32) -> u32 {
+    let mut query = app
+        .world_mut()
+        .query::<(&SimId, &Authority, &SimTransform)>();
+    query
+        .iter(app.world())
+        .find(|(_, of, transform)| **of == authority && transform.translation.x < x)
+        .map(|(id, ..)| id.get())
+        .unwrap()
+}
+
+/// The entity numbered `id`.
+fn numbered(app: &mut App, id: u32) -> Entity {
+    let mut query = app.world_mut().query::<(Entity, &SimId)>();
+    query
+        .iter(app.world())
+        .find(|(_, of)| of.get() == id)
+        .map(|(entity, _)| entity)
+        .unwrap()
+}
+
+/// How many things of `authority` stand here.
+fn things(app: &mut App, authority: Authority) -> usize {
+    let mut query = app.world_mut().query::<&Authority>();
+    query
+        .iter(app.world())
+        .filter(|of| **of == authority)
+        .count()
+}
+
+/// Retires this peer's first thing of `authority`, as its simulation would.
+fn retire(app: &mut App, authority: Authority) {
+    let world = app.world_mut();
+    let mut query = world.query::<(Entity, &Authority)>();
+    let entity = query
+        .iter(world)
+        .find(|(_, of)| **of == authority)
+        .map(|(entity, _)| entity)
+        .unwrap();
+    world.commands().entity(entity).retire();
+    world.flush();
+}
+
+#[test]
+fn a_thing_retired_on_any_peer_goes_on_every_peer_and_for_who_joins_later() {
+    let net = MemoryNet::new(LATENCY, 0.0, 8);
+    let mut peers = vec![hosted(&net, 3)];
+    joined(&net, &mut peers, 7001);
+    steps(&net, &mut peers, 10);
+    let grace = settings().gone_grace_ticks as usize;
+
+    // The host retires its own thing: the guest keeps its copy through the grace, in
+    // which its own simulation might have retired it too, then retires it.
+    retire(&mut peers[0], Authority::Host);
+    steps(&net, &mut peers, LATENCY as usize + 2);
+    assert_eq!(things(&mut peers[1], Authority::Host), 1);
+    steps(&net, &mut peers, grace);
+    assert_eq!(things(&mut peers[1], Authority::Host), 0);
+
+    // The guest retires what the host owns, the thing beside the host's hero: it goes
+    // there too, whoever owns it.
+    assert!(!thing(&mut peers[1], Authority::Nearest).1);
+    retire(&mut peers[1], Authority::Nearest);
+    steps(&net, &mut peers, LATENCY as usize + grace + 2);
+    assert_eq!(things(&mut peers[0], Authority::Nearest), 0);
+
+    // A player joining now never sees either: the host's list reaches it with the roster.
+    joined(&net, &mut peers, 7002);
+    steps(
+        &net,
+        &mut peers,
+        settings().roster_every as usize + grace + 2 * LATENCY as usize + 2,
+    );
+    let joiner = &mut peers[2];
+    assert_eq!(things(joiner, Authority::Host), 0);
+    assert_eq!(things(joiner, Authority::Nearest), 0);
+    for slot in 0..3 {
+        assert_eq!(things(joiner, Authority::Player(slot)), 1);
+    }
 }
 
 /// The count of the `index`th thing of `authority`, in spawn order.

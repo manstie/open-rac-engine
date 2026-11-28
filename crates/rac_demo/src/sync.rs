@@ -6,7 +6,7 @@
 //! and crates are the host's. Heroes and enemies send where they are and what they are
 //! doing (the controllers' state keeps their place, so their `SimTransform` alone would be
 //! put back), heroes their health and targets their hit points. Heroes of players not
-//! playing are hidden.
+//! playing are hidden, and enemies don't see them ([`Absent`]).
 
 use bevy::prelude::*;
 use rac_combat::Hitpoints;
@@ -25,7 +25,10 @@ pub(crate) fn plugin(app: &mut App) {
         .sync_part_of::<HeroBody, WireHero>()
         .sync_part_of::<EnemyBody, WireEnemy>()
         // Before `FixedPreUpdate`, where the others' updates are taken.
-        .add_systems(FixedFirst, claim.run_if(resource_exists::<SyncSession>))
+        .add_systems(
+            FixedFirst,
+            (claim.run_if(resource_exists::<SyncSession>), mark_absent),
+        )
         .add_systems(Update, hide_absent.run_if(resource_exists::<SyncSession>));
 }
 
@@ -179,6 +182,29 @@ fn claim(
     }
     for entity in &targets {
         commands.entity(entity).insert(Authority::Host);
+    }
+}
+
+/// A hero whose player isn't playing a state-sync game, yet or any longer: he stands
+/// hidden at his start, and enemies leave him be.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Absent;
+
+/// Marks the heroes of slots no one plays as [`Absent`], and none outside a session.
+fn mark_absent(
+    session: Option<Res<SyncSession>>,
+    heroes: Query<(Entity, &Hero, Has<Absent>)>,
+    mut commands: Commands,
+) {
+    for (entity, hero, marked) in &heroes {
+        let absent = session.as_ref().is_some_and(|session| {
+            !u8::try_from(hero.player).is_ok_and(|slot| session.present(slot))
+        });
+        if absent && !marked {
+            commands.entity(entity).insert(Absent);
+        } else if marked && !absent {
+            commands.entity(entity).remove::<Absent>();
+        }
     }
 }
 
