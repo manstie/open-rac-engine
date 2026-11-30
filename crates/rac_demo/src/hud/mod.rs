@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 pub mod clock;
+pub mod game_text;
 pub mod sights;
 pub mod vendor_screen;
 
@@ -36,8 +37,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Bolts, DemoEntity};
 pub use clock::{BoltCount, HelpPhase, HudClock, HudTimings, Seen, Showing};
+pub use game_text::{FontPage, GameFont, GameGlyph};
 pub use sights::{SightImages, SightsClock};
-pub use vendor_screen::{ScreenMesh, VendorScreenLayout, VendorScreenParts, vendor_words};
+pub use vendor_screen::{
+    ScreenMesh, VendorScreenArt, VendorScreenLayout, VendorScreenParts, vendor_words,
+};
 
 /// The bundled layout.
 pub const HUD_RON: &str = include_str!("../../assets/hud.ron");
@@ -540,6 +544,7 @@ impl Plugin for HudPlugin {
         app.init_resource::<HudLayout>()
             .init_resource::<VendorScreenLayout>()
             .init_resource::<VendorScreenParts>()
+            .init_resource::<VendorScreenArt>()
             .add_systems(Startup, sights::paint_sight_images)
             .add_systems(
                 Update,

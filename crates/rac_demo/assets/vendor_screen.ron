@@ -56,9 +56,9 @@
     bolts: (at: (0.8, 0.606), align: Right, scale: 1.0),
     buy: (at: (0.3, 0.895), align: Centre, scale: 1.0),
     exit: (at: (0.7, 0.895), align: Centre, scale: 1.0),
-    // The demo's: what the row is, in the description's panel (UYA's description, 0x480026,
-    // 0.36 wide).
-    details: (at: (0.125, 0.18), size: (0.36, 0.3), scale: 0.85),
+    // What the row is, in the description's panel (0x480026: 0.36 by 0.32, scale 1), its
+    // top left where the Florana screenshots have it. Lines starting below it are cut off.
+    details: (at: (0.118, 0.16), size: (0.36, 0.32), scale: 1.0),
     // Where the row's gun turns (0x48001E).
     picture: (at: (0.707, 0.334), size: (0.35, 0.35), colour: (0x80, 0x80, 0x80, 0x80)),
     // The rows' icons, in the HUD's placeholder icons: the row's at 0x48001F, 0.07 wide;
@@ -73,5 +73,48 @@
         frame: (0.105, 0.135),
         frame_width: 0.004,
         ammo: (shape: Bar, colour: (1.0, 0.8, 0.4), mark: "AMMO"),
+    ),
+    // "You're maxed out!" (0x48002B), in the price's place.
+    maxed: (at: (0.5, 0.562), align: Centre, scale: 1.0),
+    // The game's own words, pictures and icons, when the app gives them
+    // (`VendorScreenArt`; weapons.md, "The vendor's words, font, pictures and icons").
+    game: (
+        // Text numbers: "Cost:", ✕ BUY, △ EXIT, "You're maxed out!", a rounds row's
+        // "Ammo", buy-all's title and description, then bought and too few bolts.
+        cost: 0x8F5,
+        buy: 0x8CC,
+        exit: 0x100,
+        maxed: 0x8CD,
+        ammo: 0x178,
+        buy_all: 0xBF0,
+        buy_all_about: 0x135A,
+        thanks: 0x17A,
+        short: 0x17B,
+        // Buy-all's picture (image 0x29), and the ammo icon it and the strip show.
+        buy_all_picture: 40,
+        ammo_icon: 0xED41,
+        // The bold font for the lines, the demi for the description; a line's height in
+        // the font's pixels; the description's words' shadow [the demo's, from the
+        // Florana screenshots].
+        line_font: 0,
+        details_font: 1,
+        line_height: 15.0,
+        shadow: Some((1.0, (0, 0, 0, 0x60))),
+        // Colour codes 0x09-0x0F (the table at 0x1D6500): blue, green, purple, the
+        // highlight, then black.
+        colours: (
+            (0x70, 0x70, 0xE0, 0x80),
+            (0x40, 0xA0, 0x40, 0x80),
+            (0xA0, 0x60, 0xA0, 0x80),
+            (0xE0, 0xE0, 0xE0, 0x80),
+            (0, 0, 0, 0x80),
+            (0, 0, 0, 0x80),
+            (0, 0, 0, 0x80),
+        ),
+        // The bolt icons: by the bolts (0x480020) and before the price (0x480021).
+        icons: [
+            (id: 0xED26, at: (0.865, 0.575), size: (0.07, 0.086), with_price: false),
+            (id: 0xED26, at: (0.48, 0.558), size: (0.021, 0.026), with_price: true),
+        ],
     ),
 )

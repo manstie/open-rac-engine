@@ -284,6 +284,27 @@ pub struct WeaponDef {
     /// What it draws to aim by.
     #[serde(default)]
     pub sight: Sight,
+    /// How the game's screens name and show it, as the game's numbers for an app with the
+    /// disc to look up; `None` where they aren't read.
+    #[serde(default)]
+    pub art: Option<GunArt>,
+}
+
+/// A gun's texts, pictures and icon as the game numbers them (`weapons.md`, "The vendor's
+/// words, font, pictures and icons"): its weapon rows' +0x04, +0x3E, +0xD4, +0xD6 and
+/// +0x38.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GunArt {
+    /// Each level's name and description, V1 first: text numbers.
+    pub names: Vec<u32>,
+    pub about: Vec<u32>,
+    /// The vendor's picture of it, of its Mega level and of its ammo: the vendor's image
+    /// numbers, from 0.
+    pub picture: u16,
+    pub mega_picture: u16,
+    pub ammo_picture: u16,
+    /// Its icon: a HUD image id.
+    pub icon: u16,
 }
 
 /// What a gun draws to aim by (`weapons.md`, "Aim indicators"), for a HUD: the game's

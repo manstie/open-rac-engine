@@ -29,6 +29,25 @@ impl DiscReader for DiscImage {
     }
 }
 
+impl DiscImage {
+    /// The program the disc boots, unpacked from its stub.
+    pub fn boot_program(&mut self) -> Result<rac_formats::elf::Program, String> {
+        let boot = SystemCnf::read(&mut self.0)
+            .map_err(|error| error.to_string())?
+            .boot;
+        let entry = self
+            .0
+            .find(&boot)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("the disc has no {boot}"))?;
+        let bytes = self
+            .0
+            .read_file(&entry)
+            .map_err(|error| error.to_string())?;
+        rac_formats::elf::unpack(&bytes).map_err(|error| error.to_string())
+    }
+}
+
 /// The image at `path`, if it's `release`. A disc of the same game in a build we don't
 /// know is refused with a warning: every address we use belongs to one build.
 fn open_as(path: &Path, release: Release) -> Option<DiscImage> {

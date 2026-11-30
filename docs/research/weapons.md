@@ -452,9 +452,60 @@ in the low byte and 0x80 for opaque: the screen's amber is (0xFF, 0xCC, 0x66), g
     (0x1E76B0, 0x1E76B4 and the flags 0x1DB0C0 and 0x1439FD in the vendor's mode, Veldin
     savestate) over the 311.37. Drawn that way, Veldin's table's sprites lie on the
     frame in the Florana screenshots to a pixel or two.
-- Not read: the bones' poses, parts 54's and 64's images, the 16-bit image ids (icons)
-  and where their images live, the icon strip's icons, the font, and the gun's picture (a
-  3D model drawn into the panel).
+- Not read: the bones' poses and parts 54's and 64's images.
+
+### The vendor's words, font, pictures and icons [code, data, UYA NTSC, 2026-11-28]
+
+- **The words** are the game's text table: 16-byte entries `{offset, id, -1, 0xFFFF}`
+  (offsets from the table's start) then NUL-ended strings. Each level's gameplay file
+  holds one (help messages, header +0x10, offsets from the entries), and the HUD WAD (the
+  eighth global header, the one with "BE_HW3D") holds the whole game's at +0x1838, eight
+  sector ranges, uncompressed, one a language (the first US English on UYA NTSC: 4,509
+  texts). Wrench's `UyaHudWadHeader` names its other ranges. Bytes: 0x01 a line break;
+  0x08 back to the text's colour and 0x09–0x0F colours from a table (0x0C the highlight,
+  (0xE0, 0xE0, 0xE0)); 0x10–0x19 the buttons ✕ ○ △ □ L1 R1 L2 R2, the left and the right
+  stick; 0x80 then a byte b is glyph 0x7F + b (0x80 0x03 ©, 0x80 0x3E …); the rest ASCII.
+- **What the screen says** (`vendor_screen_update`, 0x4BEED8, from the row's weapon row at
+  its level, 0x417810): the title +0x04 and description +0x3E; a Mega row's from the
+  level-5 row; a rounds row's title "%s-%s" of +0x04 and text 0x178 ("Ammo"); buy-all
+  0xBF0 and 0x135A; the memory-card rows 0x1807 or 0x1808 and 0x17FA or 0x18CF. Fixed:
+  "Cost:" 0x8F5, ✕ BUY 0x8CC, △ EXIT 0x100, "You're maxed out!" 0x8CD, the prompt 0x856,
+  bought 0x17A ("THANK YOU"), too few bolts 0x17B.
+- **The picture** (widget 0x48001E, an image widget) is a flat 128 × 128 picture, the
+  gun drawn on the ring backdrop, image id n being the HUD WAD's vendor image n − 1
+  (+0x20E8, 70 ranges, PIF images: "2FIP", width +8, height +0xC, format +0x10 0x13, a
+  CSM1 256-colour palette from +0x20, the pixels from +0x420). A gun's is its row's +0xD4
+  plus 1 (the Mega row's differs), its ammo's +0xD6 plus 1, buy-all's 0x29, the card
+  rows' 0x2D and 0x2E. It streams in a moment after the row is picked (seen on Florana).
+- **The icons** are the level's HUD sprites, 16-bit ids (a row's +0x38, the bolt 0xED26,
+  ammo 0xED41, the card row 0x755D; libuya's `SpriteTex_Hud` names some). A level's data
+  header (`DataHeader`) holds them: the HUD header at +0x18 and its banks at +0x20 and
+  +0x28 (the second WAD-compressed on Veldin). The header: counts (u16 ids, u16 frames),
+  then offsets of four tables: ids (8 bytes: id, frames, first frame), frames (u16
+  palette, u16 texture), palettes (an offset in bank 1, with bit 31 set; 0x400 bytes,
+  CSM1) and textures (an offset, bit 31 set, a u16, log₂ width and height); +0x34 the
+  textures in bank 0 (89 on Veldin), the rest in bank 1 after the palettes. 8-bit, mostly
+  32 × 32 grey shapes the screen tints. Checked by drawing Veldin's 218 frames.
+- **The font** (`text_draw`, 0x40DBE0; window 0x40EE10) is in the boot program's data:
+  two fonts, bold and demi, chosen by `font_select` (0x40D548) from tables at 0x1D55D0
+  (headers 0x144440 and 0x14A840), 0x1D55D8 (glyphs 0x143E44 and 0x14A244, 190 of 8
+  bytes) and 0x1D55E0 (kerning 0x144434 and 0x14A834). A header: palette and texture
+  counts (+0, +1), 16 pages (texture, palette) from +0x10, the palettes' and textures'
+  formats (+0x30, +0x40: 0x14 4-bit, 0x13 8-bit), the textures' log₂ sizes (+0x50), the
+  palettes' and textures' offsets from the header (+0x90, +0xD0), loaded to the GS as is
+  (0x40D310). Both: a 256 × 128 4-bit texture of letters and a 64 × 64 8-bit one of the
+  buttons. A glyph: word 0 the page (bits 0–3), its kerning list (bits 4–15, a word index;
+  pairs of next character, adjustment in quarter pixels, an end flag), u (16–24) and the
+  left bearing (25–31, quarter pixels rounded to 4); word 1 v (0–8), the y offset (9–16,
+  signed, quarter pixels), height (17–22), width (23–28) and spacing (29–31, quarter
+  pixels rounded to 4). Glyphs below 0x20 (the buttons) aren't tinted. The colour table
+  (0x1D6500) starts with the text's colour.
+- **A text window** (0x40EE10; a record of top, bottom, left, right, then the pen's x,
+  its y, and the line height at +0x10) clips what it draws to its box, from its top to
+  3 pixels below its bottom (0x4C20A8), skips lines above the top and stops at the first
+  line starting below the bottom. So a description too long for its box is cut off: the
+  Mega rows' (gun, mods, then "The Mega version...") run to 12 lines where the box holds
+  about 9 [code].
 
 ### The vendor moby [code, data, UYA NTSC, 2026-11-26]
 
@@ -3115,14 +3166,27 @@ profiles' `gun` section):
     [the kit's]. The discount is 9/10 of guns and upgrades, rounded down (`vendor_price`
     [code]). A vendor of kind `GoingCommando` lists GC's five on sale, owned, free or
     priced. The demo plays as if every level were played.
-  - Not done: the read-the-memory-card row (the app sets the shop instead) and the
-    Holo Shield Glove's early sale by a story flag.
+  - Items sold early are the shop's `early` list, which the app sets: UYA's Holo Shield
+    Glove while its story flag is set.
+  - Not done: the read-the-memory-card row (the app sets the shop instead).
 - **The vendor's screen** (`rac_demo::hud::vendor_screen`, P3.19, 2026-11-27): Veldin's
   widget table's frame (the disc's HW3D meshes, or the demo's outlines), panels and
-  words in their places; the row's gun turning in the picture panel (the disc's model,
-  or the rig's placeholder); the rows' icons along the strip, the picked one framed, and
-  its icon by the price, in the HUD's placeholder icons; the HUD hidden meanwhile. The
-  words and font are the demo's.
+  words in their places; the rows' icons along the strip, the picked one framed, and its
+  icon by the price; the HUD hidden meanwhile.
+  - With the disc (2026-11-28; `VendorScreenArt`, filled by `openrac/src/vendor_art.rs`):
+    the game's words as "The vendor's words, font, pictures and icons" gives them (the
+    guns' text and picture numbers in `uya_weapons.ron`'s `art`), drawn glyph by glyph
+    in the game's fonts as `text_draw` places them (`hud::game_text`), the bold for the
+    lines and the demi for the description; the row's picture; Veldin's icons tinted the
+    words' amber, and the bolt icons by the bolts and the price. "You're maxed out!" takes
+    the price's place on a full gun or buy-all at 0, as on Florana [seen].
+  - Without it: the demo's words in the UI's font, the row's gun turning in the picture
+    panel (the rig's model) and the HUD's placeholder icons.
+  - The description's box is 0x480026's 0.36 × 0.32, its top left at (0.118, 0.16) as on
+    Florana; an over-long description is cut off as the game's window cuts it (below).
+  - [the demo's]: the count and confirm questions, said in the demo's words; the words'
+    line height (15) and shadow, judged against the Florana screenshots; greedy wrapping
+    where the game evens out a short last line (0x40EE10).
 - **Their sounds** (`rac_combat::pickups::PickupSound`, P1.10, 2026-10-30), by "Their
   sounds" [code]: the kit sends one as a crate breaks or blows, a fuse or the doubler
   beeps (on UYA's frames), a bolt (with its coin's value), ammo or a nanotech orb

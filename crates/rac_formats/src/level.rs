@@ -283,31 +283,46 @@ pub struct DataHeader {
     /// level loads: palettes, small mipmaps, and the textures the GS keeps for the whole
     /// level.
     pub gs_ram: (u32, u32),
+    /// The HUD's sprites: their header and two banks of palettes and textures, each
+    /// (offset, size), maybe WAD-compressed (`hud::Sprites`).
+    pub hud: (u32, u32),
+    pub hud_banks: [(u32, u32); 2],
 }
 
 impl DataHeader {
     /// Bytes to read for [`DataHeader::read`] and [`DataHeader::read_dl`].
     pub const SIZE: usize = 0x80;
 
-    /// UYA's: the core header at +0x08, the GS RAM image at +0x10 and the core at +0x48.
+    /// UYA's: the core header at +0x08, the GS RAM image at +0x10, the HUD's header at
+    /// +0x18 and banks at +0x20 and +0x28, and the core at +0x48.
     pub fn read(bytes: &[u8]) -> Result<Self, FormatError> {
         let image = Image::new(bytes, 0);
+        let pair = |at: u32| -> Result<(u32, u32), FormatError> {
+            Ok((image.u32(at)?, image.u32(at + 4)?))
+        };
         Ok(Self {
-            core_header: (image.u32(0x08)?, image.u32(0x0C)?),
+            core_header: pair(0x08)?,
             core: image.u32(0x48)?,
-            gs_ram: (image.u32(0x10)?, image.u32(0x14)?),
+            gs_ram: pair(0x10)?,
+            hud: pair(0x18)?,
+            hud_banks: [pair(0x20)?, pair(0x28)?],
         })
     }
 
     /// DL's: UYA's table with one more pair at +0x08 (the level's code), so the core
-    /// header is at +0x10, the GS RAM image at +0x18 and the core at +0x50
-    /// (`dl_level_load_core`, which copies the table's first 0x70 bytes).
+    /// header is at +0x10, the GS RAM image at +0x18, the HUD's at +0x20 to +0x30 and the
+    /// core at +0x50 (`dl_level_load_core`, which copies the table's first 0x70 bytes).
     pub fn read_dl(bytes: &[u8]) -> Result<Self, FormatError> {
         let image = Image::new(bytes, 0);
+        let pair = |at: u32| -> Result<(u32, u32), FormatError> {
+            Ok((image.u32(at)?, image.u32(at + 4)?))
+        };
         Ok(Self {
-            core_header: (image.u32(0x10)?, image.u32(0x14)?),
+            core_header: pair(0x10)?,
             core: image.u32(0x50)?,
-            gs_ram: (image.u32(0x18)?, image.u32(0x1C)?),
+            gs_ram: pair(0x18)?,
+            hud: pair(0x20)?,
+            hud_banks: [pair(0x28)?, pair(0x30)?],
         })
     }
 }
@@ -982,7 +997,7 @@ pub(crate) mod disc_tests {
     use std::fs::File;
     use std::io::BufReader;
 
-    pub(crate) struct Disc(rac_iso::Disc<BufReader<File>>);
+    pub(crate) struct Disc(pub(crate) rac_iso::Disc<BufReader<File>>);
 
     impl DiscReader for Disc {
         fn read(&mut self, offset: u64, len: usize) -> Result<Vec<u8>, FormatError> {

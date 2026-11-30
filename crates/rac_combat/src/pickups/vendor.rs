@@ -45,8 +45,8 @@
 //! his ring is open or he waits on a vendor; the menu closing as he dies. UYA's prompt
 //! also waits for any help message to go, which the kit's HUD times [simplified]. The app
 //! fills the [`VendorShop`] (UYA reads it from the save and the memory card, whose row the
-//! kit hasn't); the Holo Shield Glove's early sale by a story flag (0x14271D) isn't
-//! modelled [simplified].
+//! kit hasn't [simplified]), the Holo Shield Glove's early sale by a story flag (0x14271D)
+//! included, as [`VendorShop::early`].
 
 use bevy::prelude::*;
 use rac_hero::{Hero, HeroBody, HeroMotion, HeroState};
@@ -98,6 +98,9 @@ pub struct VendorShop {
     /// Going Commando guns, by item number, that his GC save made free in the GC list
     /// (`loyalty_flags` 0x02–0x20).
     pub free: Vec<u16>,
+    /// Items on sale before their level is played, by item number: UYA sells the Holo
+    /// Shield Glove (0x67) so while a story flag (0x14271D) is set.
+    pub early: Vec<u16>,
 }
 
 impl Default for VendorShop {
@@ -107,6 +110,7 @@ impl Default for VendorShop {
             challenge: false,
             discount: false,
             free: Vec::new(),
+            early: Vec::new(),
         }
     }
 }
@@ -129,11 +133,12 @@ impl VendorShop {
         self
     }
 
-    /// Whether `item` is on sale (`item_for_sale`, 0x4175C8): in challenge mode, or once
-    /// its level is played; never for a negative one. An item the table doesn't name is
-    /// always on sale [the kit's own, for armories other than UYA's].
+    /// Whether `item` is on sale (`item_for_sale`, 0x4175C8): in challenge mode, while it's
+    /// sold early, or once its level is played; never for a negative one. An item the
+    /// table doesn't name is always on sale [the kit's own, for armories other than
+    /// UYA's].
     pub fn sells(&self, item: u16, tuning: &VendorTuning) -> bool {
-        if self.challenge {
+        if self.challenge || self.early.contains(&item) {
             return true;
         }
         match tuning.stock.iter().find(|&&(listed, _)| listed == item) {
@@ -1477,6 +1482,17 @@ mod tests {
         assert!(guns(&challenge).iter().any(|name| name == "RY3NO"));
         // An item the table doesn't name is always on sale.
         assert!(VendorShop::at_level(1).sells(0x999, &tuning));
+        // The Holo Shield Glove, sold early by the story's flag, before Tyhrranosis (9).
+        assert!(
+            !guns(&phoenix)
+                .iter()
+                .any(|name| name == "Holo Shield Glove")
+        );
+        let early = VendorShop {
+            early: vec![0x67],
+            ..phoenix.clone()
+        };
+        assert!(guns(&early).iter().any(|name| name == "Holo Shield Glove"));
     }
 
     #[test]

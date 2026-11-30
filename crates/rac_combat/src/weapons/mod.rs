@@ -37,7 +37,7 @@ use crate::{CombatTuning, Destroyed, HitReaction, Hitpoints, Hostile, Hurtbox, S
 pub use aim::GunTarget;
 pub use arsenal::{Arsenal, Hand, Landing, LevelUp, OwnedGun, Sights};
 pub use def::{
-    Armory, Crosshair, FireMode, Mark, Mods, Scope, Showing, Sight, WeaponDef, WeaponId,
+    Armory, Crosshair, FireMode, GunArt, Mark, Mods, Scope, Showing, Sight, WeaponDef, WeaponId,
 };
 pub use fire::{Afflict, GunInput, Hit, Outcome, View};
 pub use ring::{OpenRing, QuickSelect, RingRules};

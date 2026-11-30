@@ -25,6 +25,7 @@ mod options;
 mod screen_parts;
 mod settings;
 mod shot_models;
+mod vendor_art;
 
 use anyhow::{Context, Result};
 // Named imports: the Bevy prelude's `ContextExt` would clash with anyhow's `Context`.
@@ -293,9 +294,11 @@ fn main() -> Result<AppExit> {
         .insert_resource(shot_models::DiscRopeModels(read.rope_models))
         .insert_resource(read.effect_textures)
         .insert_resource(read.screen_parts)
+        .insert_resource(read.vendor_art)
         .add_systems(
             bevy::prelude::Startup,
             (
+                vendor_art::register_vendor_art,
                 hero_model::register_disc_models,
                 gun_models::register_disc_guns,
                 shot_models::register_disc_shots,
@@ -364,6 +367,8 @@ struct FromDisc {
     gun_sounds: Option<gun_sounds::DiscGunSounds>,
     /// The vendor's frame; empty for the demo's own.
     screen_parts: rac_demo::hud::VendorScreenParts,
+    /// The vendor's screen's words, fonts, pictures and icons.
+    vendor_art: vendor_art::DiscVendorArt,
 }
 
 /// The hero's animations, models and guns from the user's discs in `folder`: from UYA his
@@ -459,6 +464,10 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
             Default::default()
         }
     };
+    let (vendor_art, problems) = vendor_art::read(&mut disc);
+    for problem in problems {
+        warn!("couldn't read {problem} from {}", path.display());
+    }
     let gun_sounds = match gun_sounds::import(&mut disc, &core, hero_anims::LEVEL) {
         Ok(sounds) => Some(sounds),
         Err(error) => {
@@ -519,6 +528,7 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         effect_textures,
         gun_sounds,
         screen_parts,
+        vendor_art,
     }
 }
 

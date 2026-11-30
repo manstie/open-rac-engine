@@ -15,6 +15,8 @@
 //! - [`level`]: UYA's table of contents and level files, down to the moby classes.
 //! - [`gameplay`]: a level's gameplay file: its grind paths so far.
 //! - [`hw3d`]: UYA's screen meshes, the sprites of its menus and HUD.
+//! - [`hud`]: UYA's texts, the vendor's pictures and a level's HUD sprites.
+//! - [`font`]: UYA's two fonts, from the boot program.
 //! - [`sound`]: 989snd sound banks, the moby classes' sound tables and the SPU's ADPCM.
 //!
 //! Bad data gives a [`FormatError`], never a panic: users' discs can be damaged or of a
@@ -22,8 +24,10 @@
 
 pub mod armor;
 pub mod elf;
+pub mod font;
 pub mod gadget;
 pub mod gameplay;
+pub mod hud;
 pub mod hw3d;
 pub mod image;
 pub mod level;

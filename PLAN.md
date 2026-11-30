@@ -41,8 +41,8 @@ plugins for game mash-ups, with a demo app around it.
   (P1.7), and melee for both games (P1.8).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
-  and bolt bank (P1.10), the vendor's screen laid out as UYA's with its frame from the
-  disc (P3.19); a HUD on UYA's timings with the crosshairs, lock-on reticle and
+  and bolt bank (P1.10), the vendor's screen as UYA's, with its frame, words, fonts,
+  pictures and icons from the disc (P3.19); a HUD on UYA's timings with the crosshairs, lock-on reticle and
   Flux scope (P1.12). Their effects and sounds are placeholders made in code, or the
   game's own with a UYA disc (P1.13, P3.13, P3.18).
 - **The rig** (P1.17) has UYA's hero's skeleton. He wears the open blocky model or, from
@@ -524,17 +524,17 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     demo's is a pedestal with a screen that fades as the game's does, and its HUD words
     the prompt at the top in the middle, as UYA's. What it sells follows the world's
     `VendorShop`: the stock by levels played (Veldin's table in `pickups.ron`), challenge
-    mode, the former Gadgetron employee's 9/10, and the GC list (a vendor of kind
-    `GoingCommando`) with the guns a GC save made free; the app sets the shop, and the
-    demo's has every level played.
+    mode, the former Gadgetron employee's 9/10, the GC list (a vendor of kind
+    `GoingCommando`) with the guns a GC save made free, and items sold early (the Holo
+    Shield Glove's story flag); the app sets the shop, and the demo's has every level
+    played.
   - Not done: the bank's drops scaled by bolts per active minute (its gate 0x1D6714 by
     the killed moby's +0xB0 isn't understood), the challenge multiplier and the XP bank
     (0x142698); every moby slot taken as free in the debris cap [simplified]; expired
     bolts banked [placeholder]; the hero's armor (UYA scales his damage by it, 1.0 to
     0.2); the help measure's areas; Triangle closing a help message, and voiced help. The
-    vendor's read-the-memory-card row (the app sets the shop instead) and the Holo Shield
-    Glove's early sale by a story flag [simplified]. The vendor's screen's art from the
-    disc is P3.19's. The kit has UYA's vendor only (§5, 2026-11-27).
+    vendor's read-the-memory-card rows: the app sets the shop instead [simplified]. The
+    kit has UYA's vendor only (§5, 2026-11-27).
   - Next step: move the enemies' bolt and nanotech drops and the hero's `Bolts`
     (`rac_demo/src/drops.rs`) here.
 - [x] **P1.11** Demo enemies (`rac_demo/src/enemy/`, `assets/enemies.ron`), the demo's
@@ -840,29 +840,27 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     placed: the 0x5B glows of 0x31DF08, 0x3492A8, 0x3CB998 and 0x3CC4F0, and which kit
     parts the flagged 0x0F calls at 0x2FAAC8 and 0x3D7100 are (`effects.md`, "Importing
     them" 3).
-- [~] **P3.19** The vendor's screen from the disc, UYA's (`weapons.md`, "The vendor's
-  screen").
+- [x] **P3.19** The vendor's screen from the disc, UYA's (`weapons.md`, "The vendor's
+  screen", "The vendor's words, font, pictures and icons" and "In the kit").
   - Done: the screen (`rac_demo::hud::vendor_screen`, `assets/vendor_screen.ron`): a
-    wash over the view and a 4:3 screen with Veldin's widget table's frame, panels and
-    words in their places, the demo's words. The frame is UYA's "BE_HW3D" meshes
-    (`rac_formats::hw3d`, read from the eighth global WAD by `openrac/src/screen_parts.rs`),
-    painted once into an image; without the disc, the demo's outlines. Seen on Xvfb
-    both ways; the meshes' placing matches the Florana screenshots
-    (`uyantsc-florana-vendor.sh`, kept in `cache/pcsx2/vendor-shots/`).
+    wash over the view and a 4:3 screen with Veldin's widget table's frame, panels, words
+    and icons in their places, the HUD hidden meanwhile. With the disc
+    (`openrac/src/vendor_art.rs` fills `VendorScreenArt`): the frame from UYA's
+    "BE_HW3D" meshes (`rac_formats::hw3d`); the game's words (`rac_formats::hud`'s
+    texts, the guns' text numbers in `uya_weapons.ron`'s `art`) in its two fonts
+    (`rac_formats::font`, drawn by `hud::game_text` as `text_draw` places glyphs); the
+    row's picture from the HUD WAD; Veldin's HUD icons, tinted; an over-long description
+    (the Mega rows') cut off at its box as the game's text window cuts it. Without it, the
+    demo's outlines, words, turning model and placeholder icons. Seen on Xvfb both ways and
+    against the Florana screenshots (`uyantsc-florana-vendor.sh`, kept in
+    `cache/pcsx2/vendor-shots/`; `kitdemo-vendor-open.orin` opens the demo's).
   - Bevy blends the UI in linear light and the GS in sRGB; `linear_alpha` raises the
-    alphas so the wash and panels leave as much of the view showing as the game's.
-    The row's gun turns in the picture panel (the rig's model, the disc's or the
-    placeholder, drawn by a camera of the screen's own into an image,
-    `RigGuns::spawn_at_rest`); the rows' icons run along the strip with the picked one
-    framed, and its icon stands by the price, in the HUD's placeholder icons; the HUD
-    hides while the screen shows. Seen on Xvfb with the disc.
-  - Not done, the disc's art only: the icons' images (16-bit image ids, the row's +0x38
-    and 0xED26, not traced; the strip is drawn by 0x4BD8B8 or 0x4BEB70); the game's font
-    and words (Veldin's text table at 0x1DFD40, not found on the disc); the ring backdrop
-    behind the gun; the HW3D bones' poses and parts 54's and 64's textures (no vendor
-    part uses them).
-  - Next step: find where the text table at `*0x1DFD40` is loaded from (search the
-    unpacked Veldin level data for "Activate Vendor"), then the icons' image ids.
+    alphas so the wash, panels and words leave as much of the view showing as the
+    game's.
+  - Not done: the memory-card rows' screens (the kit has no such rows), the Phoenix's
+    "Test Weapon In VR Arena", the game's even wrapping of a short last line
+    (0x40EE10), the count and confirm questions in the game's words (not read), and the
+    HW3D bones' poses (no vendor part has one).
 
 ### Phase 7: Release
 
