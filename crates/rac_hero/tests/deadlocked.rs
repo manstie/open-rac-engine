@@ -219,35 +219,25 @@ fn an_early_second_press_double_jumps_on_the_11th_tick_in_deadlocked_and_the_15t
 }
 
 #[test]
-fn strafing_sideways_jumps_instead_of_flipping_in_deadlocked() {
-    // moves-2, rows 387 and 717: L2 with the stick to the left or back, then X, is a
-    // standing jump that keeps moving the stick's way at the walk's 7.25 u/s.
+fn with_deadlockeds_numbers_the_hero_keeps_uyas_moves() {
+    // DL's own walk never flips while strafing and never crouches ("Deadlocked's moves");
+    // the hero does both as UYA's whichever game's numbers he has (PLAN D7).
     let mut rig = Rig::new(HeroProfile::dl());
-    let left = input(Some([-127, 0]), &[Action::Strafe], &[]);
-    rig.ticks(30, &left);
+    rig.ticks(30, &input(Some([-127, 0]), &[Action::Strafe], &[]));
     rig.tick(&input(Some([-127, 0]), &[Action::Strafe], &[Action::Jump]));
-    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Standing));
-    rig.ticks(10, &left);
-    assert!(
-        (rig.hero.velocity.x + 7.25).abs() < 0.01,
-        "{}",
-        rig.hero.velocity
-    );
+    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Flip));
 
-    // UYA flips.
-    let mut rig = Rig::new(HeroProfile::uya());
-    rig.tick(&input(Some([-127, 0]), &[Action::Strafe], &[Action::Jump]));
+    let mut rig = Rig::new(HeroProfile::dl());
+    rig.ticks(20, &input(None, &[Action::Crouch], &[]));
+    assert_eq!(rig.hero.state, HeroState::Crouch);
+    let mut rig = Rig::new(HeroProfile::dl());
+    rig.tick(&input(Some([-127, 0]), &[Action::Crouch], &[Action::Jump]));
     assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Flip));
 }
 
 /// A fully held standing jump while strafing with `stick` held, then a second jump press
-/// `early` ticks before the first tick on the ground; the state that tick leaves him in.
-/// Held fully, the jump comes down too fast for a late press to double jump.
-fn jump_again_on_landing(profile: HeroProfile, stick: [i8; 2], early: usize) -> HeroState {
-    landed_again(profile, stick, early).hero.state
-}
-
-/// [`jump_again_on_landing`]'s rig, on the first tick on the ground.
+/// `early` ticks before the first tick on the ground: the rig on that tick. Held fully,
+/// the jump comes down too fast for a late press to double jump.
 fn landed_again(profile: HeroProfile, stick: [i8; 2], early: usize) -> Rig {
     let jump = input(Some(stick), &[Action::Strafe], &[Action::Jump]);
     let hold = input(Some(stick), &[Action::Strafe, Action::Jump], &[]);
@@ -273,55 +263,6 @@ fn landed_again(profile: HeroProfile, stick: [i8; 2], early: usize) -> Rig {
         });
     }
     rig
-}
-
-#[test]
-fn deadlocked_flips_only_as_a_strafing_jump_lands() {
-    // flip-1: strafing double jumps landed into flips on presses up to 7 frames old; one 9
-    // frames old walked, and the next press jumped. The walk's own jump never flips.
-    for early in [0, 3, 7] {
-        assert_eq!(
-            jump_again_on_landing(HeroProfile::dl(), [-127, 0], early),
-            HeroState::Jump(JumpKind::Flip),
-            "{early} ticks early"
-        );
-    }
-    assert_eq!(
-        jump_again_on_landing(HeroProfile::dl(), [-127, 0], 8),
-        HeroState::Jump(JumpKind::Standing)
-    );
-    // UYA's walk flips anyway.
-    assert_eq!(
-        jump_again_on_landing(HeroProfile::uya(), [-127, 0], 8),
-        HeroState::Jump(JumpKind::Flip)
-    );
-    // flip-2: strafing forward lands into a jump.
-    assert_eq!(
-        jump_again_on_landing(HeroProfile::dl(), [0, 127], 3),
-        HeroState::Jump(JumpKind::Standing)
-    );
-}
-
-#[test]
-fn deadlocked_has_no_crouch() {
-    // Its code never enters the crouch: crouch held stands, and crouch, the stick and a
-    // jump together are a run jump, where UYA flips straight from idle (crouchflip-1,
-    // take 7).
-    let crouch = input(None, &[Action::Crouch], &[]);
-    let crouch_flip = input(Some([-127, 0]), &[Action::Crouch], &[Action::Jump]);
-    let mut rig = Rig::new(HeroProfile::dl());
-    rig.ticks(20, &crouch);
-    assert_eq!(rig.hero.state, HeroState::Idle);
-    let mut rig = Rig::new(HeroProfile::dl());
-    rig.tick(&crouch_flip);
-    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Run));
-
-    let mut rig = Rig::new(HeroProfile::uya());
-    rig.ticks(20, &crouch);
-    assert_eq!(rig.hero.state, HeroState::Crouch);
-    let mut rig = Rig::new(HeroProfile::uya());
-    rig.tick(&crouch_flip);
-    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Flip));
 }
 
 // --- Melee ------------------------------------------------------------------------------

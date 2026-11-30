@@ -486,9 +486,6 @@ pub struct HeroMotion {
     stick_newest: usize,
     /// Ticks of braking done since the stick was released.
     stop_ticks: u32,
-    /// Ground ticks since a jump-type move last landed, in which a jump can still flip
-    /// (`strafe.landing_window`).
-    landed_ticks: u32,
     jump: JumpBlock,
     take_off_height: f32,
     double_jumped: bool,
@@ -649,7 +646,6 @@ impl HeroMotion {
             stick_angles: [0.0; STICK_HISTORY],
             stick_newest: 0,
             stop_ticks: 0,
-            landed_ticks: u32::MAX,
             jump: JumpBlock::default(),
             take_off_height: position.y,
             double_jumped: false,
@@ -1219,8 +1215,6 @@ pub fn step(
         }
         _ => ground_tick(hero, input, &stick, wish, profile),
     }
-    // Counted before the move, so a landing this tick leaves 0 for the next.
-    hero.landed_ticks = hero.landed_ticks.saturating_add(1);
 
     follow_rail_in_air(hero, &stick, wish, profile, world);
     move_hero(hero, &stick, profile, world);
@@ -1416,13 +1410,10 @@ fn move_hero(
     hero.ground = None;
     hero.height_above_ground = height_above_ground(world, hero.position);
 
-    // DL looks for no walls (`wall_jump.enabled`).
-    if profile.wall_jump.enabled
-        && matches!(
-            state,
-            HeroState::Jump(JumpKind::Standing | JumpKind::Run | JumpKind::Wall)
-        )
-        && let Some(wall) = detect_wall(hero, profile, world)
+    if matches!(
+        state,
+        HeroState::Jump(JumpKind::Standing | JumpKind::Run | JumpKind::Wall)
+    ) && let Some(wall) = detect_wall(hero, profile, world)
     {
         hero.wall = Some(wall);
         hero.wall_ticks =
@@ -1435,11 +1426,6 @@ fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, profile: &HeroProf
     let horizontal = hero.horizontal_velocity();
     let landing_from_long_jump = hero.state == HeroState::Jump(JumpKind::Long);
     let landing_from_fall = hero.state == HeroState::Fall;
-    // A jump pressed now can still flip (`strafe.landing_window`); the long jump skids
-    // instead.
-    if matches!(hero.state, HeroState::Jump(_) | HeroState::DoubleJump) && !landing_from_long_jump {
-        hero.landed_ticks = 0;
-    }
     hero.ground = Some(ground);
     hero.velocity.y = 0.0;
     hero.speed = match hero.state {
@@ -1511,7 +1497,7 @@ fn ground_tick(
             air_tick(hero, input, stick, wish, profile);
             return;
         }
-        if free && crouch_held(input, profile) {
+        if free && crouch_held(input) {
             hero.set_state(HeroState::Crouch);
         } else {
             if hero.charge_skid && free {
@@ -1562,20 +1548,15 @@ fn ground_tick(
     if hero.state != HeroState::Crouch && hero.jump_press.within(jump_buffer) {
         // With crouch held and the stick just pushed to a side or back, a jump is a flip;
         // so is one while strafing with the stick well over to a side or back; otherwise
-        // it is a jump (UYA 0x502368). DL's walk doesn't flip while strafing, but a jump
-        // pressed as one lands still does, in both games (UYA 0x503B68, DL 0x6A45F0).
+        // it is a jump (UYA 0x502368). (DL's walk flips only as a jump lands, 0x6A45F0;
+        // UYA's flip covers that, as 0x503B68 does in UYA.)
         let side = flip_side(hero, wish_direction);
         let window = jump_buffer + profile.flip.crouch.press_gap;
         let crouch_flip = crouch_flip_due(hero, input, side, window, profile);
         let strafe = &profile.strafe;
-        let landing = hero.landed_ticks < strafe.landing_ticks
-            && hero.jump_press.within(strafe.landing_window);
         hero.jump_press.used = true;
         if crouch_flip
-            || (hero.strafing
-                && (strafe.flips || landing)
-                && stick.magnitude > strafe.flip_stick
-                && side != StrafeSide::Forward)
+            || (hero.strafing && stick.magnitude > strafe.flip_stick && side != StrafeSide::Forward)
         {
             start_flip(hero, wish_direction, stick, side, profile);
         } else {
@@ -1591,7 +1572,7 @@ fn ground_tick(
         return;
     }
 
-    if crouch_held(input, profile) || hero.state == HeroState::Crouch {
+    if crouch_held(input) || hero.state == HeroState::Crouch {
         let long = &profile.long_jump;
         // A crouch under way brakes and turns before anything takes him out of it, as the
         // game runs a state's update before its transitions: so a jump or flip from it,
@@ -1634,7 +1615,7 @@ fn ground_tick(
             air_tick(hero, input, stick, wish, profile);
             return;
         }
-        if crouch_held(input, profile) {
+        if crouch_held(input) {
             if !crouching {
                 hero.set_state(HeroState::Crouch);
                 hero.speed = crouch_entry_speed(hero, walk);
@@ -1981,10 +1962,8 @@ fn crouch_entry_speed(hero: &HeroMotion, walk: &WalkProfile) -> f32 {
     along.min(walk.crouch_entry_cap)
 }
 
-/// Crouch held, in a game whose hero crouches. DL's doesn't: its code reads the button
-/// where UYA's crouches, then ignores it (`walk.crouches`).
-fn crouch_held(input: &PlayerInput, profile: &HeroProfile) -> bool {
-    profile.walk.crouches && input.held(Action::Crouch)
+fn crouch_held(input: &PlayerInput) -> bool {
+    input.held(Action::Crouch)
 }
 
 /// UYA's flip from a crouch (0x502ED8, 0x502368): crouch held, the stick to a side or
@@ -1998,7 +1977,7 @@ fn crouch_flip_due(
     window: u32,
     profile: &HeroProfile,
 ) -> bool {
-    crouch_held(input, profile)
+    crouch_held(input)
         && side != StrafeSide::Forward
         && hero.jump_press.within(window)
         && hero.stick_press.within(window)
@@ -2982,7 +2961,7 @@ fn try_catch_zip_line(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn 
             HeroState::Fall | HeroState::Jump(_) | HeroState::DoubleJump
         );
     let zip = &profile.zip_line;
-    if !zip.enabled || !may || hero.no_zip_ticks > 0 {
+    if !may || hero.no_zip_ticks > 0 {
         return;
     }
     let hands = hero.position + Vec3::Y * zip.hands_up;
@@ -3269,10 +3248,9 @@ fn surface_tick(
         air_tick(hero, input, stick, wish, profile);
         return;
     }
-    // DL's surface states have no dive (`swim.dives`).
     let window = swim.dive_press_window;
     let fast_pressed = hero.crouch_press.within(window) || hero.strafe_press.within(window);
-    if swim.dives && (hero.melee_press.within(window) || (idle && fast_pressed)) {
+    if hero.melee_press.within(window) || (idle && fast_pressed) {
         hero.melee_press.used = true;
         hero.crouch_press.used = true;
         hero.strafe_press.used = true;
@@ -3752,7 +3730,7 @@ fn jump_transition(
         JumpKind::Standing | JumpKind::Run | JumpKind::Long | JumpKind::Heli
     ) && t < crouch.early_before_tick
         && hero.ground.is_some()
-        && crouch_held(input, profile)
+        && crouch_held(input)
         && hero.stick_press.within(crouch.early_window)
     {
         let side = flip_side(hero, wish.normalize_or_zero());
@@ -3760,11 +3738,10 @@ fn jump_transition(
             return Some(Transition::Flip(side));
         }
     }
-    // A crouch early in a jump makes it a long jump (UYA; DL ignores it, 0x6A3D88).
+    // A crouch early in a jump makes it a long jump (UYA's; DL's ignores it, 0x6A3D88).
     let long = &profile.long_jump;
     if matches!(kind, JumpKind::Standing | JumpKind::Run)
         && hero.abilities.heli_pack
-        && profile.walk.crouches
         && t < long.from_jump_before_tick
         && hero.crouch_press.within(long.crouch_window)
         && hero.horizontal_velocity().length() > long.min_speed

@@ -2,8 +2,9 @@
 //!
 //! It runs the hero kit's demo. If the user's own UYA or R&C3 disc is in the discs folder,
 //! the hero plays Ratchet's animations read from it, holds and hears its guns, and Ratchet's
-//! own model can be chosen in the menus, as can the game he moves like. The roadmap lives in `PLAN.md` at the
-//! repository root.
+//! own model can be chosen in the menus. The hero moves by the numbers of the game whose
+//! disc is there: DL's with only a DL or Gladiator disc, else UYA's. The roadmap lives in
+//! `PLAN.md` at the repository root.
 
 // Release builds are a Windows GUI program, so starting the game opens no console window
 // beside it (`attach_parent_console` brings the log back in a terminal). Debug builds keep
@@ -20,7 +21,6 @@ mod gun_sounds;
 mod hero_anims;
 mod hero_model;
 mod menu;
-mod moves;
 mod options;
 mod screen_parts;
 mod settings;
@@ -79,10 +79,6 @@ struct Args {
     /// one saved in the settings, which the menus change.
     #[arg(long, value_name = "NAME")]
     model: Option<String>,
-    /// Which game the hero moves like: `uya` (the default) or `dl`, or a movement profile's
-    /// RON file. Overrides the one saved in the settings, which the menus change.
-    #[arg(long, value_name = "GAME|FILE")]
-    moves: Option<String>,
     /// Whose guns the hero carries: `uya` (the default) or `dl`, Deadlocked's read so far.
     #[arg(long, value_name = "GAME")]
     guns: Option<String>,
@@ -172,20 +168,6 @@ fn main() -> Result<AppExit> {
         })
         .transpose()?;
 
-    let moves = match &args.moves {
-        Some(choice) => (choice.clone(), moves::load(choice)?),
-        None => {
-            let choice = settings.hero_moves.as_deref().unwrap_or(moves::DEFAULT);
-            match moves::load(choice) {
-                Ok(profile) => (choice.to_owned(), profile),
-                Err(error) => {
-                    warn!("the saved movement profile can't be used, so UYA's applies: {error:#}");
-                    (moves::DEFAULT.to_owned(), moves::load(moves::DEFAULT)?)
-                }
-            }
-        }
-    };
-
     let (wgpu_settings, started_backend) = options::renderer_settings(settings.display.backend);
     let mut app = App::new();
     app.add_plugins(
@@ -247,8 +229,6 @@ fn main() -> Result<AppExit> {
         Some("dl") => rac_combat::Armory::dl(),
         Some(other) => anyhow::bail!("{other:?} isn't a game with guns: uya or dl"),
     })
-    .insert_resource(rac_hero::HeroTuning(moves.1))
-    .insert_resource(moves::ChosenMoves(moves.0))
     .insert_resource(FlowOptions {
         skip_menu: args.demo
             || replay.is_some()
@@ -281,6 +261,9 @@ fn main() -> Result<AppExit> {
         app.insert_resource(InputSource::replay(recording));
     }
     let read = from_disc(&args.discs);
+    let numbers = hero_numbers(read.uya_disc, read.dl_disc);
+    info!("the hero moves by {}'s numbers", numbers.name);
+    app.insert_resource(rac_hero::HeroTuning(numbers));
     if let Some(animations) = read.animations {
         app.insert_resource(animations);
     }
@@ -369,13 +352,30 @@ struct FromDisc {
     screen_parts: rac_demo::hud::VendorScreenParts,
     /// The vendor's screen's words, fonts, pictures and icons.
     vendor_art: vendor_art::DiscVendorArt,
+    /// Whether a UYA or R&C3 disc was found, read or not.
+    uya_disc: bool,
+    /// Whether a DL or Gladiator disc was found, read or not.
+    dl_disc: bool,
+}
+
+/// The hero's numbers by the discs found: DL's with only a DL or Gladiator disc, else
+/// UYA's, the kit's default and the game the controller is built on (PLAN.md D7).
+fn hero_numbers(uya_disc: bool, dl_disc: bool) -> rac_hero::HeroProfile {
+    if dl_disc && !uya_disc {
+        rac_hero::HeroProfile::dl()
+    } else {
+        rac_hero::HeroProfile::uya()
+    }
 }
 
 /// The hero's animations, models and guns from the user's discs in `folder`: from UYA his
 /// animations, suits, multiplayer skins and guns with their sounds, from DL its skins.
 fn from_disc(folder: &std::path::Path) -> FromDisc {
     let mut read = from_uya(folder);
-    read.models.extend(from_dl(folder));
+    if let Some(skins) = from_dl(folder) {
+        read.models.extend(skins);
+        read.dl_disc = true;
+    }
     read
 }
 
@@ -389,7 +389,10 @@ fn from_uya(folder: &std::path::Path) -> FromDisc {
         );
         return FromDisc::default();
     };
-    read_uya(&path, disc)
+    FromDisc {
+        uya_disc: true,
+        ..read_uya(&path, disc)
+    }
 }
 
 /// What [`from_uya`] reads, from `disc` at `path`.
@@ -529,6 +532,7 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         gun_sounds,
         screen_parts,
         vendor_art,
+        ..FromDisc::default()
     }
 }
 
@@ -563,12 +567,10 @@ fn guns(
 
 /// The skins from a DL NTSC-U or Gladiator PAL disc, if one is in `folder`. Both hold the
 /// same skins, so one is enough.
-fn from_dl(folder: &std::path::Path) -> Vec<hero_model::Imported> {
-    let Some((path, mut disc)) = discs::find_any(folder, &discs::DL) else {
-        return Vec::new();
-    };
+fn from_dl(folder: &std::path::Path) -> Option<Vec<hero_model::Imported>> {
+    let (path, mut disc) = discs::find_any(folder, &discs::DL)?;
     let skins = hero_model::import_dl(&mut disc, hero_model::DL_SUITS);
-    imported(hero_model::DL_SUITS, skins, &path)
+    Some(imported(hero_model::DL_SUITS, skins, &path))
 }
 
 /// The models of `suits` that were read, with a warning for each that wasn't.
@@ -629,6 +631,20 @@ fn exit_after_frames(
 }
 
 /// Reads the real discs: `OPENRAC_SOURCE_DIR` names the folder of the user's disc images.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hero_takes_deadlockeds_numbers_only_from_a_dl_disc_alone() {
+        use rac_hero::HeroProfile;
+        assert_eq!(hero_numbers(false, true), HeroProfile::dl());
+        assert_eq!(hero_numbers(true, true), HeroProfile::uya());
+        assert_eq!(hero_numbers(true, false), HeroProfile::uya());
+        assert_eq!(hero_numbers(false, false), HeroProfile::uya());
+    }
+}
+
 #[cfg(test)]
 mod disc_tests {
     use super::*;

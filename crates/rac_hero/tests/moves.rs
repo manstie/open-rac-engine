@@ -112,21 +112,16 @@ fn shaft(material: Material) -> Rig {
 }
 
 #[test]
-fn deadlocked_never_wall_jumps() {
-    // "Deadlocked's moves": DL's code never enters state 17, even off wall-jump surfaces.
-    for material in [Material::Solid, Material::WallJump] {
-        let mut rig = shaft(material);
-        rig.profile = HeroProfile::dl();
-        let press = input(None, &[], &[Action::Jump]);
-        for _ in 0..90 {
-            rig.tick(&press);
-            assert_ne!(
-                rig.hero.state,
-                HeroState::Jump(JumpKind::Wall),
-                "{material:?}"
-            );
-        }
-    }
+fn with_deadlockeds_numbers_the_hero_still_wall_jumps() {
+    // DL's code never enters state 17; the hero wall jumps as UYA's whichever game's
+    // numbers he has, and the level's walls decide where (PLAN D7).
+    let mut rig = shaft(Material::Solid);
+    rig.profile = HeroProfile::dl();
+    let press = input(None, &[], &[Action::Jump]);
+    rig.tick(&press);
+    rig.until(30, &press, |hero| {
+        hero.state == HeroState::Jump(JumpKind::Wall)
+    });
 }
 
 #[test]
@@ -1102,18 +1097,13 @@ fn catch(rig: &mut Rig) {
 }
 
 #[test]
-fn deadlocked_has_no_zip_lines() {
-    // "Deadlocked's moves": DL's code has no catch, and its state 118 is the death fall.
+fn with_deadlockeds_numbers_the_hero_still_catches_zip_lines() {
     let mut rig = zip_lines(vec![cable(
         Vec3::new(0.0, 2.2, 0.0),
         Vec3::new(0.0, 2.2, -90.0),
     )]);
     rig.profile = HeroProfile::dl();
-    rig.tick(&input(None, &[], &[Action::Jump]));
-    for _ in 0..90 {
-        rig.tick(&input(None, &[Action::Jump], &[]));
-        assert_ne!(rig.hero.state, HeroState::ZipLine);
-    }
+    catch(&mut rig);
 }
 
 #[test]
@@ -1328,15 +1318,12 @@ fn the_surface_swim_averages_a_little_over_3_u_s() {
 }
 
 #[test]
-fn deadlocked_swims_on_the_surface_without_diving() {
-    // "Deadlocked's swimming": DL's surface states have no dive.
+fn the_hero_dives_with_deadlockeds_numbers_too() {
+    // DL's surface states have no dive; the hero's do, as UYA's (PLAN D7).
     let mut rig = floating();
     rig.profile = HeroProfile::dl();
-    for buttons in [&[Action::Melee][..], &[Action::Crouch], &[Action::Strafe]] {
-        rig.tick(&input(None, &[], buttons));
-        rig.ticks(5, &idle());
-        assert_eq!(rig.hero.state, HeroState::SurfaceIdle, "{buttons:?}");
-    }
+    rig.tick(&input(None, &[], &[Action::Melee]));
+    assert_eq!(rig.hero.state, HeroState::UnderwaterSwim);
 }
 
 #[test]

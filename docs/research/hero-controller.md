@@ -386,8 +386,8 @@ the side-change timers at + 0x608.
   The trace's corrections went in the same day: the stop that waits for him to face the
   camera, and the standing jump.
 - `rac_hero::lock_on`: a `LockOn` component on each hero, `lock_on::update` each tick, and
-  the camera turn in `FollowCamera`. The profile's `lock_on` section holds the search;
-  `dl.ron` turns it off (`lock_on.enabled`), as DL's campaign.
+  the camera turn in `FollowCamera`. The profile's `lock_on` section holds the search,
+  UYA's in both profiles: the hero locks on whichever game's numbers he has.
   - **[simplified]** The kit's sight line stops 0.75 u short of the target's middle,
     because the kit's targets can be solid, and a line into one would always be blocked.
     The game's ray probably ignores objects.
@@ -616,13 +616,8 @@ the states 7, 9–18, 27 and a few scripted ones, the double jump among them).
   standing and run jumps.
 - UYA's walk flips anyway while strafing, so there the landing flip only adds a second
   frame to press in; in Deadlocked it is the only flip.
-- **In the kit:** `strafe.landing_window` and `landing_ticks` (8 and 2 in both profiles):
-  the first two ground ticks after a jump-type move lands (`HeroMotion`'s `landed_ticks`)
-  stand for the game's landed jump state. Tested in `rac_hero/tests/deadlocked.rs`.
-  **[simplified]** The re-jump that doesn't flip is the walk's (run jump by the stick, not
-  by the speed and its angle to the facing), and Deadlocked's lock-strafe and first-person
-  conditions are left out: they need a gun in hand, which the kit's hero has had since
-  P1.9 (`HeroMotion::gun`), so they can go in now.
+- **In the kit:** no landing flip of its own. The hero flips from a strafe as UYA's does,
+  which covers every landing flip, so the landing window adds nothing (PLAN D7).
 
 #### The crouch flip [code, verified on UYA NTSC, 2026-10-15]
 
@@ -1779,8 +1774,12 @@ from frame 11, and the return after 28 frames, or death with no health.
 
 ## Charge boots (state 125) [code, then verified on DL NTSC, 2026-10-12]
 
-UYA's hero code on Veldin has no charge-boots state, so they were read in Deadlocked's
-(DreadZone Station; addresses in `re/SCUS-97465/symbols.toml`). DL multiplies its literals
+Both games have the charge boots; UYA gives them later in the game [reported by the
+owner, 2026-11-30]. UYA's hero code on Veldin has no charge-boots state, so they were read
+in Deadlocked's (DreadZone Station; addresses in `re/SCUS-97465/symbols.toml`). That
+missing state was once taken to mean UYA had no charge boots; it only means Veldin's
+build lacks the state, and UYA's own is still to be read, from a savestate in a level
+after the boots are given (PLAN RE.3). DL multiplies its literals
 by `frame_dt` at run time, so the values below are per second as written; frame counts
 are at 60 Hz.
 
@@ -2502,9 +2501,8 @@ transitions, side by side with UYA's.
   where UYA skips 129 and 80.
 - **Wading** is UYA's, as state 114 ("Wading").
 - **Not read in DL:** drowning.
-- **In the kit:** `dl.ron`'s `swim` keeps UYA's numbers, which DL's code matches, with
-  `dives: false`. Tested in `rac_hero/tests/moves.rs`
-  (`deadlocked_swims_on_the_surface_without_diving`).
+- **In the kit:** `dl.ron`'s `swim` keeps UYA's numbers, which DL's code matches, and the
+  hero dives as UYA's.
 
 ## Wading (UYA state 117, DL 114) [code, UYA NTSC and DL NTSC, 2026-10-23; untraced]
 
@@ -2784,8 +2782,8 @@ The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
   never glides: its own flag is set for good ("Deadlocked's moves").
 - **Grinding** needs the grind boots: `hero_find_rail` checks a global flag
   (0x142CAE) before looking for a rail. **Zip lines need no item.**
-- **The charge boots** are DL's gadget 0x11, above. The jumps, double jump, wall jump,
-  ledges and flips need no item.
+- **The charge boots** are DL's gadget 0x11, above; UYA's item is not read yet. The jumps,
+  double jump, wall jump, ledges and flips need no item.
 
 ## Differences between the games
 
@@ -2818,7 +2816,7 @@ functions in the same order, with the literals scaled by `frame_dt` at run time.
 | Diving | Square from the surface | none: DL's surface states don't dive [code] |
 | Default camera | follow (third person) | lock-strafe |
 | Standing jump animation frames (peak, land, game land) | 18, 30, 12 | 18, 27, 19 |
-| Charge boots | no charge state in Veldin's code | state 125, read in DL's code |
+| Charge boots | yes, given later in the game; not read (Veldin's code has no charge state) | state 125, read in DL's code |
 | Everything else read so far | identical | identical |
 
 - **Read the same in DL's code** (2026-10-15; addresses in `re/SCUS-97465/symbols.toml`):
@@ -2940,21 +2938,21 @@ Read in DL's code on 2026-10-20 (`re/SCUS-97465/symbols.toml`), and traced in
   1 lock-strafe, 2 first person) follows a byte per player at 0x171DE0, which follows the
   option word per player at 0x1711D0 (`hero_camera_type_update`, 0x68BBA0).
 
-### In the kit: a profile per game
+### In the kit: a profile of numbers per game
 
-The controller is shared; each game is a RON profile of numbers
-(`crates/rac_hero/assets/uya.ron` and `dl.ron`, `HeroProfile::dl()`), plus switches where
-the games' rules differ (`strafe.flips`, `walk.crouches`, `wall_jump.enabled`,
-`zip_line.enabled`, `swim.dives`). With
-`walk.crouches` off, the
-crouch button still throws the wrench and taps the charge boots, as DL's R1 does, but never
-crouches, so the crouch flips and the long and heli jumps can't start. DL's barred glide is
-`Abilities::heli_pack` off, which a DL game sets; the demo turns every ability on (PLAN.md
-section 5, 2026-10-12). `dl.ron` holds DL's values from the table
-above, and UYA's where DL's code isn't read yet, marked in its comments. A test
-(`deadlocked_differs_from_uya_only_where_the_games_do`) lists the fields that differ, and
-`crates/rac_hero/tests/deadlocked.rs` checks the DL traces' walk, jumps, double jump,
-strafe jump, landing flip and missing crouch. The app chooses with `--moves uya|dl|FILE` or the menus' Moves button.
+The controller is UYA's, with DL's moves added (PLAN D7); each game is a RON profile of
+numbers (`crates/rac_hero/assets/uya.ron` and `dl.ron`, `HeroProfile::dl()`). No profile
+turns a move off: the crouch, its flips, the long and heli jumps, the strafe's flips, the
+wall jump, zip lines, the dive and lock-on are UYA's in both, and the level decides where
+they can be used (walls marked `Material::WallJump`, its zip lines). The rules DL's code
+has of its own are still fields in the profiles until the owner picks between them (PLAN
+§5, Open). DL's barred glide is `Abilities::heli_pack` off, which a DL game sets; the demo
+turns every ability on (PLAN.md section 5, 2026-10-12). `dl.ron` holds DL's values from the
+table above, and UYA's where DL's code has none or isn't read yet, marked in its comments.
+A test (`deadlocked_differs_from_uya_only_where_the_games_do`) lists the fields that
+differ, and `crates/rac_hero/tests/deadlocked.rs` checks the DL traces' walk, jumps, double
+jump and strafe jump. The app takes DL's numbers when the only disc it finds is DL's or
+Gladiator's, and UYA's otherwise.
 
 - **`HeroPlayerConstants`** is a block of per-second constants, pointed to by
   hero+0x2EEC, that Gladiator and DL carry. Its values are identical in both:

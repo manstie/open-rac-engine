@@ -6,9 +6,10 @@
 //! from (`docs/research/hero-controller.md` and its status labels).
 //!
 //! Each game has its own profile, so where the games differ (Deadlocked walks faster than
-//! UYA and its double jump is lower) only the numbers change, not the controller.
-//! [`BUNDLED`] lists the ones that ship with the kit; any other RON file of the same shape
-//! loads with [`HeroProfile::from_ron`].
+//! UYA and its double jump is lower) only the numbers change, not the controller, whose
+//! moves are the same with either (PLAN.md D7). An app picks the profile of the game whose
+//! disc it has. [`BUNDLED`] lists the ones that ship with the kit; any other RON file of
+//! the same shape loads with [`HeroProfile::from_ron`].
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -197,10 +198,6 @@ pub struct WalkProfile {
     pub turn_slow_per_radian: f32,
     pub turn_stall_stick: f32,
     pub turn_stall_degrees: f32,
-    /// Whether holding crouch crouches. UYA's does; DL's code never enters the crouch, so
-    /// there the button only throws the wrench and taps the charge boots, and the moves
-    /// that start from a crouch (the crouch flip, the long and heli jumps) never happen.
-    pub crouches: bool,
     pub crouch_brake: f32,
     /// The downward push the ground gets every tick, as a speed (u/s): collision cancels
     /// it, but a crouch starts slower for it (`crouch_entry_cap` caps that speed).
@@ -379,16 +376,8 @@ pub struct StrafeProfile {
     /// The stick is back within this of straight back, tested before the sides; left,
     /// right and forward are each 45° either side.
     pub back_degrees: f32,
-    /// Whether a jump from a strafing walk can flip. UYA's walk flips; DL's computes the
-    /// flip and then always jumps, so there a strafing jump is a standing jump.
-    pub flips: bool,
     /// A jump is a flip only with the stick past this and not pushed forward.
     pub flip_stick: f32,
-    /// A jump pressed within `landing_window` ticks, on one of the first `landing_ticks`
-    /// ground ticks after a jump-type move lands, flips while strafing whatever `flips`
-    /// says: both games check it as a jump lands, and it is DL's only flip.
-    pub landing_window: u32,
-    pub landing_ticks: u32,
     /// Strafing backwards, which walks backwards, needs the stick past this.
     pub back_stick: f32,
     /// With the stick let go a strafe keeps walking, braking, until he faces within this
@@ -403,9 +392,6 @@ pub struct StrafeProfile {
 /// "Lock-on").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LockOnProfile {
-    /// Whether the pair picks a target at all. UYA's does; DL's campaign never sets one,
-    /// though both triggers still strafe (`hero-controller.md`, "Deadlocked's lock-on").
-    pub enabled: bool,
     /// Which target: scored as the wrench's aim is, around the camera's direction, or
     /// failing that around his facing.
     pub aim: AimProfile,
@@ -473,9 +459,6 @@ pub struct GlideProfile {
 /// The wall jump and how walls are found (`hero-controller.md`, "Wall jump").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WallJumpProfile {
-    /// Whether the hero wall jumps at all. UYA's does; DL's code keeps the state but never
-    /// enters it, and looks for no walls.
-    pub enabled: bool,
     pub params: JumpParams,
     /// The target heights off a wall-jump surface.
     pub surface_height_min: f32,
@@ -741,9 +724,6 @@ pub struct GrindChain {
 /// works per tick, as in the game.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZipLineProfile {
-    /// Whether the hero catches cables at all. UYA's does; DL's has no zip lines (its
-    /// state 118 is the death fall).
-    pub enabled: bool,
     /// The hands, `hands_up` above the feet, catch a cable whose nearest point is within
     /// `reach` of them horizontally and `reach_vertical` vertically, with the hands at
     /// most `below` under it and less than `above` over it.
@@ -776,9 +756,6 @@ pub struct ZipLineProfile {
 /// tick, as in the game; speeds are u/s.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SwimProfile {
-    /// Whether the surface states dive. UYA's do; DL's code has no dive, so its hero stays
-    /// on the surface.
-    pub dives: bool,
     /// A falling hero gets in with his feet `entry_below` under the surface, give or take
     /// `entry_slack` or `entry_slack_extra` plus a tick of his fall if more, in water more
     /// than `entry_depth` deep. Any hero gets in with his feet `deep_below` under, and a
@@ -1902,7 +1879,6 @@ mod tests {
                 "ledge.shimmy_cycle_frames",
                 "ledge.shimmy_step_scale",
                 // "Deadlocked's lock-on".
-                "lock_on.enabled",
                 // "Deadlocked's melee".
                 "melee.back_flip_after_tick",
                 "melee.blend_creeps",
@@ -1947,15 +1923,9 @@ mod tests {
                 "stick.cut_off",
                 "strafe.back_degrees",
                 "strafe.back_stick",
-                "strafe.flips",
                 "strafe.reverse_eases",
-                "swim.dives",
                 "swim.jump.air_speed",
-                // "Deadlocked's moves": no crouch and no wall jump.
-                "walk.crouches",
                 "walk.speed",
-                "wall_jump.enabled",
-                "zip_line.enabled",
             ]
         );
     }

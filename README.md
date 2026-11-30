@@ -40,7 +40,8 @@ Each disc is identified by its contents, not its file name. The details are in
    shapes.
 2. **The numbers come from the games' code.** Jump heights, speeds, timings and weapon
    stats are read from each game with reverse-engineering tools and written down, in our
-   own words, as that game's profile.
+   own words, as that game's profile. The hero is UYA's, with what Deadlocked does
+   better, and moves by the numbers of the game whose disc you give (UYA's without one).
 3. **Your disc, if you have one, dresses him.** The demo reads Ratchet's models,
    animations, sounds and effect textures from your own disc image as it starts. Nothing
    it reads is saved.

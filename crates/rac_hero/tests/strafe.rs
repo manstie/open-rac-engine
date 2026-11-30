@@ -418,11 +418,12 @@ fn pressing_lock_on_picks_the_best_target_near_the_middle_of_the_view() {
 }
 
 #[test]
-fn deadlocked_never_picks_a_target_but_still_strafes() {
+fn with_deadlockeds_numbers_he_locks_on_and_strafes() {
+    // DL's campaign never picks a target; the hero locks on as UYA's (PLAN D7).
     let mut lock = Lock::new(&[floor()]);
     lock.profile = HeroProfile::dl();
     lock.update(0.0, &press_lock());
-    assert_eq!(lock.lock.target, None);
+    assert!(lock.lock.target.is_some());
 
     let mut rig = Rig::new(0.0);
     rig.profile = HeroProfile::dl();

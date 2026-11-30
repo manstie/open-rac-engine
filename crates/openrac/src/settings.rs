@@ -21,8 +21,6 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// The hero's model, by name (`rac_rig::RigModels`); the open model if unset.
     pub hero_model: Option<String>,
-    /// Which game the hero moves like (`crate::moves`); UYA if unset.
-    pub hero_moves: Option<String>,
     /// The hero camera's setting (`crate::camera`); the game's own if unset.
     pub hero_camera: Option<String>,
     /// How this machine hosts co-op: the model and the number of players.
@@ -149,7 +147,6 @@ mod tests {
         let mut settings = Settings::default();
         settings.input.invert_look_y = true;
         settings.hero_model = Some("uya".into());
-        settings.hero_moves = Some("dl".into());
         settings.hero_camera = Some("lock-strafe".into());
         settings.display.window = crate::options::WindowChoice::Borderless;
         settings.display.field_of_view = 70.0;
@@ -163,7 +160,8 @@ mod tests {
         let path = temp_file("old.toml");
         std::fs::write(
             &path,
-            "hero_model = \"uya\"\n[input]\ninvert_look_y = true\n",
+            // `hero_moves` went when the disc came to choose the hero's numbers.
+            "hero_model = \"uya\"\nhero_moves = \"dl\"\n[input]\ninvert_look_y = true\n",
         )
         .unwrap();
         let settings = load_or_create(&path);
@@ -177,13 +175,13 @@ mod tests {
     fn an_update_keeps_the_rest() {
         let path = temp_file("update.toml");
         let settings = Settings {
-            hero_moves: Some("dl".into()),
+            hero_camera: Some("lock-strafe".into()),
             ..Settings::default()
         };
         save(&path, &settings).unwrap();
         update(&path, |saved| saved.sound.volume = 0.25).unwrap();
         let saved = load_or_create(&path);
-        assert_eq!(saved.hero_moves.as_deref(), Some("dl"));
+        assert_eq!(saved.hero_camera.as_deref(), Some("lock-strafe"));
         assert_eq!(saved.sound.volume, 0.25);
     }
 }

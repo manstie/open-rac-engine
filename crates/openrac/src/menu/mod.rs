@@ -2,7 +2,7 @@
 //! controls, and co-op (P1.18).
 //!
 //! A page is a grid of items with one focused: buttons, choices that left and right step
-//! through (the hero's model, moves and camera, and the options), and on the controls page
+//! through (the hero's model and camera, and the options), and on the controls page
 //! the bindings. The mouse focuses by hovering and clicks to choose; a right click steps a
 //! choice back or clears a binding. Keys and the pad move the focus with the menu actions,
 //! repeating while held, and choose with Accept. Back goes up a page, and from the pause
@@ -30,7 +30,6 @@ use std::collections::BTreeSet;
 
 use crate::coop::{CoopChoice, DEFAULT_PORT};
 use crate::flow::{AppState, Pause};
-use crate::moves::ChosenMoves;
 use choices::{Choice, Choices};
 pub use names::KeyNames;
 
@@ -149,7 +148,6 @@ impl Plugin for MenuPlugin {
             .init_resource::<Focus>()
             .init_resource::<Chosen>()
             .init_resource::<SwallowClick>()
-            .init_resource::<ChosenMoves>()
             .init_resource::<controls::Rebinding>()
             .init_resource::<controls::Notice>()
             .init_resource::<coop::CoopNotice>()
@@ -247,10 +245,9 @@ fn spawn_main_menu(commands: &mut Commands, disc: bool) {
             button(0, "Play the demo", MenuCommand::PlayDemo),
             button(1, "Co-op", MenuCommand::Open(Page::Coop)),
             named_choice(2, Choice::Model),
-            named_choice(3, Choice::Moves),
-            named_choice(4, Choice::Camera),
-            button(5, "Options", MenuCommand::Open(Page::Options)),
-            button(6, "Quit", MenuCommand::Quit),
+            named_choice(3, Choice::Camera),
+            button(4, "Options", MenuCommand::Open(Page::Options)),
+            button(5, "Quit", MenuCommand::Quit),
         ],
     ));
 }
@@ -263,11 +260,10 @@ fn spawn_pause_menu(commands: &mut Commands) {
             title("Paused"),
             button(0, "Resume", MenuCommand::Resume),
             named_choice(1, Choice::Model),
-            named_choice(2, Choice::Moves),
-            named_choice(3, Choice::Camera),
-            button(4, "Options", MenuCommand::Open(Page::Options)),
-            button(5, "Main menu", MenuCommand::MainMenu),
-            button(6, "Quit", MenuCommand::Quit),
+            named_choice(2, Choice::Camera),
+            button(3, "Options", MenuCommand::Open(Page::Options)),
+            button(4, "Main menu", MenuCommand::MainMenu),
+            button(5, "Quit", MenuCommand::Quit),
         ],
     ));
 }

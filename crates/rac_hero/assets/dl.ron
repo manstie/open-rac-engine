@@ -39,8 +39,8 @@
         live_range: 76.0,
         cut_off: 0.0, // DL
         magnitude: Length, // DL
-        // UYA's, unused: "Flips", the pad layer's flick. Only the crouch flip reads it, and
-        // DL has none (walk.crouches).
+        // UYA's: "Flips", the pad layer's flick. Only the crouch flip reads it, which DL's
+        // code hasn't.
         flick: (from: 0.25, to: 0.9, within_ticks: 3, swing_degrees: 55.0, swing_ticks: 4),
     ),
     walk: (
@@ -95,8 +95,7 @@
         turn_stall_degrees: 45.0,
         // DL: no code enters the crouch (state 4); R1's pad bit is worked out and ignored
         // where UYA crouches ("Deadlocked's moves") [code; R1 traced]. The crouch's numbers
-        // below are UYA's, unused.
-        crouches: false,
+        // below are UYA's.
         crouch_brake: 27.0,
         ground_push: 0.9,
         crouch_entry_cap: 7.0,
@@ -177,8 +176,8 @@
         air_speed: 7.25, // DL
     ),
     // State 10, "Long jump": DL's state entry sets UYA's numbers [code], but nothing enters
-    // it: it starts from a crouch, which DL hasn't (walk.crouches), and the R1 check in a
-    // jump's first frames is ignored (0x6A3D88). The entry rules below are UYA's, unused.
+    // it: it starts from a crouch, which DL's code hasn't, and the R1 check in a jump's
+    // first frames is ignored (0x6A3D88). The entry rules below are UYA's.
     long_jump: (
         params: (
             height_min: 1.9,
@@ -200,8 +199,8 @@
         crouch_window: 2,
     ),
     // State 11, "Flips": DL's state entry sets UYA's numbers [code; the speed verified on
-    // Gladiator PAL]. DL's walk never flips (strafe.flips): its only flip is the landing
-    // flip (strafe.landing_window) [verified on DL NTSC].
+    // Gladiator PAL]. DL's own walk never flips: its only flip is the landing flip
+    // (0x6A45F0) [verified on DL NTSC], which the strafe's flip covers.
     flip: (
         params: (
             height_min: 3.2,
@@ -218,7 +217,7 @@
         accel: 47.0,
         // DL's jump entry (0x69CB88) flags the strafe flip's motion as UYA's does: strafing
         // (or a gun in the gun cameras), not from state 16, the stick past 0.3, starting at
-        // 5 u/s [code]. The crouch flip is UYA's, unused: DL has no crouch, and the flip
+        // 5 u/s [code]. The crouch flip is UYA's: DL's code has no crouch, and the flip
         // from a jump still on the ground ignores R1 (0x6A3D28) [code].
         strafe_stick: 0.3,
         crouch: (
@@ -250,14 +249,9 @@
         reverse_eases: false, // DL: (3 - timer) / 3 in integers, so 0
         back_degrees: 60.0, // DL
         // DL: 0x687430 works out the flip, then always jumps (state 7). Strafing sideways
-        // and back with X gave standing jumps (dlntsc-dreadzone-moves-2) [verified].
-        flips: false,
+        // and back with X gave standing jumps (dlntsc-dreadzone-moves-2) [verified]. The
+        // hero flips as UYA's.
         flip_stick: 0.9, // the landing flip's 0x3F666666 (0x6A4600) [code]
-        // "The landing flip" (0x6A45F0): DL's only flip. X within 8 frames, on the frame a
-        // jump lands and the next [code; verified on DL NTSC, dlntsc-dreadzone-flip-1:
-        // presses 2, 6 and 7 frames old flipped, one 9 frames old didn't].
-        landing_window: 8,
-        landing_ticks: 2,
         back_stick: 0.05, // DL
         idle_within_degrees: 2.0,
         turn_after_degrees: 10.0, // camera.md, "Lock-strafe, DL's default" [verified on DL NTSC]
@@ -265,9 +259,8 @@
     // "Deadlocked's lock-on" [code, DL NTSC, 2026-10-23]: DL's hero_lock_on (0x688410)
     // keeps and drops a target by UYA's rules but never picks one, and only multiplayer
     // levels' guns set one, so the campaign never locks on. Both triggers still strafe.
-    // The search and sight are UYA's, unused.
+    // The search and sight are UYA's.
     lock_on: (
-        enabled: false, // DL
         aim: (range: 25.0, cone_degrees: 35.0, rise_degrees: 70.0),
         sight_height: 0.7,
         sight_short: 0.75, // [simplified]
@@ -333,9 +326,8 @@
     // State 17, "Wall jump": DL has none. Its state entry, and the turn and 4.9 u/s away
     // from the wall in its air control (0x680A88), are UYA's, but nothing enters the
     // state and no wall detector runs ("Deadlocked's moves") [code]. The numbers below are
-    // UYA's, unused.
+    // UYA's.
     wall_jump: (
-        enabled: false, // DL
         params: (
             height_min: 1.8,
             height_max: 1.85,
@@ -567,10 +559,8 @@
         switch_ticks: 48,
     ),
     // "Zip lines": DL has none ("Deadlocked's moves") [code]. Its state 118 is the death
-    // fall, and no code holds the catch's 1.34 u hands. The numbers below are UYA's,
-    // unused.
+    // fall, and no code holds the catch's 1.34 u hands. The numbers below are UYA's.
     zip_line: (
-        enabled: false, // DL
         hands_up: 1.34,
         reach: 0.9,
         reach_vertical: 1.5,
@@ -593,8 +583,9 @@
     // motion (0x690F18, 0x699060), surface transitions and the water jump's state entry
     // read as UYA's, with per-second literals ("Deadlocked's swimming") [code; untraced in
     // DL]. So does the surface float and bob (0x6871C0).
+    // DL has no dive from the surface and no underwater transitions; the hero dives as
+    // UYA's.
     swim: (
-        dives: false, // DL: no dive from the surface, and no underwater transitions
         entry_below: 0.45,
         entry_slack: 0.2,
         entry_slack_extra: 0.07,
@@ -1263,7 +1254,7 @@
             first_person_lead_ticks: 10, // DL [measured]
             eye_lock_strafe: 2.0, // [verified]
             eye_first_person: 1.15, // DL [verified]
-            eye_crouch: 1.0, // UYA's, unused: DL has no crouch
+            eye_crouch: 1.0, // UYA's: DL's code has no crouch
             eye_on_switch: None, // DL: at once both ways [verified]
             eye_accel: 0.0088889, // DL: 32 u/s² [code]
             eye_speed: 1.0666667,

@@ -1,6 +1,6 @@
-//! The menus' choices, which left and right step through: the hero's model, the game he
-//! moves like and his camera, how this machine hosts co-op, and the options. Each step is
-//! saved in the settings file.
+//! The menus' choices, which left and right step through: the hero's model and his
+//! camera, how this machine hosts co-op, and the options. Each step is saved in the
+//! settings file.
 
 use bevy::{
     ecs::system::SystemParam,
@@ -16,7 +16,6 @@ use rac_rig::RigModels;
 use super::names::KeyNames;
 use crate::camera;
 use crate::coop::{CoopModel, HostSettings};
-use crate::moves::{self, ChosenMoves};
 use crate::options::{
     self, BackendChoice, BackendStart, DisplaySettings, SoundSettings, StartedBackend, WindowChoice,
 };
@@ -25,7 +24,6 @@ use crate::settings::{self, Paths, Settings};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
     Model,
-    Moves,
     Camera,
     CoopModel,
     CoopPlayers,
@@ -49,7 +47,6 @@ impl Choice {
     pub fn name(self) -> &'static str {
         match self {
             Choice::Model => "Model",
-            Choice::Moves => "Moves",
             Choice::Camera => "Camera",
             Choice::CoopModel => "Co-op by",
             Choice::CoopPlayers => "Players",
@@ -171,8 +168,7 @@ fn backend_text(
 #[derive(SystemParam)]
 pub struct Choices<'w, 's> {
     models: ResMut<'w, RigModels>,
-    tuning: ResMut<'w, HeroTuning>,
-    chosen_moves: ResMut<'w, ChosenMoves>,
+    tuning: Res<'w, HeroTuning>,
     demo: ResMut<'w, DemoSettings>,
     input: ResMut<'w, InputSettings>,
     display: ResMut<'w, DisplaySettings>,
@@ -197,7 +193,6 @@ impl Choices<'_, '_> {
                 .chosen()
                 .map_or("none", |model| model.title.as_str())
                 .to_owned(),
-            Choice::Moves => self.tuning.0.name.clone(),
             Choice::Camera => camera::label(self.demo.camera, &self.tuning.0),
             Choice::CoopModel => self.host.model.label().into(),
             Choice::CoopPlayers => match self.host.model {
@@ -246,11 +241,11 @@ impl Choices<'_, '_> {
 
     /// Steps `choice` forwards or back, and saves it.
     pub fn step(&mut self, choice: Choice, forward: bool) {
-        // Both co-op players agreed on how the heroes move and see before the session
-        // started (`crate::coop`).
+        // Both co-op players agreed on how the heroes see before the session started
+        // (`crate::coop`).
         let playing = self.session.is_some() || self.sync.is_some();
-        if playing && matches!(choice, Choice::Moves | Choice::Camera) {
-            info!("the movement and camera can't change during a co-op game");
+        if playing && choice == Choice::Camera {
+            info!("the camera can't change during a co-op game");
             return;
         }
         match choice {
@@ -266,20 +261,6 @@ impl Choices<'_, '_> {
                 info!("the hero's model: {} ({})", model.title, model.name);
                 let name = model.name.clone();
                 self.save(|saved| saved.hero_model = Some(name));
-            }
-            Choice::Moves => {
-                let name = moves::step(&self.chosen_moves.0, forward);
-                let profile = match moves::load(name) {
-                    Ok(profile) => profile,
-                    Err(error) => {
-                        warn!("{error:#}");
-                        return;
-                    }
-                };
-                info!("the hero moves like {} ({name})", profile.name);
-                self.tuning.0 = profile;
-                self.chosen_moves.0 = name.to_owned();
-                self.save(|saved| saved.hero_moves = Some(name.to_owned()));
             }
             Choice::Camera => {
                 let choice = camera::step(self.demo.camera, forward);

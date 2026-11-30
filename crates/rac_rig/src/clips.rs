@@ -161,7 +161,7 @@ impl RigMove {
             HeroState::SurfaceSwim => RigMove::SurfaceSwim,
             HeroState::SurfaceIdle => RigMove::SurfaceIdle,
             HeroState::Dead => RigMove::Dead,
-            // DL's charge boots: no UYA animation.
+            // The charge boots: UYA's state, and so its sequence, isn't read yet (RE.3).
             HeroState::Charge | HeroState::Bounce => return None,
         })
     }
