@@ -69,7 +69,7 @@ plugins for game mash-ups, with a demo app around it.
 3. P1.20, one hero with both games' moves: the owner's picks among the games'
    differences first, then the merged profile.
 4. P1.9's review lists how far UYA's guns are from the game and the next to fix (the
-   agents' arms' pitch while walking). P3.18 and P1.10 have what is left in their tasks.
+   agents' arms' pitch while walking). P1.10 has what is left in its task.
 5. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
@@ -492,6 +492,8 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     - The whip: the swing's turn of links 1, 2 and 5 (read, but it tangles the kit's
       rope; trace the links' yaw, +0xF8, through a combo in PCSX2), its scorches and its
       light.
+    - The Tempest's 2 u damage ball where its arcs meet a wall, each frame from V5
+      (0x3220F8); the kit draws the smoke and ember there but does no damage.
     - The V4 duck on screen and its bangles; the rift's spirals of 71, orbiting sparks
       and 0x13 spray; the blob shadow (0x444070); the Nitro guns' and Infecto-Bomb's
       landing marker and the marker's conditions; a duck's first random speed; an
@@ -545,6 +547,9 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     reads of the combat messages would be unordered against the systems that write them,
     and the order could differ between peers.
   - To do: their sounds (P1.13), health and bolts on the HUD (P1.12), and tuning by play.
+    The kit's 8-tick recovery from a gun's hit (`CombatTuning::gun_recovery_ticks`, a
+    placeholder) swallows the Hydra's bolt, which strikes 6 ticks after its hit, so in
+    play half of it is lost; the game leaves that to each enemy's code.
 - [~] **P1.12** UI and HUD, PC first:
   - Done: the HUD (`rac_demo::hud`, `assets/hud.ron`): health, bolts, the gun panel, the
     level-up notice and the ring per player, on UYA's show-and-fade timings; the guns' aim
@@ -816,31 +821,25 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   numbering; `rac_audio` ports OpenGOAL's 989snd sound effects (ISC) and plays them;
   `openrac-tool sounds` lists a bank and renders its sounds to WAV under `cache/`. Which
   are played is P1.13's.
-- [~] **P3.18** The guns' **effects from the disc** (`effects.md`, "Importing them"):
+- [x] **P3.18** The guns' **effects from the disc** (`effects.md`, "Importing them"):
   - Done: the level core's effect and particle textures and particle lists
     (`Core::fx_textures`, `Core::particle_textures`); the kit's ISO-free effects layer
     `rac_demo::fx` (glows, bursts, beams and bent beams, strips, ribbons, trails, rings,
     domes, shells, decals, models, lights drawn as the game's (§5, 2026-11-03), camera
-    shake, screen flashes and warps, refraction), in the game's blends, driven by recipes
-    in `rac_demo/assets/effects.ron` keyed by the game's texture numbers, with painted
-    placeholders when there is no disc; every gun's calls read with their arguments and
-    in recipes as far as the layer goes; the shots' models, skinned and animated by level
+    shake, screen flashes and warps, refraction, children particles, masked strips), in
+    the game's blends, driven by recipes in `rac_demo/assets/effects.ron` keyed by the
+    game's texture numbers, with painted placeholders when there is no disc; every gun's
+    calls read with their arguments and in recipes as far as the layer goes, type 0x5C's
+    phases and its push toward the camera among them; the Hydra's arcs cut at walls and
+    its strips on the model's posed joints; the Tesla Barrier's four slots; the Suck
+    Cannon's take-in and ricochets; the Lava Gun's scrolling ribbon; the shots' models,
+    skinned and animated by level, the V5 classes with a mesh among them
     (`openrac/src/shot_models.rs`). How each gun compares with the game is P1.9's review.
-  - Open in the layer (`effects.md`, "Importing them" 3 and 4, has the rest): particle
-    type 0x5C changes evenly (each caller's delay and first-phase length, its 9th and
-    11th arguments, aren't read) and lacks the 0.9 u its spawner moves it toward the
-    camera; the Tesla Barrier's `rand(20, 60)` is each slot's wait before its next bolt,
-    but the kit's bolts last that long; the bolt's strike, 6 ticks after the Hydra's hit,
-    falls in the kit's placeholder 8-tick recovery from a gun's hit
-    (`CombatTuning::gun_recovery_ticks`), so in play half the bolt is lost (the game
-    leaves it to each enemy's code); the Hydra's arcs aren't cut at walls, and its
-    strips' ends sit on an offset from the kit's muzzle, not the model's posed joints;
-    effects driven by a gun's sustain (the Suck Cannon's vortex) or by events the kit
-    doesn't send (taking something in, ricochets); children particles and meshes other
-    than the ring; the V5 shots' classes; the strips' masks (a custom material); the
-    Lava Gun's ribbon's scrolling texture; the yaw `whip_link_place` adds in a combo,
-    which the kit reads as the hand's travel added to links 1 and 2.
-  - Next step: the guns' looks, in the order P1.9's review gives.
+  - Left to P1.9, which lists them: the N90's bullet model (its blend unread) and the
+    whip's turn of links 1, 2 and 5 in a combo (needs a trace of the links' yaw). Not
+    placed: the 0x5B glows of 0x31DF08, 0x3492A8, 0x3CB998 and 0x3CC4F0, and which kit
+    parts the flagged 0x0F calls at 0x2FAAC8 and 0x3D7100 are (`effects.md`, "Importing
+    them" 3).
 - [~] **P3.19** The vendor's screen from the disc, UYA's (`weapons.md`, "The vendor's
   screen").
   - Done: the screen (`rac_demo::hud::vendor_screen`, `assets/vendor_screen.ron`): a

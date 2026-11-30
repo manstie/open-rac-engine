@@ -47,8 +47,8 @@ use bevy::shape::ViewFrustum;
 use rac_combat::pickups::CrateBlast;
 #[cfg(doc)]
 use rac_combat::weapons::ShotKind;
-use rac_combat::{Armory, Arsenal, GunEvent, GunEventKind, WeaponId};
-use rac_hero::{CollisionScene, CollisionWorld, Hero};
+use rac_combat::{Afflicted, Affliction, Armory, Arsenal, GunEvent, GunEventKind, WeaponId};
+use rac_hero::{CollisionScene, CollisionWorld, Hero, HeroBody};
 use rac_sim::SimTransform;
 use serde::Deserialize;
 
@@ -205,7 +205,9 @@ pub enum Emit {
     /// draws its particles ([`PARTICLE_ACROSS`]). With
     /// a `streak` length each is drawn that long along its way, `size` across. Each shows
     /// `delay` ticks after the event, plus up to `over` more. With `flash`, each changes as
-    /// the game's types 0x35, 0x4E and 0x5C do instead ([`Fx::look`]).
+    /// the game's types 0x35, 0x4E and 0x5C do instead ([`Fx::look`]). With `children`,
+    /// each sheds a puff every other tick in place of its drag, as the game's 0x0F and 0x5B
+    /// spawned with their flag do ([`Shed`]).
     Burst {
         texture: Tex,
         count: u32,
@@ -251,6 +253,8 @@ pub enum Emit {
         over: u32,
         #[serde(default)]
         flash: bool,
+        #[serde(default)]
+        children: bool,
         #[serde(default)]
         blend: Blend,
     },
@@ -682,6 +686,10 @@ pub struct GunFx {
     /// What shows besides at a bullet's first glance, as the N90's explosion (0x384338).
     #[serde(default)]
     pub first_bounce: Option<Vec<Emit>>,
+    /// What shows at the muzzle as the gun takes something in: the Suck Cannon's
+    /// (0x3626E0), on its [`Affliction::Sucked`].
+    #[serde(default)]
+    pub taken: Option<Vec<Emit>>,
     #[serde(default)]
     pub ray: Option<Vec<Beam>>,
     /// What shows where each of a hitscan's rays stops.
@@ -805,6 +813,11 @@ impl FxRecipes {
 
     pub fn bounce(&self, key: &str, level: u8, shot: Option<&str>) -> &[Emit] {
         self.part(key, level, shot, |fx| fx.bounce.as_deref())
+            .unwrap_or(&[])
+    }
+
+    pub fn taken(&self, key: &str, level: u8) -> &[Emit] {
+        self.part(key, level, None, |fx| fx.taken.as_deref())
             .unwrap_or(&[])
     }
 
@@ -973,7 +986,9 @@ impl FxRecipes {
                 textures.extend(shell.glow.iter().map(|glow| glow.texture));
             }
             let panels = fx.panels.iter().flat_map(|panels| &panels.layers);
-            textures.extend(panels.map(|panel| panel.texture));
+            textures.extend(panels.flat_map(|panel| {
+                std::iter::once(panel.texture).chain(panel.mask.map(|mask| mask.texture))
+            }));
             let open = fx.open.iter();
             textures.extend(
                 open.clone()
@@ -1103,14 +1118,56 @@ struct Fx {
     spin: f32,
     /// Whether it changes as the game's flashing particle types do ([`Fx::look`]).
     flashes: bool,
+    /// Whether it sheds a puff every other tick ([`Shed`]).
+    sheds: bool,
     material: Handle<StandardMaterial>,
+}
+
+/// What a particle of the game's types 0x0F and 0x5B spawned with their flag sheds on odd
+/// frames, in place of keeping 0.96 of its velocity (0x4622D0, 0x46D330): a 0x0F
+/// (0x462190) of its size and colour then, in its texture and blend, heading on at 0.75–0.95
+/// of its velocity plus 15–25% of its speed any way, for 15–30 ticks; it shrinks to
+/// nothing as its colour goes to the parent's end colour, falls at 0x0F's 0.00405 u a
+/// frame² and keeps 0.96 of its velocity, shedding none of its own.
+struct Shed;
+
+impl Shed {
+    const GRAVITY: f32 = 0.00405 * 3600.0;
+    const KEEP: f32 = 0.96;
+    const TICKS: (u32, u32) = (15, 30);
+    const AHEAD: (f32, f32) = (0.75, 0.95);
+    const ASIDE: (f32, f32) = (0.15, 0.25);
+
+    /// The puff `parent` sheds, now `size` across at `colour`, heading `velocity`.
+    fn child(
+        parent: &Fx,
+        size: Vec2,
+        colour: Vec4,
+        velocity: Vec3,
+        material: Handle<StandardMaterial>,
+        rng: &mut FxRng,
+    ) -> Fx {
+        let aside = rng.direction(None) * velocity.length() * rng.between(Self::ASIDE);
+        let end = parent.fade.map_or(colour.truncate(), |(_, to)| to);
+        let ticks = rng.ticks(Self::TICKS.0, Self::TICKS.1);
+        Fx {
+            velocity: (velocity + aside) * rng.between(Self::AHEAD),
+            gravity: Self::GRAVITY,
+            keep: Self::KEEP,
+            end_alpha: parent.end_alpha,
+            fade: Some((colour.truncate(), end)),
+            ..Fx::still(ticks, size, Vec2::ZERO, colour.w, material)
+        }
+        .stepped_first(Tex::Particle(0x0F, 0))
+    }
 }
 
 impl Fx {
     /// Its scale and alpha at its age: evenly from new to its end over its life, or, if
-    /// it `flashes`, as the game's particle types 0x35 and 0x4E (0x467F40, 0x46B050) and
-    /// 0x5C in its phase do: halfway to its end size with half its alpha by its fifth
-    /// tick, then on to its end size as its alpha goes to nothing.
+    /// it `flashes`, as the game's particle types 0x35, 0x4E and 0x5C (0x467F40, 0x46B050,
+    /// 0x46D740) do: halfway to its end size with half its alpha by its fifth tick, then
+    /// on to its end size as its alpha goes to nothing. 0x5C's first phase is its
+    /// spawner's eleventh argument, 6 at every caller, as 0x35's is fixed at.
     fn look(&self) -> (Vec2, f32) {
         let left = self.ticks_left as f32 / self.total as f32;
         if !self.flashes {
@@ -1174,6 +1231,7 @@ impl Fx {
             wait: 0,
             spin: 0.0,
             flashes: false,
+            sheds: false,
             material,
         }
     }
@@ -1295,14 +1353,14 @@ impl Plugin for FxPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (step_later, emit_gun_fx).chain(),
+                    (step_later, emit_gun_fx, emit_taken).chain(),
                     funnel::draw_funnels,
                     vortex::draw_vortices,
                     (open::step_open_rays, refract::step_lenses),
                     marker::draw_markers,
                     emit_crate_blasts,
                     emit_trails,
-                    rope::emit_along_ropes,
+                    (rope::emit_along_ropes, fan::emit_fan_walls),
                     blade::emit_along_blades,
                     charge::emit_charges,
                     lance::draw_lances,
@@ -1332,7 +1390,8 @@ impl Plugin for FxPlugin {
                     blade::draw_blades,
                     panel::draw_panels,
                     fan::draw_fans,
-                    charge::draw_charges,
+                    // After the rig poses the gun in his hand, whose joints it may follow.
+                    charge::draw_charges.after(rac_rig::RigSystems),
                     shell::draw_shells,
                     rope::draw_strands.after(rac_rig::RigSystems),
                 )
@@ -1341,6 +1400,7 @@ impl Plugin for FxPlugin {
         if app.is_plugin_added::<bevy::pbr::PbrPlugin>() {
             light::draw_lights(app);
             lance::draw_beams(app);
+            panel::draw_masks(app);
             warp::draw_warps(app);
             refract::draw_lenses(app);
         }
@@ -1746,6 +1806,7 @@ impl Spawner<'_, '_, '_> {
                 delay,
                 over,
                 flash,
+                children,
                 blend,
             } => {
                 // Each fades on its own life, so each has its own material.
@@ -1817,6 +1878,7 @@ impl Spawner<'_, '_, '_> {
                         fade: fade(colour, end_colour),
                         spin: rng.between((-spin, spin)).to_radians(),
                         flashes: flash,
+                        sheds: children,
                         ..Fx::still(
                             life,
                             start,
@@ -2082,6 +2144,40 @@ fn level(heroes: &Query<(&Hero, &Arsenal)>, player: usize, weapon: WeaponId) -> 
         .map_or(0, |gun| gun.level)
 }
 
+/// What shows at a gun's muzzle as it takes something in, as its affliction comes.
+fn emit_taken(
+    recipes: Res<FxRecipes>,
+    armory: Res<Armory>,
+    heroes: Query<(&Hero, &Arsenal, &HeroBody, &GlobalTransform)>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut rng: ResMut<FxRng>,
+    mut afflicted: rac_sim::ShownReader<Afflicted>,
+    mut making: Making,
+) {
+    let mut spawner = making.spawner();
+    let eye = eye(&cameras);
+    for event in afflicted.read() {
+        if event.affliction != Affliction::Sucked {
+            continue;
+        }
+        let Some(def) = armory.get(event.weapon) else {
+            continue;
+        };
+        let Some((_, arsenal, body, place)) =
+            heroes.iter().find(|(hero, ..)| hero.player == event.player)
+        else {
+            continue;
+        };
+        let level = arsenal.gun(event.weapon).map_or(0, |gun| gun.level);
+        let hero = &body.0;
+        let muzzle =
+            place.translation() + def.muzzle_at(&armory, level, hero, false) - hero.position;
+        for emit in recipes.expand(recipes.taken(&def.effects, level)) {
+            spawner.emit(emit, muzzle, None, eye, &mut rng);
+        }
+    }
+}
+
 /// The shared explosion where an explosive crate goes off, as `crate_break` sets one off
 /// with its blast; at the set's own size, not the call's (`effects.md`, "The shared
 /// explosion").
@@ -2300,10 +2396,15 @@ fn step_fx(
         Option<&mut Carried>,
     )>,
     shots: Res<TrailFrom>,
+    tick: Res<rac_sim::SimTick>,
+    quad: Res<FxQuad>,
+    mut rng: ResMut<FxRng>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
     const TICK: f32 = 1.0 / 60.0;
+    // The game sheds on odd frames (0x1DFBC0).
+    let shedding = tick.0 % 2 == 1;
     for (entity, mut fx, mut billboard, mut place, mut transform, carried) in &mut fx {
         // The game frees a carried particle once its moby is gone (0x46AB08).
         let shot = carried.as_ref().map(|carried| shots.0.get(&carried.shot));
@@ -2333,8 +2434,11 @@ fn step_fx(
         }
         fx.ticks_left -= 1;
         fx.velocity.y -= fx.gravity * TICK;
-        let keep = fx.keep;
-        fx.velocity *= keep;
+        let sheds = fx.sheds && shedding;
+        if !sheds {
+            let keep = fx.keep;
+            fx.velocity *= keep;
+        }
         match (carried, shot.flatten()) {
             (Some(mut carried), Some(&(at, facing))) => {
                 carried.offset += fx.velocity * TICK;
@@ -2343,6 +2447,26 @@ fn step_fx(
             _ => place.translation += fx.velocity * TICK,
         }
         billboard.roll += fx.spin;
+        if sheds && let Some(look) = materials.get(&fx.material).cloned() {
+            let colour = look.base_color.to_srgba().to_vec4();
+            let material = materials.add(look);
+            let child = Shed::child(&fx, scale, colour, fx.velocity, material, &mut rng);
+            let at = place.translation;
+            commands.spawn((
+                Name::new("shed particle"),
+                DemoEntity,
+                Mesh3d(quad.0.clone()),
+                MeshMaterial3d(child.material.clone()),
+                NotShadowCaster,
+                Billboard {
+                    axis: None,
+                    roll: rng.roll(Some((0.0, 360.0))),
+                },
+                SimTransform::from_translation(at),
+                Transform::from_translation(at).with_scale(scale.extend(1.0)),
+                child,
+            ));
+        }
     }
 }
 
@@ -2452,11 +2576,78 @@ mod tests {
     }
 
     #[test]
+    fn a_flagged_particle_sheds_a_shrinking_puff_every_other_tick_in_place_of_its_drag() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.init_resource::<Assets<StandardMaterial>>();
+        let material =
+            world
+                .resource_mut::<Assets<StandardMaterial>>()
+                .add(StandardMaterial::from_color(Color::srgba(
+                    1.0, 0.5, 0.0, 0.5,
+                )));
+        world.init_resource::<TrailFrom>();
+        world.init_resource::<rac_sim::SimTick>();
+        world.insert_resource(FxQuad(Handle::default()));
+        world.insert_resource(FxRng(3));
+        let parent = world
+            .spawn((
+                Fx {
+                    velocity: Vec3::new(10.0, 0.0, 0.0),
+                    keep: 0.96,
+                    sheds: true,
+                    fade: Some((Vec3::new(1.0, 0.5, 0.0), Vec3::new(0.5, 0.0, 0.0))),
+                    ..Fx::still(100, Vec2::ONE, Vec2::ZERO, 0.5, material)
+                },
+                Billboard::default(),
+                SimTransform::default(),
+                Transform::default(),
+            ))
+            .id();
+        let mut speeds = Vec::new();
+        for tick in 0..4 {
+            world.resource_mut::<rac_sim::SimTick>().0 = tick;
+            world
+                .run_system_once(step_fx)
+                .expect("a tick of the effects");
+            speeds.push(world.get::<Fx>(parent).unwrap().velocity.x);
+        }
+        // The drag on even ticks; on odd ones a puff instead.
+        assert!((speeds[0] - 9.6).abs() < 1e-4 && (speeds[1] - speeds[0]).abs() < 1e-4);
+        assert!((speeds[2] - speeds[1] * 0.96).abs() < 1e-4);
+        let mut children = world.query::<&Fx>();
+        let shed: Vec<_> = children
+            .iter(&world)
+            .filter(|fx| !fx.sheds)
+            .cloned()
+            .collect();
+        assert_eq!(shed.len(), 2);
+        for child in shed {
+            assert!((15..=30).contains(&child.total), "{}", child.total);
+            assert_eq!(
+                (child.end, child.keep, child.gravity),
+                (Vec2::ZERO, 0.96, Shed::GRAVITY)
+            );
+            let (from, to) = child.fade.unwrap();
+            assert!(to.abs_diff_eq(Vec3::new(0.5, 0.0, 0.0), 1e-4) && from.x > to.x);
+            // On at 0.75–0.95 of the parent's 9.6 u/s, and up to a quarter of it aside.
+            let speed = child.velocity.length();
+            assert!(
+                (0.75 * 9.6 * 0.75..=0.95 * 9.6 * 1.25).contains(&speed),
+                "{speed}"
+            );
+        }
+    }
+
+    #[test]
     fn a_carried_particle_keeps_to_its_shot_as_it_moves_and_turns_and_goes_with_it() {
         use bevy::ecs::system::RunSystemOnce;
         let shot = (0, 7);
         let mut world = World::new();
         world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<rac_sim::SimTick>();
+        world.insert_resource(FxQuad(Handle::default()));
+        world.insert_resource(FxRng(1));
         let mut shots = TrailFrom::default();
         shots
             .0

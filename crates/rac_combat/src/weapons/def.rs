@@ -1776,16 +1776,17 @@ pub struct ShieldCharger {
     pub tesla: Option<Tesla>,
 }
 
-/// The Tesla Barrier (0x3410E8 from V5): a tick at a time, while fewer than `most` bolts
-/// are out, a new one (0x34DAA0) strikes an enemy within `reach` that has none, for the
-/// damage, pushed `push`, and lasts a random `bolt_ticks`; after `bolts` bolts the shield
-/// goes.
+/// The Tesla Barrier (0x3410E8 from V5): a tick at a time, while one of its `most` slots
+/// (at most four) is free, a new bolt (0x34DAA0, lasting `bolt_ticks`) strikes an enemy
+/// within `reach` that no slot holds, for the damage, pushed `push`, and the slot holds
+/// that enemy for a random `hold_ticks`; after `bolts` bolts the shield goes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Tesla {
     pub from_level: u8,
     pub most: usize,
     pub reach: f32,
-    pub bolt_ticks: (u32, u32),
+    pub bolt_ticks: u32,
+    pub hold_ticks: (u32, u32),
     pub push: f32,
     pub bolts: u32,
 }

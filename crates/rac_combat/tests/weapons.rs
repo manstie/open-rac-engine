@@ -2374,6 +2374,30 @@ fn the_tesla_barrier_bolts_up_to_four_enemies_near_him_and_goes_after_forty_bolt
 }
 
 #[test]
+fn a_tesla_barriers_bolt_lasts_15_ticks_and_its_slot_holds_the_enemy_20_to_60() {
+    let mut yard = Yard::new(&[(SHIELD, 4)]);
+    yard.enemy(Vec3::new(2.0, 1.0, -1.0), 10_000.0);
+    yard.tick(&[Action::Fire], &[Action::Fire]);
+    let (mut starts, mut run, mut was) = (Vec::new(), 0, 0);
+    for tick in 0..600 {
+        let now = yard.count_shots(|kind| matches!(kind, ShotKind::Bolt { .. }));
+        assert!(now <= 1, "one enemy, one bolt at a time");
+        if now > was {
+            starts.push(tick);
+        }
+        run = if now > 0 { run + 1 } else { 0 };
+        assert!(run <= 15, "a bolt {run} ticks long");
+        was = now;
+        yard.idle(1);
+    }
+    for pair in starts.windows(2) {
+        let gap = pair[1] - pair[0];
+        assert!((20..=60).contains(&gap), "{gap} ticks between bolts");
+    }
+    assert!(starts.len() >= 10, "{} bolts", starts.len());
+}
+
+#[test]
 fn the_rift_rippers_bolts_strike_the_enemies_round_it() {
     let damage = Armory::uya().get(RIFT).unwrap().level(4).damage;
     for (level, rips) in [(3, false), (4, true)] {

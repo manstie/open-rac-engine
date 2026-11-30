@@ -1518,7 +1518,8 @@
                     from_level: 4,
                     most: 4,
                     reach: 4.0,
-                    bolt_ticks: (20, 60),
+                    bolt_ticks: 15, // [data]: 0x1DD48C, the bolt's own
+                    hold_ticks: (20, 60), // each slot's wait before its next bolt [code]
                     push: 1.0, // the lightning bolt's, along it [code]
                     bolts: 40,
                 )),

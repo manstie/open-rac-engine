@@ -5,8 +5,15 @@
 
 use std::collections::BTreeMap;
 
+use bevy::asset::embedded_asset;
 use bevy::light::NotShadowCaster;
+use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::pbr::{Material, MaterialPipeline, MaterialPipelineKey, MaterialPlugin};
 use bevy::prelude::*;
+use bevy::render::render_resource::{
+    AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
+use bevy::shader::ShaderRef;
 use rac_combat::weapons::{FireMode, Shot, ShotKind};
 use rac_combat::{Armory, Arsenal};
 use rac_hero::Hero;
@@ -34,7 +41,7 @@ pub struct Panels {
 /// stars of 57 the game draws there with `fx_billboard` (0x378298). As its shot folds, its
 /// alpha falls from the first of `fold` by the second a tick, where the game's fold draw
 /// gives it its own; without one, from its own alpha by [`FOLD_FADE`]; and it is
-/// `fold_size` if that is given.
+/// `fold_size` if that is given. With a `mask` it is a masked strip.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Panel {
     pub texture: Tex,
@@ -59,6 +66,27 @@ pub struct Panel {
     pub fold: Option<(f32, f32)>,
     #[serde(default)]
     pub fold_size: Option<f32>,
+    #[serde(default)]
+    pub mask: Option<Mask>,
+}
+
+/// What makes a panel a masked strip (0x37AD80): the quad turns by between the two of
+/// `spin` degrees a tick with `texture` on it, whose alpha alone it writes, and the
+/// panel's own texture is then added only through that alpha, at the panel's colour,
+/// its UVs turned about their middle by the panel's `spin` and drawn `zoom` times as
+/// large. The game's mask is as large as its quad (its every call's second argument is 1)
+/// and is drawn at the panel's colour, so the colour's alpha weights the light twice
+/// over: once in the mask's alpha and not again in the light's.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Mask {
+    pub texture: Tex,
+    pub spin: (f32, f32),
+    #[serde(default = "whole")]
+    pub zoom: f32,
+}
+
+fn whole() -> f32 {
+    1.0
 }
 
 /// How much a panel's alpha falls a tick as its shot folds: 2 of 0x80 a frame, the layers
@@ -161,13 +189,21 @@ pub(crate) struct ShownPanels(BTreeMap<(usize, u32, usize), Shown>);
 
 /// One panel drawn: a frame stretched to the wall's size and the sprite turning in it, so
 /// that, as the game multiplies them (0x40C960 makes the turn first), the sprite turns
-/// inside an outline that keeps level.
+/// inside an outline that keeps level; a masked strip's light turns by `turn` within it.
 #[derive(Debug)]
 pub(crate) struct Shown {
     frame: Entity,
     sprite: Entity,
-    material: Handle<StandardMaterial>,
+    material: Look,
     roll: f32,
+    turn: f32,
+}
+
+/// A panel's material: a sprite's, or a masked strip's where the renderer draws them.
+#[derive(Debug)]
+enum Look {
+    Plain(Handle<StandardMaterial>),
+    Masked(Handle<MaskedStrip>),
 }
 
 /// Lays each standing shot's panels, making those that start and dropping those whose
@@ -182,7 +218,10 @@ pub(crate) fn draw_panels(
     cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     time: Res<Time>,
     mut shown: ResMut<ShownPanels>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut materials, mut masks): (
+        ResMut<Assets<StandardMaterial>>,
+        Option<ResMut<Assets<MaskedStrip>>>,
+    ),
     mut rng: ResMut<FxRng>,
     tick: Res<SimTick>,
     mut places: Query<&mut Transform>,
@@ -212,21 +251,32 @@ pub(crate) fn draw_panels(
                     ((across - from) / (to - from).max(1e-3)).clamp(0.0, 1.0)
                 });
                 let entry = shown.0.entry(id).or_insert_with(|| {
-                    let material = fx_material(
-                        &mut materials,
-                        &images,
-                        panel.texture,
-                        panel.colour,
-                        panel.blend,
-                    );
-                    let sprite = commands
-                        .spawn((
-                            Mesh3d(quad.0.clone()),
-                            MeshMaterial3d(material.clone()),
-                            NotShadowCaster,
-                            Transform::default(),
-                        ))
-                        .id();
+                    let mut sprite = commands.spawn((
+                        Mesh3d(quad.0.clone()),
+                        NotShadowCaster,
+                        Transform::default(),
+                    ));
+                    // Without the renderer's own materials (a test's world), a masked strip is
+                    // drawn as its light alone.
+                    let material = match (panel.mask, masks.as_deref_mut()) {
+                        (Some(mask), Some(masks)) => {
+                            let handle = masks.add(MaskedStrip::new(panel, mask, &images, 0.0));
+                            sprite.insert(MeshMaterial3d(handle.clone()));
+                            Look::Masked(handle)
+                        }
+                        _ => {
+                            let handle = fx_material(
+                                &mut materials,
+                                &images,
+                                panel.texture,
+                                panel.colour,
+                                panel.blend,
+                            );
+                            sprite.insert(MeshMaterial3d(handle.clone()));
+                            Look::Plain(handle)
+                        }
+                    };
+                    let sprite = sprite.id();
                     let frame = commands
                         .spawn((
                             Name::new("panel"),
@@ -241,10 +291,19 @@ pub(crate) fn draw_panels(
                         sprite,
                         material,
                         roll: rng.between((0.0, 360.0)),
+                        turn: rng.between((0.0, 360.0)),
                     }
                 });
                 let seed = (hero.player as u64) << 48 | u64::from(shot.serial) << 8 | index as u64;
-                entry.roll += FxRng::for_tick(tick.0, seed).between(panel.spin) * frames;
+                let mut pick = FxRng::for_tick(tick.0, seed);
+                let spin = pick.between(panel.spin) * frames;
+                match (&entry.material, panel.mask) {
+                    (Look::Masked(_), Some(mask)) => {
+                        entry.roll += pick.between(mask.spin) * frames;
+                        entry.turn += spin;
+                    }
+                    _ => entry.roll += spin,
+                }
                 // Folding, it is drawn as if unhit (0x379CE0).
                 let react = state.react.filter(|_| wall.folding.is_none());
                 let size = panel.size(react).map_or(0.0, |size| match wall.folding {
@@ -269,15 +328,28 @@ pub(crate) fn draw_panels(
                 if let Ok(mut transform) = places.get_mut(entry.sprite) {
                     transform.rotation = Quat::from_rotation_z(entry.roll.to_radians());
                 }
-                if let Some(mut material) = materials.get_mut(&entry.material) {
-                    // Folding, the game sets each alpha by the tick alone, drawing what the
-                    // camera's nearness would show at all.
-                    let alpha = match wall.folding {
-                        Some((tick, _)) if fade > 0.0 => panel.folding_alpha(tick),
-                        Some(_) => 0.0,
-                        None => panel.colour[3] * fade,
-                    };
-                    material.base_color.set_alpha(alpha);
+                // Folding, the game sets each alpha by the tick alone, drawing what the
+                // camera's nearness would show at all.
+                let alpha = match wall.folding {
+                    Some((tick, _)) if fade > 0.0 => panel.folding_alpha(tick),
+                    Some(_) => 0.0,
+                    None => panel.colour[3] * fade,
+                };
+                match &entry.material {
+                    Look::Plain(handle) => {
+                        if let Some(mut material) = materials.get_mut(handle) {
+                            material.base_color.set_alpha(alpha);
+                        }
+                    }
+                    Look::Masked(handle) => {
+                        let look = MaskLook::new(panel, alpha, entry.turn);
+                        if let Some(masks) = masks.as_deref_mut()
+                            && let Some(mut material) = masks.get_mut(handle)
+                            && material.look != look
+                        {
+                            material.look = look;
+                        }
+                    }
                 }
                 drawn.push(id);
             }
@@ -290,6 +362,85 @@ pub(crate) fn draw_panels(
         }
         keep
     });
+}
+
+/// A masked strip's light: its colour (linear, alpha its strength) and its texture's
+/// turn, as (cos, sin, 1 / zoom).
+#[derive(ShaderType, Debug, Clone, Copy, PartialEq)]
+struct MaskLook {
+    colour: Vec4,
+    turn: Vec4,
+}
+
+impl MaskLook {
+    fn new(panel: &Panel, alpha: f32, turn: f32) -> Self {
+        let [r, g, b, _] = panel.colour;
+        let linear = Color::srgb(r, g, b).to_linear();
+        let zoom = panel.mask.map_or(1.0, |mask| mask.zoom).max(1e-3);
+        let (sin, cos) = bevy::math::ops::sin_cos(turn.to_radians());
+        Self {
+            colour: Vec4::new(linear.red, linear.green, linear.blue, alpha),
+            turn: Vec4::new(cos, sin, 1.0 / zoom, 0.0),
+        }
+    }
+}
+
+/// A masked strip's material (`masked.wesl`): its light added through its mask's alpha.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub(crate) struct MaskedStrip {
+    #[uniform(0)]
+    look: MaskLook,
+    #[texture(1)]
+    #[sampler(2)]
+    mask: Option<Handle<Image>>,
+    #[texture(3)]
+    #[sampler(4)]
+    light: Option<Handle<Image>>,
+}
+
+impl MaskedStrip {
+    fn new(panel: &Panel, mask: Mask, images: &FxImages, turn: f32) -> Self {
+        Self {
+            look: MaskLook::new(panel, panel.colour[3], turn),
+            mask: images.0.get(&mask.texture).cloned(),
+            light: images.0.get(&panel.texture).cloned(),
+        }
+    }
+}
+
+impl Material for MaskedStrip {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://rac_demo/fx/masked.wesl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Add
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    /// Both faces.
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+/// Draws masked strips, with Bevy's PBR plugin.
+pub(crate) fn draw_masks(app: &mut App) {
+    embedded_asset!(app, "masked.wesl");
+    app.add_plugins(MaterialPlugin::<MaskedStrip>::default());
 }
 
 #[cfg(test)]
@@ -311,6 +462,7 @@ mod tests {
             faces_camera: false,
             fold: None,
             fold_size: None,
+            mask: None,
         };
         assert_eq!(panel(Showing::Always, None).size(None), Some(1.1));
         assert_eq!(panel(Showing::Unhit, None).size(Some(3)), None);
@@ -398,5 +550,41 @@ mod tests {
         let stars = panels.layers.iter().filter(|panel| panel.faces_camera);
         let sizes: Vec<_> = stars.map(|star| star.fold_size).collect();
         assert_eq!(sizes, [Some(0.375), Some(0.375)]);
+    }
+
+    #[test]
+    fn a_holo_shields_masked_strips_turn_their_light_inside_their_masks() {
+        let armory = Armory::uya();
+        let recipes = FxRecipes::default();
+        let masked = |level| {
+            let shot = Shot {
+                level,
+                ..holo(&armory, Some(40), None)
+            };
+            let (_, panels) = wall(&shot, &armory, &recipes).unwrap();
+            let masks = panels.layers.iter().filter_map(|panel| panel.mask);
+            masks
+                .map(|mask| (mask.texture, mask.zoom))
+                .collect::<Vec<_>>()
+        };
+        // V1–V2: three strips of 72 through 71's mask, their light 1.7 times as large
+        // (0x378A20); from V3, five of 67 through itself (0x378298).
+        assert_eq!(masked(0), [(Tex::Effect(71), 1.7); 3]);
+        assert_eq!(masked(2), [(Tex::Effect(67), 1.0); 5]);
+        // Its light's UVs turn about their middle, scaled by 1 / zoom; its colour is the
+        // panel's at the alpha given.
+        let shot = Shot {
+            level: 0,
+            ..holo(&armory, Some(40), None)
+        };
+        let (_, panels) = wall(&shot, &armory, &recipes).unwrap();
+        let strip = panels
+            .layers
+            .iter()
+            .find(|panel| panel.mask.is_some())
+            .unwrap();
+        let look = MaskLook::new(strip, 0.5, 90.0);
+        assert!((look.turn - Vec4::new(0.0, 1.0, 1.0 / 1.7, 0.0)).length() < 1e-5);
+        assert_eq!(look.colour.w, 0.5);
     }
 }

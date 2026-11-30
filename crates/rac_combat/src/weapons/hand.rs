@@ -24,9 +24,15 @@ pub(crate) struct ShieldUp {
     zap: u32,
     /// The Tesla Barrier's bolts so far.
     bolts: u32,
+    /// The Tesla Barrier's slots: each enemy it has bolted, and the ticks before the slot
+    /// lets it go and can take another.
+    held: [Option<(Entity, u32)>; TESLA_SLOTS],
     /// Its points, as last seen.
     points: f32,
 }
+
+/// The Tesla Barrier's slots (0x3410E8 keeps four).
+const TESLA_SLOTS: usize = 4;
 
 /// What his moves need of the Plasma Whip in his hand: `None` for any other gun.
 pub(super) fn whip_hand(
@@ -200,6 +206,7 @@ pub(super) fn shield(
         level: gun.level,
         zap: 0,
         bolts: 0,
+        held: [None; TESLA_SLOTS],
         points,
     });
 }
@@ -282,8 +289,10 @@ pub(super) fn shield_tick(
     }
 }
 
-/// The Tesla Barrier's tick: a new bolt on an enemy near that has none while fewer than
-/// the most are out, and the shield gone after its last.
+/// The Tesla Barrier's tick (0x3410E8): its slots' waits run down, freeing those that run
+/// out; then, while a slot is free, an enemy near that no slot holds takes a new bolt and
+/// a free slot holds it for a random `hold_ticks`, one bolt a tick. After its last bolt the
+/// shield goes.
 #[allow(clippy::too_many_arguments)]
 fn tesla_bolts(
     arsenal: &mut Arsenal,
@@ -296,21 +305,24 @@ fn tesla_bolts(
     out: &mut Outcome,
 ) {
     let centre = gun_input.hero.position + Vec3::Y * height;
-    let struck: Vec<Entity> = arsenal
-        .shots
-        .iter()
-        .filter(|shot| shot.weapon == up.weapon)
-        .filter_map(|shot| match shot.kind {
-            ShotKind::Bolt { target, .. } => target,
-            _ => None,
-        })
-        .collect();
+    let slots = tesla.most.min(TESLA_SLOTS);
+    for slot in &mut up.held[..slots] {
+        if let Some((_, left)) = slot {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                *slot = None;
+            }
+        }
+    }
+    let held = up.held;
+    let is_held = |entity: Entity| held.iter().flatten().any(|&(e, _)| e == entity);
+    // The game fills the last free slot (its search keeps the highest).
+    let free = up.held[..slots].iter().rposition(Option::is_none);
     let new = ball(gun_input.targets, centre, tesla.reach)
-        .find(|target| target.enemy && target.alive && !struck.contains(&target.entity));
-    if struck.len() < tesla.most
-        && let Some(target) = new
-    {
-        let (low, high) = tesla.bolt_ticks;
+        .find(|target| target.enemy && target.alive && !is_held(target.entity));
+    if let (Some(slot), Some(target)) = (free, new) {
+        let (low, high) = tesla.hold_ticks;
+        up.held[slot] = Some((target.entity, low + rng.below(high.saturating_sub(low) + 1)));
         let serial = arsenal.next_serial();
         arsenal.shots.push(Shot {
             serial,
@@ -325,7 +337,7 @@ fn tesla_bolts(
             kind: ShotKind::Bolt {
                 target: Some(target.entity),
                 to: target.centre,
-                left: low + rng.below(high.saturating_sub(low) + 1),
+                left: tesla.bolt_ticks,
                 push: tesla.push,
             },
         });

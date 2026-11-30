@@ -519,7 +519,13 @@ Inducer, Suck Cannon, Qwack-O-Ray, RY3NO and Infector (2026-10-29). Their conven
   out a timer at +0x38 (the spawner's ninth argument), then keeps the first phase while
   its age is under +0x3E (the eleventh argument), still stepping by age / 5, so a phase
   longer than 5 overshoots halfway and one of 0 starts at half alpha; the spawner puts it
-  0.9 u toward the camera. Which arguments each caller passes isn't read; 0x5A is a streak
+  0.9 u toward the camera (`vec_set_length`). Every one of its 48 calls on Veldin passes a
+  first phase of 6, as 0x35's is fixed at, and 1.0 as the twelfth argument (+0x1C, a
+  flag the update sets to 2); the ninth, the delay, is 0, 1 or 3 [code, 2026-11-28: the
+  stack arguments at each call]. Like 0x35 it starts at its second size (f13) and ends
+  at its first (f12): in the first phase from +0x24 toward the middle, in the second
+  from the middle toward +0x20. Whether it is drawn while its delay runs isn't read (the
+  kit hides it); 0x5A is a streak
   from its head back 0.9 of its velocity, white, fading after its first 15 frames; 0x17
   grows by a random factor a frame and fades in before it fades out. Spins are in 1/256
   turns a frame (assumed). A particle drawn with another type's texture has its texture
@@ -604,8 +610,10 @@ of the two paths below: the larger muzzle flames, the tracer and the second trai
   wall (or the end of its life, 30 frames at V1, 46 after) runs 0x35BDC8 and it bounces
   on: eight 0x2C embers of size 0.05–0.2 within ±0.1, thrown toward the camera (±80° of
   its yaw, 0–80° up) at 0.5–1.0 units a second, growing 500 / 210000 a frame, life 30,
-  grey 0x7F at alpha 0x7F, spinning ±1–2; from V3, eight 0x5A glares toward the camera,
-  lives 25–40; from V4, five 0x5C bursts.
+  grey 0x7F at alpha 0x7F, spinning ±1–2; from V3, eight 0x5A glares (0x46CF70) toward
+  the camera at 0.05–0.1 u a frame, each turned by up to ±0.03 on x and y and 0–0.03 on z
+  more than the last, lives 25–40; from V4, the five 0x5C bursts of the N90's landing
+  (0x385220, below) [code, 2026-11-28].
 
 #### N90 Hurricane (0x322E68, V5) [code, 2026-11-03]
 
@@ -628,15 +636,17 @@ V5's bullets are their own class, 0x1881 (0x384068: the class's scale times 18, 
   the shared explosion (below, "At each call") and ten 0x5A glares (0x46CF70, as a
   disc's glance: toward the camera at 0.1–0.2 u a frame, each turned ±0.05 a frame more,
   life 25–40); after, two glares. None when it meets the hero.
-- **0x385220,** each landing: five 0x5C bursts (0x46D570) 0.9 u toward the camera: half
-  0.1 to 1.05, white at 0x64, life 40, texture 1; 0.4 to 2.05, (0xF7, 0x82, 0x38) at
-  0x3C, life 30; 0.15 to 1.65, the same at 0x32, life 40, texture 4; 0.5 to 2.35, (0xF7,
-  0x45, 0) at 0x3C, life 27, after 3 frames; 0.3 to 1.75, the same at 0x1E, life 27,
-  after 3, texture 4. While +0x3C is under 2 also a 0x5B sparkle (0x46D1D0) 0.15 u toward
+- **0x385220,** each landing: five 0x5C bursts (0x46D570) 0.9 u toward the camera,
+  each shrinking from its f13 to its f12 (above, "Particle types' updates"): half
+  1.05 to 0.1, white at 0x64, life 40, texture 1; 2.05 to 0.4, (0xF7, 0x82, 0x38) at
+  0x3C, life 30; 1.65 to 0.15, the same at 0x32, life 40, texture 4, at a roll of 90°;
+  2.35 to 0.5, (0xF7, 0x45, 0) at 0x3C, life 27, after 3 frames; 1.75 to 0.3, the same
+  at 0x1E, life 27, after 3, texture 4, at 126.6°. The N60's glance from V4 (0x35BDC8)
+  makes the same five. While +0x3C is under 2 also a 0x5B sparkle (0x46D1D0) 0.15 u toward
   the camera ±0.175, half 0.24–0.38, drifting at up to 0.5 u/s, gravity 0.5 u/s², from
   (0xFF, 0x50, 0x50) at 0x4F to (0xEE, 0x34, 0x24) at 0x10 over 25–60 frames (10–20 on a
   target), and three dark bursts of texture 2, (0x14, 0x14, 0x14) at 0x80, 0x80 and 0x64,
-  half 0.9 to 0.7, 1.7 to 0.7 and 2.0 to 1.5, life 10, drawn blended (render byte 0x44
+  half 0.7 to 0.9, 0.7 to 1.7 and 1.5 to 2.0, life 10, drawn blended (render byte 0x44
   for the spawner's 0x48).
 - **The 0x5B sparkle's update** (0x46D330): its colour lerps from start to end over its
   life (0x444338), it moves and falls; spawned with its flag (+0x3A), on odd frames it
@@ -793,7 +803,10 @@ Its first frame bursting:
   a core of texture 10 ((0x9F, 0x9F, 0x9F) at 0x60, half mixed), a band of 14 (grey
   0x7F at 0x50, added) and a glow of 43 ((0x80, 0x30, 0x10) at 0x55, added) six times as
   wide; 0.05–0.1 units across at the nozzle (the glow 0.3–0.6), narrowing by 0.94 a
-  point; textures scrolling. Two glows of 44 at the nozzle, 0.5 and 1.0 across.
+  point; textures scrolling: each piece's u runs from pvars +0x58 to it plus 1 and the
+  core's v from +0x5C (the band's and glow's from 0), and the update (0x303F88) takes
+  0.1 off +0x58 and 0.025 off +0x5C each frame, adding 8 back at −8 [code, 2026-11-28;
+  the kit since then, `Ribbon::scroll`]. Two glows of 44 at the nozzle, 0.5 and 1.0 across.
   [code, 2026-10-28, 0x305CA0] Its blends take the GS's fixed alpha, not the vertices':
   the core 0x64 ((Cs − Cd) × FIX + Cd) and the band and glow 0x68 (Cs × FIX + Cd), FIX
   0x40, 0x40 and 0x50, so the alphas above don't count. The half width is rand(0.5, 1) ×
@@ -1335,7 +1348,17 @@ Shared by the turrets' ends, the small missiles (0x343330), and the callers 0x31
   UVs turned and scaled about their middle, weighted by that alpha (0x58; 0x54 blended).
   Six phases turn by random steps each frame (V1–V2: −0.5 to −1°, −1 to −2°, −1 to
   −1.5°, 1.5 to 2.5°, −0.5 to −1.5°, 0.5 to 1.5°; from V3 the fourth and sixth turn the
-  other way), each shared by several layers. Layers fade out as the camera comes within
+  other way), each shared by several layers.
+  - **The masked strip's arguments** [code, 2026-11-30]: f12 the quad's size, f13 the
+    mask's UV scale (its UVs scaled 1/f13 about their middle; 1 at every call), f14 the
+    light's, f15 the quad's turn in its plane, f16 the light's UV turn, f17 the push
+    along the facing; a0 the moby, a1 its matrix, a2 the mask's texture, a3 the light's,
+    t0 the colour (both draws take it, so its alpha weights the mask), t1 the blend (0
+    added, else blended by the frame's alpha). In the stepping order, the phases are
+    +0x44, +0x34, +0x48, +0x38, +0x4C and +0x3C. Each masked layer turns its quad by
+    +0x44, +0x48 or +0x4C and its light by +0x34, +0x38 or +0x3C respectively. V1–V2's
+    three are 72 through 71 at a scale of 1.7 (0x378A20); from V3 (0x378298) its five are
+    67 through itself at 1. Layers fade out as the camera comes within
   a squared distance across of 13 u², in fully by 25 or 38 (0x1DDB54–0x1DDB60 [data]);
   each has a flag (0x1DDB68–0x1DDB94, all 1 on Veldin [data]).
   - V1–V2: a strip of 72 through 71's mask in (0x32, 0, 0xFF) at 0x8F, its UVs scaled
@@ -1460,7 +1483,8 @@ Shared by the turrets' ends, the small missiles (0x343330), and the callers 0x31
   any way, spins ±1–4 opposed, life 15) and one still 0x35 of 0.15–3 ending at a tenth,
   life 12, spin ±1–8.
 - **The Tesla Barrier's** `rand(20, 60)` (0x3410E8) is each of its four slots' wait
-  before its next bolt, not a bolt's life.
+  before its next bolt, not a bolt's life (`weapons.md`, "Shield Charger"); the kit's
+  bolts last the 15 frames since 2026-11-28.
 
 #### Spitting Hydra (0x31FB90) [code, 2026-10-29]
 
@@ -1484,7 +1508,15 @@ the lightning bolt (above); the spit is drawn by the gun itself.
   and a glow rand(3, 5) times as wide in (0x20, 0x20, 0xFF) at a third of it, joined,
   narrowing by 0x1DC99C (1.0, so not at all) a point. Where a piece's line meets a wall
   (`coll_line`) the arc stops there, with a 0x17 smoke and a 0x2C ember as at a strike
-  (below; from V5 also a blast of 2 u).
+  (below; from V5 also a blast of 2 u). In full [code, 2026-11-28]: each piece but the
+  gun's is tested; the strip ends at the piece's start, where one smoke (0x4633E8,
+  within ±0.2, rising 0.2–3 u/s, half 0.3–0.75, (0x20, 0x20, 0x20) at 0x7F, blended,
+  life 90) and one ember (0x466F98 in 0x61's entry 6, 1–2 u/s within 80° of the way to
+  the camera and up to 80° up, half 0.25–0.7, (0x20, 0x40, 0x80) at 0x7F, life 30) are
+  thrown each frame it is cut, the strike's (0x321580) one at a time; from V5 a damage
+  ball of 2 u with the row's damage there too (0x443648). The kit draws the cut and the
+  smoke and ember (`fx/fan.rs`, the "spit wall" set); its spit strikes only at its strike
+  tick, so the V5 ball isn't in it.
 - **At the muzzle** as it spits: two billboards of 61 at the gun, half size s and 2s, s
   from 0.01 growing 0.35 a frame, in (0x32, 0x20, 0xC8) at alpha 0x5A losing 6 a frame
   (15 frames), added, pushed 0.08 toward the camera; and a lightning bolt in (0x20, 0x40,
@@ -1923,8 +1955,9 @@ Qwack-O-Blitzer) is the row's level byte above 3.
 - **Its end:** at V1 the shared explosion at S 0.2 (counts 7, 0, 0, 3 smoke, 3 glares, no
   flags); from V2 (0x3DBDA0) four 0x2C sparks (half 0.05–0.2 growing 500 / 210000, 0.5–1
   u/s within ±80° of a bearing and 0–80° up, life 30, (0x7F, 0x20, 0x20) at 0x7F) and
-  five 0x5C fireballs shrinking from half 1.05, 2.05, 1.65, 2.35 and 1.75 to 0.05, 0.4,
-  0.15, 0.5 and 0.3 over 80, 60, 80, 54 and 54 frames, in (0xFF, 0xA0, 0xA0) at 0x64,
+  five 0x5C fireballs shrinking from half 1.05, 2.05, 1.65, 2.35 and 1.75 to 0.1, 0.4,
+  0.15, 0.5 and 0.3 over 80, 60, 80, 54 and 54 frames, the last two after 3 frames, the
+  third at a roll of 90° and the fifth at 126.6°, in (0xFF, 0xA0, 0xA0) at 0x64,
   (0xF7, 0x32, 0x0A) at 0x3C and 0x32, and (0xF7, 0x14, 0) at 0x3C and 0x1E (0x5C's
   entries 1, 0, 4, 0 and 4); and a class 0x1DF6 (0x3DD390, drawn by a beam, 0x3DD9B0),
   not read.
@@ -2013,7 +2046,7 @@ V3 (row 0xC0) and V5 (0xC2), so its V5 is judged from one frozen frame and its V
 | Annihilator (Decimator) | Close as far as the takes show; they land at different distances | |
 | Flux Rifle (Splitter Rifle) | Close (2026-11-03). The game's red trail has dark puffs, V5's texture 9, and its orange ring is the pieces' domes where it lands (above, "V5, the Splitter Rifle"), now both in the kit; its red ribbons come out pinker | The domes not seen on screen (the kit's arena shot lands out of view); the colours add in linear light |
 | Infector (Infecto-Bomb) | Partial. V5's blob, its smoke, globs and bubbles, gas and rings are from code (2026-11-01); the game's yellow-green spatter lands on enemies, the kit's blob bursts in the air off to the side | V3's wash is its gas clouds (0x34) on a grey floor |
-| Spitting Hydra (Tempest) | Close, the same at V3 (2026-11-03). The game's "violet domes" are the spit's two rings of 61, camera-facing up to 10.5 and 21 u across with the floor hiding their lower halves, and the kit draws them so; its "gold ground bolt" is the charge's crackles to the floor, grey and blue added on sand. Each spit's bolt 10 u ahead is now drawn too. The kit's violet and glows come out bluer and stronger | The kit adds colours in linear light ("Importing them", "Colours"); arcs aren't cut short at walls |
+| Spitting Hydra (Tempest) | Close, the same at V3 (2026-11-03). The game's "violet domes" are the spit's two rings of 61, camera-facing up to 10.5 and 21 u across with the floor hiding their lower halves, and the kit draws them so; its "gold ground bolt" is the charge's crackles to the floor, grey and blue added on sand. Each spit's bolt 10 u ahead is now drawn too. The kit's violet and glows come out bluer and stronger | The kit adds colours in linear light ("Importing them", "Colours"). Its arcs stop at walls, with a smoke and an ember there each tick (2026-11-28); not V5's 2 u damage ball there each frame |
 | Disc Blade Gun (Multi-Disc) | Close, at V3 too. The fireball in the game's takes is an enemy dying | |
 | Agents of Doom (Agents of Dread) | Partial. The Dread blast (below) and the jets are from code (2026-11-01); the jets are placed, sized and carried as the game's (2026-11-06, "In the kit"), lavender where the game's are white at the core; the agents stand on the game's slots and face his way, drawn there (logged 2026-11-01); the kit's take saw them 40° from behind, as its camera lagged his turn. Their violet and gold lightning as they appear on his slots is the game's (2026-11-05: the appearing sparkles, lightning crackles at alpha 0xFF, round their models drawn added as they fade in), as are their spin, the pod's blue burst that the on-foot agents walk out of, and their end's sparkles and fade (2026-11-05). From V5 their barrels' arms are scaled to 0.45 as its code scales them, which puts them at the game's size ("Its barrels' arms at V5", 2026-11-05) | The arms' pitch while walking or running from V5, and the gun's at V2–V4; the jets' colours (linear light) |
 | Rift Inducer (Rift Ripper) | Close (2026-11-05, `review-rift-0x63` against `-rift-near`). In flight the game's small violet ball is its rings of 76 and glow, as the kit's; open, a bright violet star with faint rays in a dark smear, its lens, over stirring dust. Its lens and rings are drawn (2026-11-04): what is round it is drawn in toward its middle, as the game's; and as it closes, its rays shorten and its rings narrow away from its code. The kit's pale sphere round it, a placeholder, is gone: the rift's class is 0.05 units across at the scale its code leaves it (0x373738) | Not drawn: the smoke on a ring in the view's plane, the spray as it fires, its spirals of 71 and orbiting sparks; the lens copies only what is opaque |
@@ -2339,7 +2372,12 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      charge 0x185A, the Annihilator's missile 0x1894, the Disc Blade 0x1867, the
      Bouncer's canister 0xE64, the Miniturret 0x1366 and the RY3NO's rocket 0x1873, at
      rest, facing their way of flight (the class's +x, Bevy's −z), each checked in flight
-     in the app. Not drawn from their classes: the Plasma Coil's ball 0xA9B (untextured),
+     in the app. Since (2026-11-30) the small missile 0xA82 of the Megaturret, the
+     Decimator and the V5 agents, set to 0.015 u (0.025 for the Decimator's, the 13th
+     argument of `small_missile_spawn` 0x3441D0, set only by 0x39753C) where its class's
+     scale is 0.0468 [code, disc]. Not drawn from their classes: the Plasma Storm's ball
+     0x9A9 (scale 0.0002, as the coil's), the Infecto-Bomb's smaller blobs 0x1899 (the kit
+     doesn't split it), the N90's bullet 0x1881 (below, its blend unread), the Plasma Coil's ball 0xA9B (untextured),
      the rift 0x186B (0.05 units across, scaled by its code) and the Infector's 0x1E05 (a
      mound of goo 1.4 units high, not the shot). The
      canister is drawn at three times its class's scale, as the Bouncer's code sets it
@@ -2383,7 +2421,18 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      the Flux's helix; the Lava Gun's since done, below), domes and rings drawn by
      strips (`fx_ring_fan`), discs and refraction, rumble, glows over the view, decals other than the Lava Gun's pools (the whip's scorches, below), meshes
      the effects spawn other than the ring (the explosion's dome and debris), and children
-     particles.
+     particles. (Most since done, below; children particles 2026-11-28.)
+   - Extended (2026-11-28) with children particles (`Emit::Burst`'s `children`, `Shed`):
+     a 0x0F or 0x5B spawned with its flag (+0x3A) sheds on odd frames, in place of its
+     0.96 drag, a 0x0F of its size and colour then (0x4622D0, 0x46D330 → 0x462190) at
+     0.75–0.95 of (its velocity plus 15–25% of its speed any way), life 15–30, shrinking
+     to nothing as its colour goes to its parent's end colour, falling at 0.00405 u a
+     frame² [code]. The callers that set the flag: every 0x5B's (0x46D1D0's six), and
+     0x0F's at 0x2FAAC8, 0x36BB68 (the Shock Blaster's embers), 0x3D7100 and 0x447D00
+     (the pieces' sparks). In the recipes: the Shock Blaster's embers, the pieces'
+     sparks, the N90's sparkle and the Nitro's glows of frames 14–32, whose 0.98 drag had
+     stood in for it. Not looked for: which kit parts 0x2FAAC8's and 0x3D7100's are,
+     and the 0x5B glows of 0x31DF08, 0x3492A8, 0x3CB998 and 0x3CC4F0.
    - Extended (2026-10-31) for the particle renderer: a glow's, burst's or trail's
      sprites in a particle texture (which only that renderer draws) are drawn with `size`
      corner to corner (`PARTICLE_ACROSS`), as the game draws its particles ("Particles"),
@@ -2395,8 +2444,10 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      Charger's and an appearing agent's (a trail can `flash` too). Not the ones only in
      0x35's or 0x5C's texture: the shared explosion's (types 0x55, 0x61, 0x5A, 0x17),
      the Shock Blaster's, N60's and Rift Inducer's firing sparkles (0x55), and the
-     orange 0x0F puffs behind the Disc Blade, rift and Suck Cannon shots. The 0x5C glows stay even: whether each spawner
-     sets 0x5C's phase isn't read. The six first guns' check on screen (2026-10-28) was
+     orange 0x0F puffs behind the Disc Blade, rift and Suck Cannon shots. The 0x5C glows
+     flash too since 2026-11-28, when every caller's phase was read as 6; their recipes
+     were checked against each call then, which turned the N90's and the RY3NO's the
+     right way (shrinking) and gave the Annihilator's their delays and spins. The six first guns' check on screen (2026-10-28) was
      made before this.
    - Extended (2026-10-29) for decals and rings. Gun events' `Impact` carries the
      normal of the world's surface where a shot ended on it (`surface`; given so far by
@@ -2565,9 +2616,13 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      sprites in a standing shot's plane, each turning in a frame stretched to its size,
      unfolding over 34 ticks and folding with it, faded near the camera), in place of
      the kit's flat wall, and the kit's wall grown to the size drawn (half width 2,
-     height 2.3); each masked strip drawn as its second texture alone (no mask), each
-     layer turning on its own phase, and without V3's two camera-facing stars and V5's
-     layer. Seen on screen at V3: a level oval of turning purple and blue cloud with
+     height 2.3); each layer turning on its own phase, without V3's two camera-facing
+     stars and V5's layer (both since drawn). Its masked strips since 2026-11-30 (a
+     panel's `mask`, `MaskedStrip` in `panel.rs`): the quad turns with its mask, and its
+     light, its UVs turned and scaled about their middle, is added through the mask's
+     alpha; where the renderer isn't there they draw as their light alone, as before.
+     Seen on screen with the disc (`-holo-near.orin`): at V3 a soft pink-violet swirl
+     filling the oval; at V1 a violet disc, red-pink at its heart, in a blue ring. Seen on screen at V3: a level oval of turning purple and blue cloud with
      orange rings. Not drawn: its lights and the game's own folding draws. Seen on screen with the disc
      (2026-10-28): the puffs show as a dark-blue cloud at the wall's foot, as half of
      them are the dark smoke tinted blue; the shield in flight shows as a faint blue
@@ -2605,7 +2660,7 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      off, its marked targets keeping the shared bolt. Seen on screen at V3 with the disc
      (the arena replay `-hydra.orin`): the rings growing out round him, the arcs bowing
      up and to the sides into the aim, and dark smoke rising where they struck. Not
-     drawn: arcs cut short at walls, the bolt it throws ahead as it spits; the rings show
+     drawn: the bolt it throws ahead as it spits (since drawn); the rings show
      on a release at marks too. The arcs' jitter and widths, which the game picks again
      each frame at 60 Hz, were picked each frame drawn, so at a higher refresh each shape
      showed for one frame (seen by the owner, 2026-11-01); they now hold for a tick
@@ -2616,8 +2671,11 @@ What it takes to show the guns' effects as the game does, from the user's disc:
      held"; `rac_demo::fx::charge`, from `Arsenal::charge_ticks`): the strips into the
      gun and, from V3, out to the world (the kit's own ray from the muzzle, then the
      floor ahead), alpha by the frames held, and the muzzle's glows and light sized by
-     the charge. The strips end at point 1 as an offset from the kit's muzzle (0.72 u
-     back, 0.165 up; the class's x is taken as up), not the model's posed joint. Seen
+     the charge. With the disc's model in his hand the strips run from its posed point 0
+     to its posed point 1 (joints 8 and 11, V5's 4 and 6; `Charge::points`, since
+     2026-11-28), and without it from the kit's muzzle to an offset from it (0.72 u
+     back, 0.165 up; the class's x taken as up). The glows, light and glare stay at the
+     kit's muzzle. Seen
      on screen at V3 with the disc (`-hydra-side.orin`, side on): the strips crackling
      up and round the gun, brighter as it is held, the glow swelling at the muzzle and
      thin strips reaching to the floor. Its glare ("The glare"; the recipes' `Glare`) from

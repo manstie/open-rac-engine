@@ -3,20 +3,22 @@
 //! "Spitting Hydra").
 
 use bevy::prelude::*;
-use rac_combat::weapons::ShotKind;
+use rac_combat::weapons::{Shot, ShotKind};
 use rac_combat::{Armory, Arsenal};
-use rac_hero::Hero;
+use rac_hero::{CollisionScene, CollisionWorld, Hero};
 use rac_sim::SimTick;
 use serde::Deserialize;
 
 use super::rope::{Slots, Strand, drop_undrawn, lay_strands, put_mesh};
-use super::{FxImages, FxRecipes, FxRng, eye, fx_material};
+use super::{Emit, FxImages, FxRecipes, FxRng, Making, eye, fx_material};
 
 /// Strands from a shot to each of its ends, through `points` points of the game's curve
 /// (0x4420D0): it leaves the shot heading away from a point `bow` units off it, below it
 /// turned round the way by `roll.0` degrees for the first end and `roll.1` more for each
 /// after, and comes into its end heading for a point `past` units beyond it. Each end
-/// first shows `stagger.0` ticks after the one before, plus up to `stagger.1`.
+/// first shows `stagger.0` ticks after the one before, plus up to `stagger.1`. An arc
+/// stops at the first of its pieces past the first that meets the world, showing `wall`
+/// there each tick (0x3220F8's `coll_line`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Fan {
     pub points: usize,
@@ -26,6 +28,8 @@ pub struct Fan {
     #[serde(default)]
     pub stagger: (u32, u32),
     pub strands: Vec<Strand>,
+    #[serde(default)]
+    pub wall: Vec<Emit>,
 }
 
 impl Fan {
@@ -38,11 +42,90 @@ impl Fan {
         cubic(self.points, from, to, control, beyond)
     }
 
+    /// The points of end `index`'s arc from `from` to `to`, cut where it meets the world:
+    /// with the point it stops at, if it does.
+    pub(crate) fn cut_curve(
+        &self,
+        index: usize,
+        from: Vec3,
+        to: Vec3,
+        world: Option<&dyn CollisionWorld>,
+    ) -> (Vec<Vec3>, Option<Vec3>) {
+        let mut curve = self.curve(index, from, to);
+        let stop = world.and_then(|world| cut(&mut curve, world));
+        (curve, stop)
+    }
+
+    /// The arcs of `shot` that show now, by end, from the shot to each end.
+    fn shown<'a>(&'a self, shot: &'a Shot) -> impl Iterator<Item = (usize, Vec3)> + 'a {
+        let ShotKind::Spit { ends, .. } = &shot.kind else {
+            return None.into_iter().flatten();
+        };
+        Some(
+            ends.iter()
+                .copied()
+                .enumerate()
+                .filter(|&(end, _)| shot.ticks >= self.shows_at(shot.serial, end)),
+        )
+        .into_iter()
+        .flatten()
+    }
+
     /// When end `index` of shot `serial` first shows, in ticks of the shot's age.
     fn shows_at(&self, serial: u32, index: usize) -> u32 {
         // The game rolls each end's wait once; a hash of the shot and end stands for it.
         let roll = (u64::from(serial) << 8 | index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         self.stagger.0 * index as u32 + (roll >> 40) as u32 % (self.stagger.1 + 1)
+    }
+}
+
+/// Ends `curve` at the start of its first piece past the first that meets the world, as
+/// the game's draw stops there (0x3220F8 tests each piece but the gun's with `coll_line`):
+/// that point, if it does.
+fn cut(curve: &mut Vec<Vec3>, world: &dyn CollisionWorld) -> Option<Vec3> {
+    let piece = (1..curve.len().saturating_sub(1))
+        .find(|&i| world.cast_ray(curve[i], curve[i + 1] - curve[i]).is_some())?;
+    curve.truncate(piece + 1);
+    Some(curve[piece])
+}
+
+/// Shows each fanned shot's `wall` where its arcs meet the world, each tick (the game's
+/// draw throws them each frame it is cut, 0x3220F8).
+pub(crate) fn emit_fan_walls(
+    recipes: Res<FxRecipes>,
+    armory: Res<Armory>,
+    heroes: Query<&Arsenal, With<Hero>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    scene: Option<Res<CollisionScene>>,
+    mut rng: ResMut<FxRng>,
+    mut making: Making,
+) {
+    let Some(scene) = scene else {
+        return;
+    };
+    let eye = eye(&cameras);
+    let mut spawner = making.spawner();
+    for arsenal in &heroes {
+        for shot in &arsenal.shots {
+            let key = armory
+                .get(shot.weapon)
+                .map_or("", |def| def.effects.as_str());
+            let Some(fan) = recipes.fan(key, shot.level, Some(shot.kind.name())) else {
+                continue;
+            };
+            if fan.wall.is_empty() {
+                continue;
+            }
+            for (end, to) in fan.shown(shot) {
+                let (_, stop) = fan.cut_curve(end, shot.position, to, Some(&scene.0));
+                let Some(at) = stop else {
+                    continue;
+                };
+                for emit in recipes.expand(&fan.wall) {
+                    spawner.emit(emit, at, None, eye, &mut rng);
+                }
+            }
+        }
     }
 }
 
@@ -83,6 +166,7 @@ pub(crate) fn draw_fans(
     time: Res<Time>,
     heroes: Query<(&Hero, &Arsenal)>,
     cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    scene: Option<Res<CollisionScene>>,
     mut fans: ResMut<Fans>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -91,24 +175,21 @@ pub(crate) fn draw_fans(
     mut commands: Commands,
 ) {
     let eye = eye(&cameras);
+    let world = scene
+        .as_deref()
+        .map(|scene| &scene.0 as &dyn CollisionWorld);
     let ticks = time.elapsed_secs_wrapped() * 60.0;
     let mut drawn = Vec::new();
     for (hero, arsenal) in &heroes {
         for shot in &arsenal.shots {
-            let ShotKind::Spit { ends, .. } = &shot.kind else {
-                continue;
-            };
             let key = armory
                 .get(shot.weapon)
                 .map_or("", |def| def.effects.as_str());
             let Some(fan) = recipes.fan(key, shot.level, Some(shot.kind.name())) else {
                 continue;
             };
-            for (end, &to) in ends.iter().enumerate() {
-                if shot.ticks < fan.shows_at(shot.serial, end) {
-                    continue;
-                }
-                let curve = fan.curve(end, shot.position, to);
+            for (end, to) in fan.shown(shot) {
+                let (curve, _) = fan.cut_curve(end, shot.position, to, world);
                 let which = (hero.player as u64) << 48 | u64::from(shot.serial) << 8 | end as u64;
                 let mut rng = FxRng::for_tick(tick.0, which);
                 let laid = lay_strands(&fan.strands, &curve, false, eye, ticks, &mut rng);
@@ -155,6 +236,7 @@ mod tests {
             past: 30.0,
             stagger: (2, 7),
             strands: Vec::new(),
+            wall: Vec::new(),
         }
     }
 
@@ -171,6 +253,32 @@ mod tests {
         let side = fan((0.0, 107.0)).curve(1, from, to);
         assert!(side[7].x.abs() > side[7].y.abs());
         assert!((side[7].length() - curve[7].length()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_arc_stops_where_a_piece_past_the_first_meets_a_wall() {
+        use rac_hero::{BodyPlacement, Collider, ParryWorld};
+        let (from, to) = (Vec3::ZERO, Vec3::new(0.0, 0.0, -32.0));
+        let whole = fan((0.0, 107.0)).curve(0, from, to);
+        // A wall across the way, 20 u on.
+        let wall = ParryWorld::new(&[BodyPlacement::fixed(
+            Collider::Cuboid {
+                half_extents: Vec3::new(50.0, 50.0, 0.5),
+            },
+            Vec3::new(0.0, 0.0, -20.0),
+            Quat::IDENTITY,
+        )]);
+        let (cut, stop) = fan((0.0, 107.0)).cut_curve(0, from, to, Some(&wall));
+        let stop = stop.expect("cut at the wall");
+        assert!(cut.len() < whole.len());
+        assert_eq!(cut.last(), Some(&stop));
+        assert!(stop.z > -19.5 && cut.iter().all(|point| point.z > -19.5));
+        // The piece that met it is the next one on the whole arc.
+        let next = whole[cut.len()];
+        assert!(next.z < -19.5, "{next}");
+        // Nothing in the way, or no world: the whole arc.
+        let (uncut, none) = fan((0.0, 107.0)).cut_curve(0, from, to, None);
+        assert_eq!((uncut, none), (whole, None));
     }
 
     #[test]

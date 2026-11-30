@@ -2046,7 +2046,13 @@ as with the wrench, and the whip's object hits along its rope. (Earlier notes ca
   fewer than four bolts are out, one living enemy within 4 u that has none gets a
   lightning bolt (0x34DAA0, the row's damage when it strikes), and that bolt's slot waits
   a random 20–60 frames before its next (corrected 2026-10-28: not the bolt's life). After
-  its 40th bolt (0x1DD29C) the shield goes. A shield of the V1–V4 class still up once the
+  its 40th bolt (0x1DD29C) the shield goes. In full [code, 2026-11-28]: four slots each
+  hold an enemy (+0x20) under a frame timer (+0x18); each frame the timers run down and
+  every slot whose timer is at 0 is emptied, then at most one new bolt goes to the first
+  enemy in the 4 u ball that no slot holds, into the last empty slot, whose timer is set
+  to `rand_int(20, 60)` (the index it uses is the last slot emptied, always the same
+  one). The bolt itself lives its own 15 frames, as everyone's. The kit does this
+  (`hand.rs`, `tesla_bolts`). A shield of the V1–V4 class still up once the
   gun is V5 is replaced by a V5 one, for nothing, when its points run out.
 - **Its colour** flashes on a hit and fades back (corrected 2026-10-22: it doesn't run
   with its points): a timer set to 30 frames whenever its points change (0x1DD2D4)

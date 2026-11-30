@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use rac_combat::weapons::WeaponDef;
 use rac_combat::{Armory, Arsenal};
 use rac_hero::{CollisionScene, CollisionWorld, Hero, HeroBody, HeroMotion};
+use rac_rig::{GunJoint, HeroRig};
 use rac_sim::SimTick;
 use serde::Deserialize;
 
@@ -41,6 +42,12 @@ pub struct Charge {
     pub glare: Option<Glare>,
     #[serde(default)]
     pub glare_from: f32,
+    /// The joints of the gun's model that are its points 0 and 1 (`moby_point_position`):
+    /// with a model of the game's in his hand, the strands run from the first, posed, and
+    /// those reaching back into the gun end at the second, in place of the muzzle and
+    /// [`Reach::Gun`]'s offset from it.
+    #[serde(default)]
+    pub points: Option<(usize, usize)>,
 }
 
 impl Charge {
@@ -78,8 +85,8 @@ pub struct Crackle {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub enum Reach {
     /// Back into the gun (its point 1), `back` behind the muzzle along his facing and `up`
-    /// above it, coming in heading on from a random `past` (less the charge) behind the
-    /// muzzle.
+    /// above it (or the posed point, [`Charge::points`]), coming in heading on from a random
+    /// `past` (less the charge) behind the muzzle.
     Gun {
         back: f32,
         up: f32,
@@ -96,12 +103,14 @@ pub enum Reach {
     },
 }
 
-/// Where the gun is: the muzzle, his facing level and his feet.
+/// Where the gun is: the muzzle, his facing level and his feet, and the gun model's point 1
+/// where it is posed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Gun {
     muzzle: Vec3,
     facing: Vec3,
     feet: Vec3,
+    point_1: Option<Vec3>,
 }
 
 impl Gun {
@@ -121,7 +130,28 @@ impl Gun {
             muzzle: place.translation() + def.muzzle_at(armory, level, hero, false) - hero.position,
             facing,
             feet: place.translation(),
+            point_1: None,
         }
+    }
+
+    /// The posed points of the gun model in `rig`'s hand, where it has `points`' joints.
+    fn posed(
+        mut self,
+        points: Option<(usize, usize)>,
+        rig: Option<&HeroRig>,
+        joints: &Query<&GlobalTransform, With<GunJoint>>,
+    ) -> Self {
+        let place = |index| {
+            let joint = rig?.gun_joint(index)?;
+            joints.get(joint).ok().map(GlobalTransform::translation)
+        };
+        if let Some((muzzle, back)) = points
+            && let (Some(muzzle), Some(back)) = (place(muzzle), place(back))
+        {
+            self.muzzle = muzzle;
+            self.point_1 = Some(back);
+        }
+        self
     }
 }
 
@@ -148,7 +178,8 @@ impl Crackle {
         let control = gun.muzzle + turn * Vec3::Y * (rng.between(self.bow) + charge);
         let (to, beyond) = match self.reach {
             Reach::Gun { back, up, past } => (
-                gun.muzzle - gun.facing * back + Vec3::Y * up,
+                gun.point_1
+                    .unwrap_or(gun.muzzle - gun.facing * back + Vec3::Y * up),
                 gun.muzzle + gun.facing * (charge - rng.between(past)),
             ),
             Reach::World {
@@ -230,7 +261,8 @@ pub(crate) fn draw_charges(
     time: Res<Time>,
     tick: Res<SimTick>,
     scene: Option<Res<CollisionScene>>,
-    heroes: Query<(&Hero, &Arsenal, &GlobalTransform, &HeroBody)>,
+    heroes: Query<(Entity, &Hero, &Arsenal, &GlobalTransform, &HeroBody)>,
+    (rigs, joints): (Query<&HeroRig>, Query<&GlobalTransform, With<GunJoint>>),
     cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut charges: ResMut<Charges>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -250,10 +282,12 @@ pub(crate) fn draw_charges(
     let charges = &mut *charges;
     let mut kept = Vec::new();
     let mut drawn = Vec::new();
-    for (hero, arsenal, place, body) in &heroes {
+    for (entity, hero, arsenal, place, body) in &heroes {
         let Some((charge, held, gun)) = charging(&recipes, &armory, arsenal, place, body) else {
             continue;
         };
+        let rig = rigs.iter().find(|rig| rig.hero == entity);
+        let gun = gun.posed(charge.points, rig, &joints);
         let amount = charge.amount(held);
         let fade = held as f32 * charge.alpha_per_tick;
         for (which, crackle) in charge.crackles.iter().enumerate() {
@@ -430,6 +464,7 @@ mod tests {
             muzzle: Vec3::new(0.2, 1.0, -0.6),
             facing: Vec3::NEG_Z,
             feet: Vec3::ZERO,
+            point_1: None,
         }
     }
 
@@ -459,6 +494,14 @@ mod tests {
                 .fold(0.0, f32::max);
             assert!(most > 0.1 && most < 0.85, "{most}");
         }
+        // With the gun's model posed, it ends at the model's point 1.
+        let posed = Gun {
+            point_1: Some(Vec3::new(0.3, 1.1, -0.1)),
+            ..gun
+        };
+        let mut laid = Laid::default();
+        crackle(reach).lay(&mut laid, &posed, 0.35, None, &mut rng);
+        assert!(laid.points[19].distance(Vec3::new(0.3, 1.1, -0.1)) < 1e-4);
     }
 
     #[test]
@@ -500,6 +543,7 @@ mod tests {
             light: None,
             glare: None,
             glare_from: 0.45,
+            points: None,
         };
         assert!((charge.amount(50) - 0.35).abs() < 1e-6);
         assert_eq!(charge.amount(150), 0.7);

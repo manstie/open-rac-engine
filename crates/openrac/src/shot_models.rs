@@ -64,16 +64,20 @@ const fn showing(row: ShotClass, bangles: u16) -> ShotClass {
 }
 
 /// What each gun sends out, from its code (`effects.md`, "Shot classes on the disc";
-/// `weapons.md`, "How they play") [code]. The Plasma Coil's ball (0xA9B, untextured), the
-/// rift (0x186B, 0.05 units across) and the comet (0x1893, at 0.05) are drawn by their
-/// code; those keep their effects, as do the V5 shots of the Shock Blaster's and Nitro
-/// Launcher's kind, whose classes aren't read yet, and the N90 Hurricane's bullet (0x1881,
-/// at 18 times its class's scale: 0x384068, 0x1DDDD8): drawn solid it is a yellow ball a
-/// unit and a half across that the game's take doesn't show, so its blend wants reading
-/// first.
+/// `weapons.md`, "How they play") [code]. The Plasma Coil's ball (0xA9B, untextured) and
+/// the Plasma Storm's (0x9A9, the same 0.0002 scale), the rift (0x186B, 0.05 units across)
+/// and the comet (0x1893, at 0.05) are drawn by their code; those keep their effects, as do
+/// the V5 Shock Cannon's rays and Nitro Eruptor's burst (0x1883, 0x1888: classes with no
+/// model), and the N90 Hurricane's bullet (0x1881, at 18 times its class's scale:
+/// 0x384068, 0x1DDDD8): drawn solid it is a yellow ball a unit and a half across that the
+/// game's take doesn't show, so its blend wants reading first.
 pub const UYA_SHOT_CLASSES: &[ShotClass] = &[
     shot(0x77, "charge", 0, 0x185A, 1.0),
     shot(0x3F, "missile", 0, 0x1894, 1.0),
+    // The small missile (0xA82, class scale 0.0468) is set to 0.025 for the Decimator's
+    // seekers and 0.015 for the Megaturret's and the V5 agents' (0x3441D0's 13th argument,
+    // set only by 0x39753C); its flight (0x343330) leaves it so.
+    shot(0x3F, "seeker", 4, 0xA82, 0.5342),
     // Its mines are the Bouncer's bomblets, V4's heavy (0x31E2D8's last argument).
     shot(0x3F, "bomblet", 0, 0xECE, 0.75),
     shot(0x3F, "bomblet", 3, 0xECE, 1.5),
@@ -92,6 +96,7 @@ pub const UYA_SHOT_CLASSES: &[ShotClass] = &[
         aim_joint: Some(1),
         ..shot(0x15, "turret", 4, 0x1367, 1.0)
     },
+    shot(0x15, "guided", 4, 0xA82, 0.3205),
     shot(0x97, "rocket", 0, 0x1873, 1.0),
     // From V2 another class, at 2.5 times its scale (0x3DAEA8).
     shot(0x97, "rocket", 1, 0x1DCE, 2.5),
@@ -130,6 +135,7 @@ pub const UYA_SHOT_CLASSES: &[ShotClass] = &[
         scaled: &[(3, 0.45), (8, 0.45)],
         ..showing(shot(0x57, "agent", 4, 0x1ADA, 1.0), 0b0101)
     },
+    shot(0x57, "seeker", 4, 0xA82, 0.3205),
     // The duck at 0.9, showing its bangles from V3 (0x3D2480); V4's another class with a
     // red glow (0x39C2F8's 0x438908 call, the moby's +0x3C); V5's at 0.7 (0x3D6578).
     shot(0x8F, "duck", 0, 0x1BC3, 0.9),

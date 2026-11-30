@@ -393,7 +393,8 @@ pub(super) fn thing(shot: &mut Shot, fire: &Suck, flight: &Flight, out: &mut Out
             if fire.ricochet_from.is_some_and(|from| shot.level >= from) {
                 shot.position = at + normal * BOUNCE_GAP;
                 shot.velocity = shot.velocity.reflect(normal);
-                out.shot_event(shot, GunEventKind::Impact { at, surface: None });
+                // Its sparks, not a burst (0x382620).
+                out.shot_event(shot, GunEventKind::Bounce { at, first: false });
                 return true;
             }
             burst(shot, flight, at, fire.radius, frame * fire.world_push, out);
