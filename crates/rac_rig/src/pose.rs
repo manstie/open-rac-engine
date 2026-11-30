@@ -75,6 +75,17 @@ pub struct Animator {
     /// The pose shown as the last attack started, which it blends in from, and which
     /// attack that was ([`rac_hero::HeroMotion::attack_blend`]).
     pub(crate) blend_from: Option<(u32, Pose)>,
+    /// The pose of a wrench with joints of its own ([`crate::WrenchAnimations`]).
+    pub(crate) wrench: WrenchPose,
+}
+
+/// Where a wrench with joints of its own is: the pose shown, eased as the body's is, the
+/// pose its clip asks for this frame, and the one the last attack blends it in from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct WrenchPose {
+    pub shown: Option<crate::Sample>,
+    pub target: Option<crate::Sample>,
+    pub from: Option<(u32, crate::Sample)>,
 }
 
 impl Animator {
@@ -89,6 +100,7 @@ impl Animator {
             arms: crate::play::ArmLayer::default(),
             hold: crate::play::HoldLayer::default(),
             blend_from: None,
+            wrench: WrenchPose::default(),
         }
     }
 

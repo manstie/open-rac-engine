@@ -409,6 +409,10 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
                 Ok(back) => animations.back = Some(back),
                 Err(error) => warn!("Clank and the heli-pack in {}: {error}", path.display()),
             }
+            match hero_anims::wrench_animations(&core) {
+                Ok(wrench) => animations.wrench = Some(wrench),
+                Err(error) => warn!("the wrench's swings in {}: {error}", path.display()),
+            }
             match hero_anims::hold_animations(&core, &hero) {
                 Ok(hold) => animations.hold = Some(hold),
                 Err(error) => warn!("the arms holding a gun in {}: {error}", path.display()),

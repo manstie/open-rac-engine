@@ -257,6 +257,28 @@ pub struct RigAnimations {
     pub jumps: BTreeMap<RigMove, JumpTiming>,
     /// How the arms hold a gun.
     pub hold: Option<HoldAnimations>,
+    /// The wrench's own clips, for a model whose wrench has joints of its own.
+    pub wrench: Option<WrenchAnimations>,
+}
+
+/// The clips of a wrench with a skeleton of its own, worn as an attachment
+/// ([`crate::AttachmentData`]): UYA's stretches the wrench through each attack, so that
+/// its head flies out from the fist (`moby-format.md`, "The wrench's own swings").
+/// The game starts the wrench's sequence with the hero's, with the same start and blend,
+/// so each clip follows the move's own frame for frame. In any other move the wrench
+/// stands in `rest`.
+///
+/// Its clips give each joint's whole transform from its parent, as a back part's do
+/// ([`BackAnimations`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WrenchAnimations {
+    /// The attachment it poses, by name.
+    pub part: String,
+    /// Its clips by the move they follow.
+    pub follow: BTreeMap<RigMove, RigClip>,
+    pub rest: RigClip,
+    /// Animation frames the wrench is shown ahead of the hero's move.
+    pub lead: f32,
 }
 
 /// How the arms hold a gun in hand: clips laid over the arms that follow the body's clip

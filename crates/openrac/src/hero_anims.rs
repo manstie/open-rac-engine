@@ -13,6 +13,8 @@
 //! - Clank and the heli-pack on his back play their own classes' sequences, joint for
 //!   joint, chosen by UYA's back table ([`back_animations`]); the models carry them as
 //!   attachments on their own skeletons (`hero_model.rs`).
+//! - So does the wrench in his hand: each attack plays its own sequence frame for frame
+//!   with the hero's, which stretches the wrench out from the fist ([`wrench_animations`]).
 //! - With a gun in hand his arms hold it as UYA's hold classes have them, laid over the
 //!   body's moves keyframe for keyframe ([`hold_animations`]).
 
@@ -24,7 +26,8 @@ use rac_formats::level::Core;
 use rac_formats::moby::{Joint, Keyframe, MobyClass};
 use rac_rig::{
     BackAnimations, BackHold, BackRow, FidgetRule, FlipSide, HoldAnimations, JumpTiming, Landing,
-    LineUpError, RigAnimations, RigClip, RigKeyframe, RigMove, SkeletonMap, SourceJoint, model,
+    LineUpError, RigAnimations, RigClip, RigKeyframe, RigMove, SkeletonMap, SourceJoint,
+    WrenchAnimations, model,
 };
 
 use crate::hero_model::ImportError;
@@ -192,6 +195,22 @@ const HELI_PACK_ROWS: [(usize, u8, u8); 5] =
     [(0, 4, 10), (0, 3, 9), (0, 7, 13), (21, 5, 11), (18, 8, 14)];
 /// The sequence both rest in.
 const BACK_REST: u8 = 1;
+/// The wrench, by the name the models and clips give it, and its class in the core.
+pub const WRENCH_PART: (&str, u32) = ("wrench", 0x47);
+/// The wrench's sequence for each attack, which `hero_change_state` starts with the
+/// hero's (`moby-format.md`, "The wrench's own swings"), and the one it stands in.
+const WRENCH_ROWS: [(RigMove, u8); 6] = [
+    (RigMove::Combo(0), 3),
+    (RigMove::Combo(1), 4),
+    (RigMove::Combo(2), 5),
+    (RigMove::JumpAttack, 10),
+    (RigMove::GrindAttack(0), 12),
+    (RigMove::GrindAttack(1), 13),
+];
+const WRENCH_REST: u8 = 1;
+/// The wrench's animation runs a tick, half an attack's frame, ahead of the hero's
+/// (`hero-controller.md`, "The wrench's line, from the animations").
+const WRENCH_LEAD_FRAMES: f32 = 0.5;
 /// The heli and long jumps blend their clips in over 5 ticks (`hero_change_state`), and
 /// the back follows at the same pace.
 const JUMP_BLEND: f32 = 5.0;
@@ -407,6 +426,30 @@ pub fn back_animations(core: &Core) -> Result<BackAnimations, FormatError> {
         blend,
     });
     Ok(back)
+}
+
+/// The wrench's clips (class [`WRENCH_PART`], from Veldin's core): its sequence for each
+/// attack, frame for frame with the hero's, and its standing pose.
+pub fn wrench_animations(core: &Core) -> Result<WrenchAnimations, FormatError> {
+    let (part, class) = WRENCH_PART;
+    let mut clips = part_clips(&core.moby_class(class)?);
+    let follow = WRENCH_ROWS
+        .iter()
+        .filter_map(|&(movement, sequence)| Some((movement, clips.get(&sequence)?.clone())))
+        .collect();
+    let rest = clips
+        .remove(&WRENCH_REST)
+        .ok_or_else(|| FormatError::Invalid {
+            what: "the wrench's class",
+            address: class,
+            detail: format!("no sequence {WRENCH_REST} to stand in"),
+        })?;
+    Ok(WrenchAnimations {
+        part: part.into(),
+        follow,
+        rest,
+        lead: WRENCH_LEAD_FRAMES,
+    })
 }
 
 /// Where each joint sits in one keyframe, in the hero's space.
@@ -909,6 +952,56 @@ mod disc_tests {
                 timing.landing_keyframe + 2 < clip.keyframes.len(),
                 "{movement:?}"
             );
+        }
+    }
+
+    #[test]
+    #[ignore = "needs game discs"]
+    fn the_uya_disc_stretches_the_wrench_through_its_swings() {
+        let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
+        let (_, mut disc) =
+            find(std::path::Path::new(&folder), Release::UyaNtsc).expect("a UYA NTSC-U disc");
+        let core = rac_formats::level::Core::read_uya(&mut disc, LEVEL).unwrap();
+        let wrench = wrench_animations(&core).unwrap();
+        assert_eq!(wrench.part, "wrench");
+        assert_eq!(wrench.follow.len(), WRENCH_ROWS.len());
+        // The tip, joint 5 at the end of the chain from the grip, from joint 0.
+        let reach = |pose: &rac_rig::Sample| {
+            let mut placed = Affine3A::IDENTITY;
+            for joint in 0..=5 {
+                let (rotation, offset, scale) = (pose.0[joint], pose.1[joint], pose.2[joint]);
+                placed *= Affine3A::from_scale_rotation_translation(scale, rotation, offset);
+            }
+            Vec3::from(placed.translation).length()
+        };
+        let standing = reach(&wrench.rest.at_time(0.0).unwrap());
+        assert!((standing - 0.45).abs() < 0.01, "{standing}");
+        // Swing 3 throws the head out furthest at frame 14 and holds it out for ten.
+        let third = &wrench.follow[&RigMove::Combo(2)];
+        let peak = reach(&third.at_frame(14.0).unwrap());
+        assert!((peak - 2.2).abs() < 0.05, "{peak}");
+        for frame in 12..=22 {
+            let out = reach(&third.at_frame(frame as f32).unwrap());
+            assert!(out > 2.0 * standing, "frame {frame}: {out}");
+        }
+        // Each swing's clip runs as the hero's does, two ticks a frame, so the two reach
+        // each frame together (the hero's swing 1 splits one keyframe in two).
+        let hero = core.hero().unwrap();
+        let animations = rig_animations(&hero).unwrap();
+        let ticks_a_frame = |clip: &RigClip| -> Vec<f32> {
+            clip.keyframes
+                .windows(2)
+                .map(|k| k[0].ticks / (k[1].frame - k[0].frame))
+                .collect()
+        };
+        for swing in 0..3 {
+            let movement = RigMove::Combo(swing);
+            for clip in [&wrench.follow[&movement], &animations.clips[&movement]] {
+                assert!(
+                    ticks_a_frame(clip).iter().all(|&t| t == 2.0),
+                    "{movement:?}"
+                );
+            }
         }
     }
 

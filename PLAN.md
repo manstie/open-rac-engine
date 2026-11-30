@@ -615,6 +615,14 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     animation"), and holds the guns by their hold layers (P1.9).
   - Read, not yet worn: DL's wrench (class 0x23FA, `Core::read_dl`,
     `Core::moby_textures`).
+  - UYA's wrench stretches in the swings as the game's: it is an attachment on its own 16
+    joints playing its class's sequences 3–5, 10, 12 and 13 with the attacks, frame for
+    frame (`WrenchAnimations`, `hero_anims::wrench_animations`; `moby-format.md`, "The
+    wrench's own swings"); the thrown copy flies as its rest mesh. It used to be baked in
+    sequence 1 on the hand, so it stayed 0.45 m from the fist where the game's reaches
+    1.8–2.6 m. Not yet seen on screen: next step, replay
+    `kitdemo-arena-wrench-combo.orin` with `--every-tick --model uya` and look at swing
+    3's frames.
   - To do: DL's wrench on the skins in its sequence 1 (DL classes' sequences don't read as
     UYA's do yet: read them first, P3.7); DL's firing poses (its gadget table names each
     weapon's firing sequence: `moby-format.md`, "DL's skins"); Clank's blink and glow

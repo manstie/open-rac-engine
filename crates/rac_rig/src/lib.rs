@@ -48,6 +48,7 @@ use rac_hero::{Health, HeroBody};
 pub use clips::{
     BackAnimations, BackHold, BackRow, FidgetRule, FlipSide, HoldAnimations, JumpTiming, Landing,
     RUN_BELOW, RigAnimations, RigClip, RigKeyframe, RigMove, SET_OFF_BELOW, Sample,
+    WrenchAnimations,
 };
 pub use guns::{GunData, GunMotion, GunSkeleton, Recoil, RigGuns, SpawnedGun, open_guns};
 pub use hull::convex_hull;
@@ -179,6 +180,13 @@ impl HeroRig {
     /// Where the Plasma Whip's rope lies this frame, while its links show.
     pub fn rope(&self) -> Option<&RopeShape> {
         self.rope_shape.as_ref()
+    }
+
+    /// Joint `index` of the gun model in his hand, by its class's numbering, while the
+    /// model has a skeleton: its [`GlobalTransform`] is where the game's posed point would
+    /// be (`moby_point_position`).
+    pub fn gun_joint(&self, index: usize) -> Option<Entity> {
+        self.gun.as_ref()?.joints.get(index).copied()
     }
 }
 
@@ -349,9 +357,13 @@ pub fn spawn_rig(
                     },
                     DynamicSkinnedMeshBounds,
                     Transform::default(),
+                    Visibility::default(),
                 ))
                 .id();
             commands.entity(place).add_child(entity);
+            if surface.wrench {
+                wrench.push(entity);
+            }
         }
         attachments.push(Attached {
             name: attachment.name.clone(),
@@ -496,11 +508,15 @@ fn animate(
         } else {
             14.0
         };
-        animator.ease(
-            &target,
-            pose::strafe_twist(hero),
-            1.0 - (-speed * seconds).exp(),
-        );
+        let ease = 1.0 - (-speed * seconds).exp();
+        animator.ease(&target, pose::strafe_twist(hero), ease);
+        let wrench = &mut animator.wrench;
+        wrench.shown = match (wrench.shown.take(), &wrench.target) {
+            (Some(shown), Some(target)) if shown.0.len() == target.0.len() => {
+                Some(clips::mix(&shown, target, ease))
+            }
+            (_, target) => target.clone(),
+        };
 
         let lifts = animations.as_deref().is_some_and(|animations| {
             let director = &animator.director;
@@ -541,10 +557,17 @@ fn animate(
                 if let Ok(mut transform) = transforms.get_mut(attached.root) {
                     *transform = placed_on(&rig.skeleton, &locals, attached.on);
                 }
-                let pose = back
-                    .and_then(|b| b.parts.iter().position(|p| *p == attached.name))
-                    .and_then(|part| poses.get(part))
-                    .and_then(Option::as_ref);
+                let own_wrench = animations
+                    .as_deref()
+                    .and_then(|a| a.wrench.as_ref())
+                    .is_some_and(|w| w.part == attached.name);
+                let pose = if own_wrench {
+                    animator.wrench.shown.as_ref()
+                } else {
+                    back.and_then(|b| b.parts.iter().position(|p| *p == attached.name))
+                        .and_then(|part| poses.get(part))
+                        .and_then(Option::as_ref)
+                };
                 for (index, &entity) in attached.joints.iter().enumerate() {
                     let Ok(mut transform) = transforms.get_mut(entity) else {
                         continue;
@@ -714,6 +737,7 @@ fn play_clip(
         .hold
         .step(hero, current, firing_arms, animations, seconds);
     let Some(animations) = animations else {
+        animator.wrench.target = None;
         return false;
     };
     let ticks = animator.director.ticks;
@@ -739,6 +763,29 @@ fn play_clip(
     };
     let sample = current.and_then(|current| at(animations.clips.get(&current)?));
     let playing = sample.is_some();
+    // A wrench with joints of its own plays its clip for the move with the body's, and
+    // blends in with the attack, from where it was, as the game starts the two together.
+    let wrench = &mut animator.wrench;
+    wrench.target = animations.wrench.as_ref().and_then(|own| {
+        match current.and_then(|current| own.follow.get(&current)) {
+            Some(clip) if attacking => clip.at_frame(frame + own.lead),
+            Some(clip) => clip.at_time(ticks),
+            None => own.rest.at_time(0.0),
+        }
+    });
+    if let (Some(blend), Some(target)) = (blend, wrench.target.as_mut()) {
+        if wrench
+            .from
+            .as_ref()
+            .is_none_or(|(serial, _)| *serial != blend.serial)
+        {
+            let from = wrench.shown.clone().unwrap_or_else(|| target.clone());
+            wrench.from = Some((blend.serial, from));
+        }
+        if let Some((_, from)) = &wrench.from {
+            *target = clips::mix(from, target, blend.weight);
+        }
+    }
     if let Some((rotations, offsets, scales)) = sample {
         for (index, driven) in animations.driven.iter().enumerate() {
             if *driven && index < target.rotations.len() && index < rotations.len() {
@@ -1271,6 +1318,123 @@ mod tests {
         assert!(root.translation.distance(Vec3::Y * 2.0) < 1e-5);
         assert!(root.scale.distance(Vec3::splat(3.0)) < 1e-5);
         assert_eq!(transform("attachment (pack)").scale, Vec3::ONE);
+    }
+
+    /// A clip of a two-joint wrench from frame `from` to `to`, its root raised by the
+    /// frame, so a pose shows the frame it came from.
+    fn wrench_clip(from: u32, to: u32) -> RigClip {
+        RigClip {
+            keyframes: (from..=to)
+                .map(|frame| RigKeyframe {
+                    ticks: 2.0,
+                    frame: frame as f32,
+                    rotations: vec![Quat::IDENTITY; 2],
+                    offsets: vec![Vec3::Y * frame as f32, Vec3::X],
+                    scales: vec![Vec3::ONE; 2],
+                })
+                .collect(),
+            looping: false,
+            start: 0,
+        }
+    }
+
+    #[test]
+    fn a_wrench_with_joints_plays_its_swing_on_the_swings_frame_and_stands_otherwise() {
+        let rest = wrench_clip(0, 0);
+        let animations = RigAnimations {
+            clips: [(RigMove::Combo(0), frame_clip(16, 40, Vec3::X))].into(),
+            driven: vec![true; joint::COUNT],
+            wrench: Some(WrenchAnimations {
+                part: "wrench".into(),
+                follow: [(RigMove::Combo(0), wrench_clip(16, 40))].into(),
+                rest: rest.clone(),
+                lead: 0.5,
+            }),
+            ..default()
+        };
+        let raised = |pose: &Option<Sample>| pose.as_ref().unwrap().1[0].y;
+        let mut swinging = Swinging::new();
+        swinging.shown(&animations);
+        assert_eq!(raised(&swinging.animator.wrench.target), 0.0, "standing");
+        // It blends in with the swing from the pose shown, to the swing's start frame and
+        // the lead ...
+        swinging.animator.wrench.shown = rest.at_time(0.0);
+        for t in 0..5 {
+            swinging.tick(t == 0);
+            swinging.shown(&animations);
+            let want = 16.5 * t as f32 / 5.0;
+            let got = raised(&swinging.animator.wrench.target);
+            assert!((got - want).abs() < 1e-4, "t = {t}: {got} for {want}");
+        }
+        // ... then follows the swing's frame, half a frame ahead.
+        for t in 5..9 {
+            swinging.tick(false);
+            swinging.shown(&animations);
+            let want = swinging.hero.attack_frame() + 0.5;
+            let got = raised(&swinging.animator.wrench.target);
+            assert!((got - want).abs() < 1e-4, "t = {t}: {got} for {want}");
+        }
+        // Once the combo is over it stands again.
+        while swinging.hero.state.is_attacking() {
+            swinging.tick(false);
+        }
+        swinging.shown(&animations);
+        assert_eq!(raised(&swinging.animator.wrench.target), 0.0);
+    }
+
+    #[test]
+    fn a_wrench_with_joints_hides_as_the_wrench_does_and_flies_as_it_stands() {
+        let mut app = app();
+        let mut model = open_model();
+        model.name = "own wrench".into();
+        model.surfaces.retain(|s| !s.wrench);
+        let mut wrench = wear::tests::attachment();
+        wrench.name = "wrench".into();
+        wrench.on = joint::WRENCH;
+        wrench.surfaces.iter_mut().for_each(|s| s.wrench = true);
+        model.attachments.push(wrench.clone());
+        let (rest, spin) = (model.rest[joint::WRENCH], model.wrench_spin);
+        app.world_mut()
+            .resource_scope(|world, mut models: Mut<RigModels>| {
+                world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                    let mut bindposes = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
+                    models.add(model, &mut meshes, &mut bindposes).unwrap();
+                    // The thrown copy is the attachment at rest on its joint, about where
+                    // the wrench spins.
+                    let model = models.models().iter().find(|m| m.name == "own wrench");
+                    let thrown = &model.unwrap().thrown;
+                    assert_eq!(thrown.len(), wrench.surfaces.len());
+                    let mesh = meshes.get(&thrown[0].mesh).unwrap();
+                    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+                    let first = Vec3::from(positions.as_float3().unwrap()[0]);
+                    let want = rest + wrench.surfaces[0].positions[0] - spin;
+                    assert!(first.distance(want) < 1e-5, "{first} for {want}");
+                });
+                models.choose("own wrench");
+            });
+        let hero = app
+            .world_mut()
+            .spawn((
+                HeroBody(HeroMotion::new(Vec3::ZERO, 0.0)),
+                RigLook::for_player(0),
+            ))
+            .id();
+        app.update();
+        app.update();
+        let wrench_shown = |app: &mut App| {
+            let mut rigs = app.world_mut().query::<&HeroRig>();
+            let surfaces = rigs.iter(app.world()).next().unwrap().wrench.clone();
+            assert_eq!(surfaces.len(), 1, "the attachment's");
+            surfaces
+                .iter()
+                .all(|&s| app.world().get::<Visibility>(s) != Some(&Visibility::Hidden))
+        };
+        assert!(wrench_shown(&mut app));
+        let mut body = app.world_mut().get_mut::<HeroBody>(hero).unwrap();
+        body.0.gun.out = true;
+        body.0.gun.item = Some(0x2F);
+        app.update();
+        assert!(!wrench_shown(&mut app));
     }
 
     #[test]

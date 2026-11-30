@@ -510,6 +510,34 @@ Read in the Veldin image's code and from the disc.
   about each joint's −z, and the thumb about 56°. With no disc, the kit's procedural
   poses (`rac_rig/src/pose.rs`, `IDLE_HAND_R`, `IDLE_FIST_R`) copy them. Until then those
   poses hung the wrench straight down along the leg.
+- **The wrench's own swings** [data, UYA NTSC-U, 2026-11-28; Veldin's core, class 0x47
+  posed with `hero_anims::world`]: 16 joints, a chain 0–5 from the grip to the tip (point
+  1) and a head of 6–15 at the tip. It has 20 sequences, and the attacks' sequences
+  stretch the chain so that the head flies out from the fist. The tip's distance from
+  joint 0, in metres (rest and sequence 1: 0.45):
+
+  | Hero move (sequence) | Wrench sequence | Wrench's frames | Tip distance |
+  |---|---|---|---|
+  | Swing 1 (23) | 3 | 16–36 | 1.2–1.8 over frames 18–21 |
+  | Swing 2 (24) | 4 | 6–27 | 1.7–2.6 over frames 9–12 |
+  | Swing 3 (25) | 5 | 0–34 | 2.2 at frame 14, above 1.0 until frame 23 |
+  | Jump attack (40) | 10 | 11–35 by 2 | 1.1–1.6 throughout |
+  | Grind swing 1 (70) | 12 | 14–36 by 1 (the hero's by 3) | 2.5 at frame 20 |
+  | Grind swing 2 (71) | 13 | 6–27 by 3 | 2.2 at frame 12 |
+
+  - **In step with the hero:** the combo's wrench and hero sequences run two ticks a frame
+    throughout, so the two reach each frame together. The hero's swing 1 has one extra
+    keyframe, at 18.5, where the wrench's has none.
+  - **Started together** [code, `hero_change_state` 0x4FC518]: each attack starts the
+    wrench's sequence right after the hero's, with the same start keyframe and blend. The
+    combo uses 0x441E00 (wrench, 3 + swing, start, blend, 0x10), the jump attack sequence
+    10 and the grind attack 12 + swing (0x441C78).
+  - **Swing 3 holds the stretch longest.** Until 2026-11-28 the demo baked the wrench in
+    sequence 1 and fixed it to the hand, so it never left the fist. It now wears the
+    wrench as an attachment playing these sequences (`hero_anims::wrench_animations`).
+  - **Its bind pose is sequence 1's** to within 0.04 mm, and the rig's wrench joint isn't
+    turned at rest. So the mesh at rest is how the wrench stands, and how the demo's
+    thrown copy flies.
 - **Clank's back form** (class 0x259, 33 joints): 0 the root, 1 the hips, 4 the head's
   pivot, 5 the top of the head with the antenna chain 6–10, the face (eyes, lids, mouth)
   13–25 under 4, the feet 27 (right) and 28 (left) under 26, and a back plate 29–32. It

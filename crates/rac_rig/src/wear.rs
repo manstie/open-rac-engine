@@ -38,7 +38,8 @@ pub enum Paint {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
     pub paint: Paint,
-    /// Whether it's the wrench, which hides while thrown and flies as a copy.
+    /// Whether it's the wrench, which hides while thrown and flies as a copy. An
+    /// attachment's wrench flies as it stands at rest.
     pub wrench: bool,
     pub positions: Vec<Vec3>,
     pub normals: Vec<Vec3>,
@@ -132,8 +133,9 @@ pub struct ModelData {
 
 /// A part of a model with a skeleton of its own, carried on a rig joint with that joint's
 /// place and turn but not its scale, as the games carry a moby on the hero's joint. Its
-/// joints are posed by its own clips ([`crate::BackAnimations`]); without one they stand
-/// at rest.
+/// joints are posed by its own clips ([`crate::BackAnimations`], or
+/// [`crate::WrenchAnimations`] for a wrench with joints of its own); without one they
+/// stand at rest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AttachmentData {
     /// What a game's clips call it ([`crate::BackAnimations::parts`]).
@@ -473,18 +475,39 @@ impl RigModels {
                 ),
             });
         }
-        let mut thrown = Vec::new();
-        for surface in &data.surfaces {
-            if surface.wrench {
-                thrown.push(RigSurface {
-                    mesh: meshes.add(surface.mesh(false, data.wrench_spin)),
-                    paint: surface.paint.clone(),
-                    wrench: true,
-                });
-            }
-        }
         // Each inverse bind pose undoes the joint's place and turn at rest.
         let turns = data.turns();
+        let mut thrown = Vec::new();
+        let mut throw = |surface: &Surface| {
+            thrown.push(RigSurface {
+                mesh: meshes.add(surface.mesh(false, data.wrench_spin)),
+                paint: surface.paint.clone(),
+                wrench: true,
+            });
+        };
+        data.surfaces
+            .iter()
+            .filter(|s| s.wrench)
+            .for_each(&mut throw);
+        for attachment in &data.attachments {
+            // Its rest, placed on its joint at rest in the hero's space.
+            let on = bevy::math::Affine3A::from_rotation_translation(
+                turns[attachment.on],
+                data.rest[attachment.on],
+            );
+            for surface in attachment.surfaces.iter().filter(|s| s.wrench) {
+                let mut placed = surface.clone();
+                placed
+                    .positions
+                    .iter_mut()
+                    .for_each(|p| *p = on.transform_point3(*p));
+                placed
+                    .normals
+                    .iter_mut()
+                    .for_each(|n| *n = on.transform_vector3(*n));
+                throw(&placed);
+            }
+        }
         let inverse: Vec<Mat4> = data
             .rest
             .iter()

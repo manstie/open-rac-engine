@@ -12,10 +12,11 @@
 //!   [`hero_anims::skeleton_map`]: a finger follows the hand, an eyelid the head.
 //! - The wrench, Clank and the heli-pack are mobys of their own, which the game puts on
 //!   his joints 56 and 5 with those joints' orientation (`moby-format.md`, "Finding the
-//!   hero"). The wrench is baked in the pose the game shows while he stands, then follows
-//!   the rig's wrench joint. Clank and the heli-pack, which holds Clank's arms and the
-//!   rotors, are attachments on their own skeletons, which play their own sequences
-//!   (`hero_anims::back_animations`). The wrench's mesh and texture and Clank's texture
+//!   hero"). They are attachments on their own skeletons, which play their own sequences:
+//!   the wrench on the rig's wrench joint, stretching out in the attacks
+//!   (`hero_anims::wrench_animations`), and Clank and the heli-pack, which holds Clank's
+//!   arms and the rotors, on his back (`hero_anims::back_animations`). The multiplayer
+//!   skins hold the wrench too. The wrench's mesh and texture and Clank's texture
 //!   come from the armor WAD like Ratchet's; the rest from their classes in the core, the
 //!   heli-pack's textures from the level's.
 //! - The game draws both sides of every triangle and its strips don't keep a winding, so
@@ -42,17 +43,14 @@ use rac_formats::{DiscReader, FormatError};
 use rac_rig::{AttachmentData, ModelData, Paint, RigModels, SkeletonMap, Surface, joint, model};
 
 use crate::hero_anims::{
-    BACK_PARTS, binds, joint_positions, rest_orientation, skeleton_map, skinning, to_bevy,
+    BACK_PARTS, WRENCH_PART, binds, joint_positions, rest_orientation, skeleton_map, skinning,
+    to_bevy,
 };
 
-const WRENCH_CLASS: u32 = 0x47;
 /// The hero joint the game puts the wrench on.
 const WRENCH_ON: usize = 56;
 /// The rig joint Clank and the heli-pack ride on: UYA's hero joint 5, his upper back.
 const BACK_ON: usize = joint::CHEST;
-/// The sequence and keyframe the wrench is shown in while Ratchet stands, as in our
-/// Veldin memory image.
-const WRENCH_POSE: (usize, usize) = (1, 0);
 /// The core's class table marks the class that wears Clank's texture with this
 /// (`level_load_core`): Clank's own. Other classes wear the level's textures.
 const CLANK_TEXTURE_GROUP: u32 = 2;
@@ -333,9 +331,8 @@ fn ratchet(
     let armor = Armor::read_from(disc, table, suit.entry)?;
     let mut builder = Builder::default();
     add_armor(&mut builder, &armor, hero, map)?;
-    builder.surfaces.extend(kit.surfaces.iter().cloned());
-    builder.paints.extend(kit.paints.iter().cloned());
     let (surfaces, paints) = builder.finish();
+    let attachments = kit.attachments.iter().chain([&kit.wrench]);
     Ok(Imported {
         data: ModelData {
             name: suit.name.into(),
@@ -345,15 +342,15 @@ fn ratchet(
             turns: map.turns(),
             surfaces,
             wrench_spin: kit.wrench_spin,
-            attachments: kit.attachments.iter().map(|(a, _)| a.clone()).collect(),
+            attachments: attachments.clone().map(|(a, _)| a.clone()).collect(),
         },
         paints,
-        attachment_paints: kit.attachments.iter().map(|(_, p)| p.clone()).collect(),
+        attachment_paints: attachments.map(|(_, p)| p.clone()).collect(),
     })
 }
 
 /// The multiplayer skin `suit`: its class's own mesh on the hero's skeleton less 25 of
-/// his face's joints, holding the kit's wrench, moved from Ratchet's hand into its own.
+/// his face's joints, holding the kit's wrench in its own hand.
 fn mp_skin(
     disc: &mut impl DiscReader,
     table: &ArmorTable,
@@ -376,13 +373,8 @@ fn mp_skin(
     let mut rest = map.rest();
     let shift = rest[joint::HAND_R] - kit.rest[joint::HAND_R];
     rest[joint::WRENCH] = kit.rest[joint::WRENCH] + shift;
-    for wrench in &kit.surfaces {
-        let mut wrench = wrench.clone();
-        wrench.positions.iter_mut().for_each(|p| *p += shift);
-        builder.surfaces.push(wrench);
-    }
-    builder.paints.extend(kit.paints.iter().cloned());
     let (surfaces, paints) = builder.finish();
+    let (wrench, wrench_paints) = kit.wrench.clone();
     Ok(Imported {
         data: ModelData {
             name: suit.name.into(),
@@ -391,10 +383,10 @@ fn mp_skin(
             turns: map.turns(),
             surfaces,
             wrench_spin: kit.wrench_spin + shift,
-            attachments: Vec::new(),
+            attachments: vec![wrench],
         },
         paints,
-        attachment_paints: Vec::new(),
+        attachment_paints: vec![wrench_paints],
     })
 }
 
@@ -457,8 +449,16 @@ pub(crate) fn add_skinned(
     follow: impl Fn(u8) -> usize,
 ) {
     let chrome = chromed(mesh, metal);
-    let vertices: Vec<Placed> = mesh
-        .vertices
+    let vertices = at_rest(mesh, unit, follow);
+    builder.add(mesh, &vertices, &chrome, false, |t, c| {
+        textured(textures, t, c)
+    });
+}
+
+/// `mesh`'s vertices at rest in class units of `unit` metres, their joints moved to the
+/// ones they're worn on by `follow`.
+fn at_rest(mesh: &MobyMesh, unit: f32, follow: impl Fn(u8) -> usize) -> Vec<Placed> {
+    mesh.vertices
         .iter()
         .map(|v| Placed {
             position: to_bevy(position(v) * unit),
@@ -466,10 +466,7 @@ pub(crate) fn add_skinned(
             uv: Vec2::new(v.st[0] as f32, v.st[1] as f32) / 4096.0,
             skin: fold(v.skin, &follow),
         })
-        .collect();
-    builder.add(mesh, &vertices, &chrome, false, |t, c| {
-        textured(textures, t, c)
-    });
+        .collect()
 }
 
 pub(crate) fn textured(textures: &[Texture], texture: i32, chrome: bool) -> ImportPaint {
@@ -482,13 +479,12 @@ pub(crate) fn textured(textures: &[Texture], texture: i32, chrome: bool) -> Impo
     }
 }
 
-/// What every suit shares: the wrench as surfaces on the rig's joints, the rig's rest pose
-/// with Ratchet's joints and the wrench's, and Clank and the heli-pack as attachments
-/// with their paints.
+/// What every suit shares: the rig's rest pose with Ratchet's joints and the wrench's,
+/// the wrench as an attachment on its joint, and Clank and the heli-pack as attachments
+/// on his back, each with its paints.
 struct Kit {
-    surfaces: Vec<Surface>,
-    paints: Vec<ImportPaint>,
     rest: Vec<Vec3>,
+    wrench: (AttachmentData, Vec<ImportPaint>),
     wrench_spin: Vec3,
     attachments: Vec<(AttachmentData, Vec<ImportPaint>)>,
 }
@@ -503,27 +499,32 @@ impl Kit {
     ) -> Result<Self, ImportError> {
         let unit = hero.unit();
         let hero_rest = |joint: usize| to_bevy(Vec3::from_array(hero.joints[joint].rest) * unit);
-        let mut builder = Builder::default();
         let mut rest = map.rest();
 
-        let wrench = core.moby_class(WRENCH_CLASS)?;
+        // The wrench's class has the skeleton and sequences, the armor WAD the mesh. Its
+        // bind pose is the one it stands in (sequence 1), and its rig joint isn't turned
+        // at rest, so its mesh at rest, moved to the joint, is how it stands and flies.
+        let (name, class) = WRENCH_PART;
+        let wrench = core.moby_class(class)?;
         let wrench_armor = Armor::read_from(disc, table, armor::WRENCH)?;
         let mesh = wrench_armor.mesh(PacketKind::High)?;
         let chrome = chromed(&mesh, &wrench_armor.mesh(PacketKind::Metal)?);
-        let (vertices, _) = baked(
-            &wrench,
-            &mesh,
-            WRENCH_POSE,
-            "the wrench",
-            hero_rest(WRENCH_ON),
-            |_| joint::WRENCH,
-        )?;
+        let vertices = at_rest(&mesh, wrench.unit(), usize::from);
+        let mut builder = Builder::default();
         builder.add(&mesh, &vertices, &chrome, true, |t, c| {
             textured(&wrench_armor.textures, t, c)
         });
+        let (surfaces, paints) = builder.finish();
         rest[joint::WRENCH] = hero_rest(WRENCH_ON);
         let (low, high) = bounds(vertices.iter().map(|v| v.position));
-        let wrench_spin = (low + high) / 2.0;
+        let wrench_spin = rest[joint::WRENCH] + (low + high) / 2.0;
+        let wrench = AttachmentData {
+            name: name.into(),
+            on: joint::WRENCH,
+            parents: wrench.joints.iter().map(|j| j.parent).collect(),
+            binds: binds(&wrench),
+            surfaces,
+        };
 
         let mut attachments = Vec::new();
         for (name, class) in BACK_PARTS {
@@ -536,11 +537,9 @@ impl Kit {
             attachments.push(attachment(name, &core.moby_class(class)?, &textures)?);
         }
 
-        let (surfaces, paints) = builder.finish();
         Ok(Self {
-            surfaces,
-            paints,
             rest,
+            wrench: (wrench, paints),
             wrench_spin,
             attachments,
         })
@@ -1246,7 +1245,7 @@ mod disc_tests {
             ("the hero", core.hero().unwrap()),
             ("Clank", core.moby_class(CLANK_CLASS).unwrap()),
             ("the heli-pack", core.moby_class(HELI_PACK_CLASS).unwrap()),
-            ("the wrench", core.moby_class(WRENCH_CLASS).unwrap()),
+            ("the wrench", core.moby_class(WRENCH_PART.1).unwrap()),
         ] {
             for (index, joint) in class.joints.iter().enumerate() {
                 let Some(parent) = joint.parent.map(|p| &class.joints[p]) else {
@@ -1396,20 +1395,12 @@ mod disc_tests {
             }
             textures.len()
         };
-        assert_eq!(
-            textures(&imported.paints),
-            3,
-            "the armor's two and the wrench's"
-        );
-        assert!(
-            imported.paints.iter().any(|p| p.chrome),
-            "the wrench's head is chrome"
-        );
+        assert_eq!(textures(&imported.paints), 2, "the armor's two");
         // Clank and the heli-pack ride on his upper back, in Clank's texture and the
-        // level's two.
+        // level's two, and the wrench in his hand, in its own.
         let attachments = &imported.data.attachments;
         let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["heli-pack", "clank"]);
+        assert_eq!(names, ["heli-pack", "clank", "wrench"]);
         assert_eq!(model::hero().joints[BACK_ON].uya, Some(5));
         assert_eq!(attachments[0].binds.len(), 36);
         assert_eq!(attachments[1].binds.len(), 33);
@@ -1423,7 +1414,16 @@ mod disc_tests {
         let chrome = chromed(&clank.mesh(PacketKind::High).unwrap(), &metal);
         assert_eq!(chrome.iter().filter(|c| **c).count(), metal.triangles.len());
         assert!(imported.attachment_paints[1].iter().any(|p| p.chrome));
-        assert!(imported.data.surfaces.iter().any(|s| s.wrench));
+        let wrench = &attachments[2];
+        assert_eq!(wrench.on, joint::WRENCH);
+        assert_eq!(wrench.binds.len(), 16);
+        assert!(wrench.surfaces.iter().all(|s| s.wrench));
+        assert!(!imported.data.surfaces.iter().any(|s| s.wrench));
+        assert_eq!(textures(&imported.attachment_paints[2]), 1);
+        assert!(
+            imported.attachment_paints[2].iter().any(|p| p.chrome),
+            "the wrench's head is chrome"
+        );
         // He stands about as tall as the open model.
         let top = imported
             .data
@@ -1469,8 +1469,8 @@ mod disc_tests {
                 let imported = imported.unwrap_or_else(|e| panic!("{}: {e}", suit.name));
                 let data = &imported.data;
                 data.check().unwrap();
-                assert!(data.attachments.is_empty(), "{}: no Clank", suit.name);
-                assert!(data.surfaces.iter().any(|s| s.wrench), "{}", suit.name);
+                let names: Vec<&str> = data.attachments.iter().map(|a| a.name.as_str()).collect();
+                assert_eq!(names, ["wrench"], "{}: no Clank", suit.name);
                 // The wrench sits in its own right hand.
                 let hand = data.rest[joint::HAND_R];
                 assert_eq!(data.rest[joint::WRENCH], hand, "{}", suit.name);
