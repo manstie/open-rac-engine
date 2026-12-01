@@ -5,7 +5,9 @@
 //!
 //! Its kin follow the same code with rules of their own: class 5860, Veldin's gunner
 //! (`gunner_update`, 0x353358; "Class 5860"), lunges where the grunt swings, steps back
-//! before its hop, never taunts, and with its gun aims and fires from close range.
+//! before its hop, never taunts, and with its gun aims and fires from close range. Class
+//! 6306, Veldin's beamer (`beamer_update`, 0x39F150; "Class 6306"), never swings: its body
+//! hurts as it walks, and standing it winds up and casts a beam from each hand.
 //!
 //! Left out for now, as the demo has no level scripts or paths: waiting for a trigger,
 //! hiding until spawned and the dropship's drop, the alert of a group when one of it dies,
@@ -42,6 +44,9 @@ pub struct Grunt {
     /// Fighting with no prey, it gives up with a chance of one in this a tick (the
     /// gunner's 1: at once).
     pub give_up_one_in: u32,
+    /// It doesn't give up while it fires (the beamer's state 0xE).
+    #[serde(default)]
+    pub fires_through: bool,
     /// Then it stays alert, looking with the wider sight, for this long.
     pub alerted_ticks: (u32, u32),
     /// After a hit's reaction with no prey, it stands alert for this long.
@@ -49,6 +54,9 @@ pub struct Grunt {
     pub wander: Wander,
     /// The walker while it chases, runs or hops.
     pub chase: Walker,
+    /// Its body's hits as it chases (the beamer's sequence 8).
+    #[serde(default)]
+    pub stomp: Option<Stomp>,
     pub swing: Swing,
     /// Between the swing and the hop, a step back (the gunner's state 0x12).
     #[serde(default)]
@@ -116,6 +124,21 @@ pub struct Swing {
     pub lunge: Option<Leap>,
 }
 
+/// Balls that hurt through some of its walk's ticks while it chases (the beamer's, on its
+/// points 0 and 1 through frames 7–12 and past 15 of sequence 8).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Stomp {
+    pub sequence: u8,
+    /// The ticks of the sequence through which each ball hurts, once each time round.
+    pub ticks: [(u32, u32); 2],
+    /// The balls: their radius, and where they are from the feet [placeholder: the game's
+    /// are the model's points 0 and 1].
+    pub radius: f32,
+    pub ahead: f32,
+    pub height: f32,
+    pub hit: HeroHit,
+}
+
 /// A move through some of a sequence's ticks (after its blend): along its facing at
 /// `speed` u/s (back where negative), springing `height` u up at its start [the game's
 /// height curve is approximated by a jump].
@@ -136,7 +159,8 @@ pub struct StepBack {
     pub until: u32,
 }
 
-/// The gunner's gun: aimed (state 0xC), fired (0xD) and lowered (0xE).
+/// The gunner's gun: aimed (state 0xC), fired (0xD) and lowered (0xE); and the beamer's
+/// wind-up (0xC) and cast (0xE), a beam from each hand.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Gun {
     /// It aims with its prey this near across the ground, within `face_degrees` of its
@@ -150,16 +174,35 @@ pub struct Gun {
     pub turn_accel_degrees: f32,
     pub turn_degrees: f32,
     /// Firing: one shot `fire_tick` ticks into the sequence, which then slows to
-    /// `fire_rate`.
+    /// `fire_rate`, and another at `again_tick` from its other hand.
     pub fire: u8,
     pub fire_tick: u32,
+    #[serde(default)]
+    pub again_tick: Option<u32>,
     pub fire_rate: f32,
-    pub lower: u8,
-    /// Where the shot leaves, from its feet [placeholder: the game's is the gun's point
-    /// 0, on the gunner's point 1].
+    /// Lowering it; without, it chases from the fire's end.
+    pub lower: Option<u8>,
+    /// Where the shot leaves, from its feet: the first at its right, the other at its left
+    /// [placeholder: the game's are the gun's point 0, on the gunner's point 1, and the
+    /// beamer's points 3 and 2].
     pub muzzle_height: f32,
     pub muzzle_ahead: f32,
+    #[serde(default)]
+    pub muzzle_across: f32,
     pub shot: ShotDef,
+    /// Its shots are beams (`beamer_beam_spawn`).
+    #[serde(default)]
+    pub beam: Option<Beam>,
+}
+
+/// Where a beam is aimed: its prey's feet raised `aim_height`, less `hero_drop` for a hero
+/// (Veldin's variant's 4 u), the rise to it capped at `rise_cap`; its speed and the rest are
+/// the gun's `shot`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Beam {
+    pub aim_height: f32,
+    pub hero_drop: f32,
+    pub rise_cap: f32,
 }
 
 /// The hop back after the swing (state 0xC).
@@ -333,8 +376,8 @@ pub struct GruntMind {
     /// `sequence_ticks`.
     pub rate: f32,
     pub part: f32,
-    /// Its gun has fired this time.
-    pub fired: bool,
+    /// The shots its gun has fired this time.
+    pub fired: u8,
     /// The hit's grade it reacts to, and the last hit's push (u/s).
     pub grade: u8,
     pub push: [f32; 3],
@@ -369,7 +412,7 @@ impl GruntMind {
             plays: 0,
             rate: 1.0,
             part: 0.0,
-            fired: false,
+            fired: 0,
             grade: 0,
             push: [0.0; 3],
             flying: false,
@@ -649,7 +692,8 @@ fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, 
             }
         }
         GruntMode::Fighting => {
-            if !prey && rng.below(rules.give_up_one_in.max(1)) == 0 {
+            let firing = rules.fires_through && mind.state == GruntState::Fire;
+            if !prey && !firing && rng.below(rules.give_up_one_in.max(1)) == 0 {
                 mind.enter_mode(GruntMode::Alerted);
                 mind.alert = between(rng, rules.alerted_ticks);
                 mind.enter(GruntState::Wander);
@@ -731,6 +775,9 @@ fn act(
                 walker.turn_degrees,
             );
             walk(enemy, mind, walker, goal, to);
+            if let Some(stomp) = &rules.stomp {
+                self::stomp(enemy, mind, stomp, around, outcome);
+            }
             let swing = &rules.swing;
             if let Some(prey) = prey {
                 let near = flat(prey.feet - enemy.position).length() < swing.range;
@@ -771,7 +818,9 @@ fn act(
             if let Some(ticks) = mind.ticks_in_sequence()
                 && (rules.swing.hit_ticks.0..=rules.swing.hit_ticks.1).contains(&ticks)
             {
-                strike(enemy, rules, around, outcome);
+                let swing = &rules.swing;
+                let ball = enemy.position + enemy.facing() * swing.ahead + Vec3::Y * swing.height;
+                strike(enemy, ball, swing.radius, &swing.hit, around, outcome);
             }
             if ended {
                 if let Some(step) = &rules.step_back {
@@ -840,7 +889,7 @@ fn act(
             if ended {
                 mind.enter(GruntState::Fire);
                 mind.play(gun.fire, 4, true);
-                mind.fired = false;
+                mind.fired = 0;
             }
         }
         GruntState::Fire => {
@@ -849,16 +898,24 @@ fn act(
                 return;
             };
             brake(enemy, mind, &rules.chase);
-            if !mind.fired && mind.ticks_in_sequence() == Some(gun.fire_tick) {
-                outcome.shots.push(fire(enemy, &gun, around));
-                mind.fired = true;
+            let ticks = mind.ticks_in_sequence();
+            if mind.fired == 0 && ticks == Some(gun.fire_tick) {
+                outcome.shots.push(fire(enemy, &gun, 1.0, around));
+                mind.fired = 1;
                 mind.rate = gun.fire_rate;
+            } else if mind.fired == 1 && gun.again_tick.is_some() && ticks == gun.again_tick {
+                outcome.shots.push(fire(enemy, &gun, -1.0, around));
+                mind.fired = 2;
             }
             if ended {
-                mind.enter(GruntState::Lower);
-                mind.play(gun.lower, 10, true);
-                // Nothing sets the sequence's speed back before the chase.
-                mind.rate = gun.fire_rate;
+                if let Some(lower) = gun.lower {
+                    mind.enter(GruntState::Lower);
+                    mind.play(lower, 10, true);
+                    // Nothing sets the sequence's speed back before the chase.
+                    mind.rate = gun.fire_rate;
+                } else {
+                    chase(mind, rules, 10);
+                }
             }
         }
         GruntState::Lower => {
@@ -908,14 +965,35 @@ fn leap(enemy: &mut EnemyMotion, mind: &mut GruntMind, leap: Leap, gravity: f32)
 }
 
 /// The gun's shot at its prey's middle, or straight ahead with none
-/// (`enemy_blaster_shot_spawn`). One at a foe passes the heroes.
-fn fire(enemy: &EnemyMotion, gun: &Gun, around: &Surroundings) -> ShotMotion {
-    let from = enemy.position + Vec3::Y * gun.muzzle_height + enemy.facing() * gun.muzzle_ahead;
+/// (`enemy_blaster_shot_spawn`); or a beam at where its `Beam` aims (`beamer_beam_spawn`),
+/// from its right hand (`side` 1) or left (−1). One at a foe passes the heroes.
+fn fire(enemy: &EnemyMotion, gun: &Gun, side: f32, around: &Surroundings) -> ShotMotion {
+    let ahead = enemy.facing();
+    let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+    let from = enemy.position
+        + Vec3::Y * gun.muzzle_height
+        + ahead * gun.muzzle_ahead
+        + right * (gun.muzzle_across * side);
     let prey = brain::prey(enemy, around);
-    let direction = prey
-        .and_then(|prey| (prey.centre - from).try_normalize())
-        .unwrap_or(enemy.facing());
-    let mut shot = ShotMotion::new(from, direction * gun.shot.speed, &gun.shot);
+    let mut shot = if let Some(beam) = &gun.beam {
+        let aim = prey.map(|prey| {
+            let drop = if prey.foe { 0.0 } else { beam.hero_drop };
+            prey.feet + Vec3::Y * (beam.aim_height - drop)
+        });
+        let direction = aim
+            .and_then(|aim| {
+                let mut way = aim - from;
+                way.y = way.y.min(beam.rise_cap);
+                way.try_normalize()
+            })
+            .unwrap_or(ahead);
+        ShotMotion::beam(from, direction * gun.shot.speed, &gun.shot)
+    } else {
+        let direction = prey
+            .and_then(|prey| (prey.centre - from).try_normalize())
+            .unwrap_or(ahead);
+        ShotMotion::new(from, direction * gun.shot.speed, &gun.shot)
+    };
     shot.turned = prey.is_some_and(|prey| prey.foe).then_some(around.me);
     shot
 }
@@ -972,11 +1050,42 @@ fn brake(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker) {
     mind.turn = 0.0;
 }
 
-/// The swing's ball: each hero, or its foe, once a swing.
-fn strike(enemy: &mut EnemyMotion, rules: &Grunt, around: &Surroundings, outcome: &mut Outcome) {
-    let swing = &rules.swing;
-    let ball = enemy.position + enemy.facing() * swing.ahead + Vec3::Y * swing.height;
-    let knockback = enemy.facing() * swing.hit.knockback + Vec3::Y * swing.hit.lift;
+/// Its body's balls through their ticks of its walk, each hurting once each time round.
+fn stomp(
+    enemy: &mut EnemyMotion,
+    mind: &GruntMind,
+    stomp: &Stomp,
+    around: &Surroundings,
+    outcome: &mut Outcome,
+) {
+    if mind.sequence != stomp.sequence {
+        return;
+    }
+    let Some(ticks) = mind.ticks_in_sequence() else {
+        return;
+    };
+    for &(from, to) in &stomp.ticks {
+        if ticks == from && mind.part == 0.0 {
+            enemy.hit_players = 0;
+            enemy.hit_foe = false;
+        }
+        if (from..=to).contains(&ticks) {
+            let ball = enemy.position + enemy.facing() * stomp.ahead + Vec3::Y * stomp.height;
+            strike(enemy, ball, stomp.radius, &stomp.hit, around, outcome);
+        }
+    }
+}
+
+/// A ball that hurts each hero, or its foe, once (a swing, or a stomp's time round).
+fn strike(
+    enemy: &mut EnemyMotion,
+    ball: Vec3,
+    radius: f32,
+    hit: &HeroHit,
+    around: &Surroundings,
+    outcome: &mut Outcome,
+) {
+    let knockback = enemy.facing() * hit.knockback + Vec3::Y * hit.lift;
     if enemy.infected > 0 || enemy.foe.is_some() {
         if let Some(foe) = enemy.foe
             && !enemy.hit_foe
@@ -984,13 +1093,13 @@ fn strike(enemy: &mut EnemyMotion, rules: &Grunt, around: &Surroundings, outcome
                 .enemies
                 .iter()
                 .find(|other| other.entity == foe && other.alive)
-                .is_some_and(|other| other.distance(ball) <= swing.radius)
+                .is_some_and(|other| other.distance(ball) <= radius)
         {
             enemy.hit_foe = true;
             outcome.foe_hits.push(EnemyStrike {
                 target: foe,
                 by: around.me,
-                damage: swing.hit.damage as f32,
+                damage: hit.damage as f32,
                 push: knockback,
             });
         }
@@ -1000,15 +1109,14 @@ fn strike(enemy: &mut EnemyMotion, rules: &Grunt, around: &Surroundings, outcome
     }
     for hero in around.heroes.iter().filter(|hero| hero.alive) {
         let bit = 1u32 << (hero.player % 32);
-        if enemy.hit_players & bit != 0
-            || around.hero_shape.distance(hero.position, ball) > swing.radius
+        if enemy.hit_players & bit != 0 || around.hero_shape.distance(hero.position, ball) > radius
         {
             continue;
         }
         enemy.hit_players |= bit;
         outcome.hits.push(HeroStrike {
             player: hero.player,
-            damage: swing.hit.damage,
+            damage: hit.damage,
             knockback,
         });
     }

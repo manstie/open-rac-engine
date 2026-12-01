@@ -20,6 +20,9 @@ pub enum EnemyKind {
     Grunt,
     /// UYA's class 5860, Veldin's gunner: the grunt's kin with a gun ([`super::grunt`]).
     Gunner,
+    /// UYA's class 6306, Veldin's beamer: big, hurting as it walks, casting beams from its
+    /// hands ([`super::grunt`]).
+    Beamer,
 }
 
 /// Every archetype's definition.
@@ -31,6 +34,7 @@ pub struct Bestiary {
     pub shooter: EnemyDef,
     pub grunt: EnemyDef,
     pub gunner: EnemyDef,
+    pub beamer: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +52,7 @@ impl Bestiary {
             EnemyKind::Shooter => &self.shooter,
             EnemyKind::Grunt => &self.grunt,
             EnemyKind::Gunner => &self.gunner,
+            EnemyKind::Beamer => &self.beamer,
         }
     }
 }
@@ -117,9 +122,9 @@ pub enum Attack {
     Lunge(Lunge),
     /// Keeps its distance, aims and fires: the ranged shooter.
     Shoot(Shoot),
-    /// A UYA class's whole behaviour, its own code's: the grunt and its kin, the gunner. Of
-    /// the definition's other numbers it reads its body, health, XP, death and drops, not
-    /// `senses` or `moves`.
+    /// A UYA class's whole behaviour, its own code's: the grunt and its kin, the gunner and
+    /// the beamer. Of the definition's other numbers it reads its body, health, XP, death
+    /// and drops, not `senses` or `moves`.
     Grunt(Grunt),
 }
 
@@ -210,6 +215,14 @@ mod tests {
         assert!(matches!(
             bestiary.gunner.attack,
             Attack::Grunt(Grunt { gun: Some(_), .. })
+        ));
+        assert!(matches!(
+            bestiary.beamer.attack,
+            Attack::Grunt(Grunt {
+                stomp: Some(_),
+                gun: Some(super::super::grunt::Gun { beam: Some(_), .. }),
+                ..
+            })
         ));
     }
 

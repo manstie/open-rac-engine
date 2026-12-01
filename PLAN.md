@@ -397,6 +397,19 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - Done: class 5860, Veldin's gunner (`enemies.md`, "Class 5860"): the grunt's kin with
     a gun on its point 1 (class 0x1AA2) that it aims and fires at 5–7 u, its shot (class
     0x1B3C, 20 u/s for 20 frames), its lunge, step back and hop, and its numbers.
+  - Done: class 6306, Veldin's beamer (`enemies.md`, "Class 6306"): big, hurting with its
+    body as it walks, winding up and casting a beam from each hand (class 0x1939) within
+    10 u; Veldin's variant (+0x3C0) aims them 4 u under the hero, so on flat ground they
+    strike the floor short of him. Its numbers, states, beam and death.
+  - Done: class 6317, Veldin's flyer (`enemies.md`, "Class 6317"): hovering, chasing to
+    12 u, four slow shots (class 0x18F6) from its points 1 and 0 in turn, hovering between;
+    flying a route it drops grunts. Not traced; its shot's damage (+0x44) is 0 in the image
+    (its spawner's to set, not read), and its hover height is off (−1).
+  - Veldin's other classes sorted (`enemies.md`, the classes table): enemies are those that
+    call `enemy_find_target`; 6886 (0x1AE6) seems the rangers and 7693 (0x1E0D) a
+    breakable.
+  - Next step: the remaining enemy classes: 0x19B1 (update 0x3ADAC0), 0x1AB4 (0x3BB5B0),
+    0x194C (0x3A8ED0) and 0x1B78 (0x3320A0; the last two without a model, maybe spawners).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -831,9 +844,20 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the shooter's ball), what its shot does on a hit (push placeholders), the class's
     hit reactions below a kill (sequence 0 from its block), the group alert, the drop-in,
     paths, and its sounds.
-  - Next step: the next of Veldin's classes (6306, update 0x39F150, RE.11), or the
-    gunner's shot's look from the disc (P3.20).
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
+  - Done: class 6306, Veldin's beamer (`EnemyKind::Beamer`, `enemies.ron`'s `beamer`), on
+    the grunt's brain: its walk's body hits (`stomp`), its wind-up and a cast of two beams
+    (`gun` with `again_tick`, no `lower`, `beam`), giving up 1 in 30 a tick but not while
+    casting (`fires_through`). Beams are tethered `EnemyShot`s (`shot::step_beam`), drawn as
+    green cylinders. Two stand east of the gunners (x 70). Seen on Xvfb with the disc
+    (`kitdemo-arena-beamers.orin`).
+  - Not done for the beamer: its hands and body balls on its model's points (placeholders),
+    the beam's look (0x3A8998) and sparks, the hurt each frame a beam crosses (once a beam
+    here), the walk home on giving up (it wanders), staying put (+0x3A8), the group's turns,
+    level points and paths, its death's pieces and explosion, and its sounds.
+  - Next step: class 6317, the flyer (RE.11 has read it): it needs flight in the kit (no
+    gravity; its height held over the ground, `approach_eased`), then its attack of four
+    shots on the grunt's brain. Its shot's damage on Veldin isn't read (0 in the image).
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
   gadget class 0xD0 on his right forearm, the targets' classes 0x323 and 0x2F6) and the
@@ -998,7 +1022,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     plays, at the size it drew (`enemy::looks::play_enemy_rigs`). Without a disc the
     grunt wears the charger's shapes. Seen on Xvfb: textured, skinned and animated, feet
     on the ground.
-  - Not done: the gunner's shot (class 0x1B3C), sounds, and the next classes (RE.11).
+  - Not done: the gunner's shot (class 0x1B3C), the beamer's beam (0x1939), sounds, and the
+    next classes (RE.11).
+  - Done: class 6306's model as Veldin's variant wears it (class 0x1F02, `moby_set_class`),
+    the same from both discs. Seen on Xvfb.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

@@ -8,7 +8,7 @@
 //! - Enemies are targets like the melee yard's (`rac_combat`): the wrench and guns hit
 //!   their hurtbox, each hit makes them reel, and the last kills them. Dead, they drop
 //!   bolts, nanotech and ammo ([`crate::drops`]), and a while later come back at home.
-//! - The shooter's shots are [`EnemyShot`]s.
+//! - The shooter's shots, and the beams of UYA's beamer, are [`EnemyShot`]s.
 //! - Infected by the Infector, an enemy fights the others, and they fight back: their hits
 //!   on each other ([`FoeHits`]) land at the start of the next tick, and an enemy killed so
 //!   drops what it would for a hero, without his XP.
@@ -99,7 +99,12 @@ impl Plugin for EnemyPlugin {
             )
             .add_systems(
                 Update,
-                (looks::dress, looks::pose_enemies, looks::shrink_bursts)
+                (
+                    looks::dress,
+                    looks::pose_enemies,
+                    looks::shrink_bursts,
+                    looks::stretch_beams,
+                )
                     .run_if(resource_exists::<EnemyLooks>),
             );
     }
@@ -302,7 +307,7 @@ fn run_enemies(
                 Name::new("enemy shot"),
                 DemoEntity,
                 EnemyShot(shot),
-                SimTransform::from_translation(shot.position),
+                shot_transform(&shot),
             ));
         }
         if outcome.respawned {
@@ -317,8 +322,25 @@ fn run_enemies(
     }
 }
 
+/// Where a shot is: a ball's middle, or a beam's hand, turned so its +y runs along it.
+fn shot_transform(shot: &ShotMotion) -> SimTransform {
+    match shot.anchor {
+        Some(hand) => {
+            let way = (shot.position - hand)
+                .try_normalize()
+                .or_else(|| shot.velocity.try_normalize())
+                .unwrap_or(Vec3::Y);
+            SimTransform {
+                translation: hand,
+                rotation: Quat::from_rotation_arc(Vec3::Y, way),
+            }
+        }
+        None => SimTransform::from_translation(shot.position),
+    }
+}
+
 /// Flies the shots, hurting the heroes they hit, or the enemies for one an enemy fired at
-/// another. The heroes' holo shields stop them.
+/// another. The heroes' holo shields stop them, and a beam's tip.
 #[allow(clippy::too_many_arguments)]
 fn fly_shots(
     bestiary: Res<Bestiary>,
@@ -345,6 +367,27 @@ fn fly_shots(
         let blocked = arsenals
             .iter_mut()
             .find_map(|(_, arsenal)| block_shot(arsenal, &armory, shot.0.position, motion));
+        if shot.0.anchor.is_some() {
+            // A shield stops a beam's tip where it meets it; the beam stays.
+            if let Some(t) = blocked {
+                shot.0.position += motion * t;
+                shot.0.velocity = Vec3::ZERO;
+            }
+            let step = shot::step_beam(&mut shot.0, &views, &shape, &others, &scene.0);
+            **transform = shot_transform(&shot.0);
+            for strike in step.hits {
+                hurt.write(HurtHero {
+                    player: strike.player,
+                    damage: strike.damage,
+                    knockback: strike.knockback,
+                });
+            }
+            foe_hits.0.extend(step.foe_hits);
+            if step.over {
+                commands.entity(*entity).retire();
+            }
+            continue;
+        }
         let end = match blocked {
             Some(t) => {
                 shot.0.position += motion * t;

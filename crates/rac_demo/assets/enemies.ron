@@ -230,7 +230,7 @@
                 fire: 16,
                 fire_tick: 3,
                 fire_rate: 0.5,
-                lower: 17,
+                lower: Some(17),
                 muzzle_height: 1.0, // [placeholder: the gun's point 0]
                 muzzle_ahead: 0.6, // [placeholder]
                 // Class 0x1B3C: 0.333 u a frame for 20 frames, pvar +0x44's damage.
@@ -267,5 +267,112 @@
         death_ticks: 63,
         respawn_ticks: 600,
         drops: (bolts: (4, 6), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
+    beamer: (
+        // Class 6306 (docs/research/enemies.md, "Class 6306"), as Veldin's variant (pvar
+        // +0x3C0) has it. Its mesh is 3.77 u tall at its class's scale (0.2027), drawn at that.
+        radius: 1.0, // [placeholder]
+        height: 3.6,
+        hitpoints: 5.0, // pvar +0x30 on Veldin
+        kill_xp: 60, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 6.0, run_speed: 6.0, accel: 28.0, turn_degrees_per_second: 1440.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2D4
+            sight: 32.0, // +0x2DC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30),
+            give_up_one_in: 30, // then home in the game (state 6) [it wanders from where it is]
+            fires_through: true,
+            alerted_ticks: (580, 600),
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 6.0,
+                far: 9.0,
+                arrived: 0.75,
+                ticks: (400, 530),
+                // walker_set_params(0.00778, 0.1, 0.01396, 0.419), as in the chase.
+                walker: (accel: 28.0, speed: 6.0, turn_accel_degrees: 2880.0, turn_degrees: 1440.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00291, 0.00175, 0.105)
+                body_turn_accel_degrees: 600.0,
+                body_turn_degrees: 360.0,
+            ),
+            chase: (accel: 28.0, speed: 6.0, turn_accel_degrees: 2880.0, turn_degrees: 1440.0, facing_degrees: 20.0, arrive: 0.5),
+            // Sequence 8's 17.5 frames last 40 ticks: frames 7–12 its point 0, past 15 its
+            // point 1, 0.5 u balls hitting for 1, push 1.
+            stomp: Some((
+                sequence: 8,
+                ticks: ((16, 27), (35, 39)),
+                radius: 0.5,
+                ahead: 0.9, // [placeholder: its points 0 and 1]
+                height: 0.6, // [placeholder]
+                hit: (damage: 1, knockback: 5.0, lift: 3.0), // the push [placeholder]
+            )),
+            // It never swings or hops.
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            gun: Some((
+                // Within 10 u, within 16° of its facing.
+                range: 10.0,
+                face_degrees: 16.0,
+                // The wind-up, state 0xC: sequence 3 at 0.8–0.9 speed, drawn each frame; it
+                // holds still.
+                aim: 3,
+                aim_rate: 0.85,
+                turn_accel_degrees: 0.0,
+                turn_degrees: 0.0,
+                // The cast, state 0xE: sequence 4's 54 frames in 120 ticks; frame 1 a beam
+                // from its point 3, frame 31 one from its point 2.
+                fire: 4,
+                fire_tick: 2,
+                again_tick: Some(69),
+                fire_rate: 1.0,
+                lower: None,
+                // The hand of one beam in Veldin's image, 2.2 u up [placeholder: its points].
+                muzzle_height: 2.2,
+                muzzle_ahead: 1.8,
+                muzzle_across: 0.7,
+                // Class 0x1939, the variant's: 0.25 u a frame, 30 frames and 27 more as it
+                // shrinks, pvar +0x44's damage. The game hurts each frame it crosses; this,
+                // once a beam.
+                shot: (speed: 15.0, radius: 0.2, life_ticks: 57, hit: (damage: 2, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+                // At the hero's feet + 0.5, less 4 for the variant, the rise capped at 1.134.
+                beam: Some((aim_height: 0.5, hero_drop: 4.0, rise_cap: 1.134)),
+            )),
+            // The reaction block, pvar +0x160: no launch, sequence 5.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 0.0,
+                drift_ease: 2.0,
+            ),
+            size: (1.0, 1.0),
+            // Class 0x1F02's 12 sequences (as 0x18A2's) and their ticks.
+            sequences: (
+                stand: 0,
+                idle: (2, 2), // after a wander
+                walk: 8,
+                run: 8,
+                land: 8,
+                hop: 0, // unused
+                die: (0, 9), // block +0x16; a kill breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 5, // the reaction block's +0x11
+                swing: 0, // unused
+                ticks: [120, 240, 240, 40, 120, 70, 60, 90, 40, 158, 70, 60],
+            ),
+        )),
+        hurt_ticks: 0,
+        // A kill breaks it to pieces (0x44F090) at once [the pieces and the explosion aren't
+        // drawn].
+        death_ticks: 2,
+        respawn_ticks: 600,
+        drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
     ),
 )

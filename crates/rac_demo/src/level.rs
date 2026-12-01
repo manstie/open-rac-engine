@@ -848,8 +848,8 @@ pub struct EnemySpawn {
 }
 
 /// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers and
-/// two shooters, with three of UYA's grunts and two of its gunners in the open east of it,
-/// far enough from the start that none notices the hero there.
+/// two shooters, with three of UYA's grunts, two of its gunners and two of its beamers in
+/// the open east of it, far enough from the start that none notices the hero there.
 pub fn enemy_spawns() -> Vec<EnemySpawn> {
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
     let spawn = |name: &str, kind, position: Vec3, yaw: f32, patrol: Vec<Vec3>| EnemySpawn {
@@ -897,26 +897,29 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         ),
         // In the open east of the arena, where their wander keeps clear of its cover and of
         // the floor's edge at z 40.
-        uya("grunt 1", EnemyKind::Grunt, at(48.0, 18.0), 90.0),
-        uya("grunt 2", EnemyKind::Grunt, at(54.0, 24.0), 90.0),
-        uya("grunt 3", EnemyKind::Grunt, at(48.0, 30.0), 90.0),
+        uya("grunt 1", EnemyKind::Grunt, at(48.0, 18.0), 90.0, 6.0),
+        uya("grunt 2", EnemyKind::Grunt, at(54.0, 24.0), 90.0, 6.0),
+        uya("grunt 3", EnemyKind::Grunt, at(48.0, 30.0), 90.0, 6.0),
         // Behind them, two of the gunners that fire at close range.
-        uya("gunner 1", EnemyKind::Gunner, at(60.0, 16.0), 90.0),
-        uya("gunner 2", EnemyKind::Gunner, at(60.0, 30.0), 90.0),
+        uya("gunner 1", EnemyKind::Gunner, at(60.0, 16.0), 90.0, 6.0),
+        uya("gunner 2", EnemyKind::Gunner, at(60.0, 30.0), 90.0, 6.0),
+        // Behind those, two of the big beamers, wandering up to 9 u.
+        uya("beamer 1", EnemyKind::Beamer, at(70.0, 14.0), 90.0, 9.0),
+        uya("beamer 2", EnemyKind::Beamer, at(70.0, 28.0), 90.0, 9.0),
     ]
 }
 
-/// One of UYA's grunts or gunners (`crate::enemy::grunt`) at `home`. It wanders anywhere
-/// up to 6 u from home rather than along a patrol; the four points 6 u round it stand for
-/// that area in the layout's checks.
-fn uya(name: &str, kind: EnemyKind, home: Vec3, yaw: f32) -> EnemySpawn {
+/// One of UYA's grunts, gunners or beamers (`crate::enemy::grunt`) at `home`. It wanders
+/// anywhere up to `reach` from home rather than along a patrol; the four points `reach`
+/// round it stand for that area in the layout's checks.
+fn uya(name: &str, kind: EnemyKind, home: Vec3, yaw: f32, reach: f32) -> EnemySpawn {
     let around = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z];
     EnemySpawn {
         name: name.into(),
         kind,
         position: home,
         yaw: yaw.to_radians(),
-        patrol: around.iter().map(|way| home + *way * 6.0).collect(),
+        patrol: around.iter().map(|way| home + *way * reach).collect(),
     }
 }
 

@@ -36,15 +36,20 @@ per-second values beside them where the kit will want them.
   | +0xF8 | yaw |
 
 - **Veldin's classes with an update** (counts in the image; [data]). Which are enemies
-  isn't read beyond 5821 and 5860:
+  isn't read beyond those below. The enemies are the classes whose code calls
+  `enemy_find_target`: besides 5821, 5860, 6306 and 6317, classes 0x19B1 (3, update
+  0x3ADAC0), 0x194C (3, 0x3A8ED0, no model) and 0x1AB4 (1, 0x3BB5B0), and 0x1B78 (27,
+  0x3320A0, no model) [not read]. Each class's update is in the level's table of (class,
+  update, …) triples (0x2F6A00–0x2F7A00 in the image):
 
   | Class | Count | Update | Note |
   |---|---|---|---|
   | 5821 (0x16BD) | 58 | 0x34FC70 | the grunt, below |
   | 5860 (0x16E4) | 12 | 0x353358 | the gunner, below; the grunt's death alerts it (pvar +0x2F8) |
-  | 6306 (0x18A2) | 18 | 0x39F150 | |
-  | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296) |
-  | 7693 (0x1E0D) | 11 | 0x3DFEB8 | |
+  | 6306 (0x18A2) | 18 | 0x39F150 | the beamer, below; on Veldin drawn as class 0x1F02 |
+  | 6317 (0x18AD) | 3 | 0x3A3228 | the flyer, below |
+  | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296); two at the start fight the beamers. 29 states by a jump table (0x2BF0F0); hit by `enemy_take_hit` from its pre-update (0x3C91E8), but doesn't search for targets: the rangers, it seems [not read] |
+  | 7693 (0x1E0D) | 11 | 0x3DFEB8 | a breakable: hit, it breaks into its pieces (0x44ED60) and is freed |
   | 6776 (0x1A78), 7303 (0x1C87) | 10, 6 | 0x3B7330 | one update for both |
   | 500, 501, 511 | 131, 14, 41 | 0x33A5C0 | crates (`crate_update`) |
 
@@ -355,3 +360,277 @@ callback frees it, or hands it back to its spawner.
   effects of the shot and what it does on hitting (0x3CC220, 0x3CC4F0), the drop's fall
   (0x458F98), states 0x11 and 0x17, the path code, and the 0x16E5 class its group alert
   names.
+
+## Class 6306, Veldin's beamer [code, data, UYA NTSC, 2026-12-01]
+
+A big one (its mesh 3.77 u tall at its class's scale, 0.2027) that walks up to its target
+and, standing, casts two beams of energy from its hands, one after the other; walking, its
+body hurts what it walks into. The name is ours. The same class is used on other levels:
+the code checks the level number for levels 1, 4, 9, 0xC, 0xD, 0x10, 0x12, 0x1A, 0x1D and
+0x45, and on Veldin swaps in class 0x1F02's model (`moby_set_class`, 0x442F20) for the
+ones with pvar +0x3C0 set (the **Veldin variant**; elsewhere 0x1ED9 or 0x1F03). The
+functions: `beamer_update` (0x39F150), `beamer_pre_update` (0x3A1C78), `beamer_init`
+(0x3A2258), `beamer_post_update` (0x3A2A38), `beamer_die` (0x3A2820), `beamer_remove`
+(0x3A2780, through 0x3A2FD8 from the death list), `beamer_alert_group` (0x3A2BD8),
+`beamer_hide` (0x3A30C8). Its beam is class 0x1939 (`beamer_beam_spawn` 0x3A8890,
+`beamer_beam_update` 0x3A81F0, drawn by 0x3A8998), with a flash of class 0x18F3 at the hand
+(`beamer_flash_spawn` 0x3A7568, `beamer_flash_update` 0x3A7510, 6 frames). The classes'
+updates are found in the level's table of (class, update, …) triples (0x2F6xxx in the
+image).
+
+### Numbers on Veldin [data]
+
+Eighteen in the image (pvars 0x4B0 apart); at the save's start two stand in a fight with
+the rangers (class 0x1AE6), one casting and one winding up, a third has the hero as its
+target, four wait in a row at z 100 for a spawner (+0x240, +0x244) and two are hidden
+(state 0x10). Six have yet to run `beamer_init`.
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 5.0 | health; +0x34 the same as a half |
+| +0x44 | 2 | damage of a beam (byte); at least 5 for one without the variant |
+| +0x2D4 | 16 u (one 24) | sight while calm (sub-mode 0) |
+| +0x2DC | 32 u | sight otherwise |
+| +0x3C0 | 1 in 17 of 18 | the Veldin variant (its model, colours and beams, below) |
+| +0x3A8 | 1 in 9 | it stays where it stands rather than wander (state 2) |
+| +0x3B0 | a point (most) | the level point it fights from (states 10 and 0xE); −1 none |
+| +0x380 | where it stands | home, set by `beamer_init` |
+
+### Set-up (`beamer_init`, on its first frame in state 0)
+
+- Half are mirrored (+0x34 0x8000, at random); its size is its class's.
+- Home (+0x380) and its yaw (+0x420) are where it stands.
+- The walker: acceleration 0.00778 u/frame² (28 u/s²), top speed 0.1 u/frame (6 u/s), turn
+  acceleration 0.01396 rad/frame² (2880°/s²), top turn 0.419 rad/frame (1440°/s); facing
+  tolerance 20° (+0xA0), arrival 0.5 u (+0xA4); gravity 0.00272 u/frame² (+0x9C). The same
+  walker serves its wander, its chase and its walks.
+- The reaction block (pvar +0x160): its state 0xF (+0x10), sequence 5 for hits below a
+  kill (+0x11, +0x12), no launch (its speeds +0x1C–+0x2C stay 0, so a hit doesn't throw
+  it), grades at 0.2 and 0.75 of its most health, death sequence 0 or 9 at random (+0x16).
+- Up to eight mobys of classes 0x1BAF and 0x1E8D are found and kept (+0x3F0) to be shown
+  or hidden with it.
+- How it starts: under a spawner (+0x240 > 0), class 0x19E1's code takes it over; hidden
+  (+0x3B4) in state 0x10 sub-mode 6, or hidden for a later respawn (+0x41C, `beamer_hide`);
+  with a trigger (+0x3AC) and +0x2F8 of 0, waiting (state 1, sub-mode 5, sequence 0); else
+  standing (state 2, sub-mode 0, sequence 0), or on its path (+0x2F8 not −1: state 4,
+  sequence 8).
+
+### Each frame
+
+1. `beamer_pre_update`: the first frame runs `beamer_init`. A level point it fights from
+   that is more than 4 u above it is dropped. `enemy_take_hit`: a hit plays sound 6,
+   alerts its group (`beamer_alert_group`: the same class in its group get +0x2E8) and,
+   when big (more than 1), bursts the beams it holds. The health block is updated; it signs
+   up as a target (`enemy_roster_add`, 3; 5 while turned). Every 8th frame the target
+   search, from where it stands, height window 10 u: the calm sight in sub-mode 0, the
+   other otherwise. A level area (+0x410) with the hero inside makes him its target at
+   once (+0x418).
+2. The sub-mode's rules, then the state's.
+3. `beamer_post_update`: each beam it holds (+0x2F0, +0x2F4) takes the place of its hand
+   (model point 2 for the first, 3 for the second), so the beam stays in its hand as the
+   hand moves; a beam gone, or another class's, is let go. Timers +0x2E0 and +0x2E4,
+   frames in the state, and the ground and gravity step (0x44EB78, 2.5).
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | On entering, a delay of 0–30 frames (+0x2E6). A target (or the moby it guards, +0x3C8, dying): when the delay is out, **chase** (state 7, sub-mode 2, sequence 8, blend 6–10), or first walk a path (+0x2EC, state 9), or go to its point (+0x3B0, state 10) or the nearest of a group of points (+0x3D0, state 0xB). Its group alerted (+0x2E8): state 5, sub-mode 1, alert 480–600 frames |
+| 1 alerted | A target: as calm's. Its alert (+0x2E0) out: stand calm (state 2, sub-mode 0) |
+| 2 fighting | No target, not on the sub-mode's first frame, not casting (state 0xE): a chance of 1 in 30 a frame to give up, walking home (state 6, sub-mode 1, sequence 8) and alert for 580–600 frames |
+| 3 | its path's version of calm: as calm's, with a delay of 0–40 |
+| 4 reacting | The reaction (`enemy_effects_update`). No health, or the reaction done with it dead: its death (below). The reaction over: a target, chase (or its point); none, stand alerted (state 2, sub-mode 1, sequence 0) for 580–600 frames |
+| 5 waiting | Its trigger moby triggered (+0x3AC, moby +0xBE & 4): stand (state 2) |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 2 stand | holds | at the sequence's end, unless it stays put (+0x3A8 with no path): wander (state 3), or its path (state 4), sequence 8, blend 10 |
+| 3 **wander** | a point 6–9 u from home a random way (kept inside its level area +0x2FC, else home), a new one within 0.75 u; its body turns to the way (`angle_approach`: 0.00291 rad/frame², 600°/s²; top 0.105 rad/frame, 360°/s) and it walks | after 400–530 frames (+0x3A4): stand, sequence 2, blend 15 |
+| 4 | walks its path (+0x2F8) from its nearer end | the end: stand, sequence 2 |
+| 5 | holds (alerted by its group) | by the sub-mode |
+| 6 home | walks home | within 0.75 u: stand, sequence 1, blend 10 |
+| 7 **chase** | follows a path found to its target (0x455E98, 0x455C88) on the walker. While it plays sequence 8, its body hurts: from frame 7 to 12 a 0.5 u ball at its point 0, past frame 15 one at its point 1, each a hit of 1, push 1 (`ball_damage_at_point`) | its target within 10 u across the ground and within 16° of its facing, or stuck (+0xF0 at least 5): **wind-up** (state 0xC, sequence 3, blend 10). On level 4, both it and the hero within 20 u of one spot (479.4, 888, 117.2): the wind-up |
+| 8 | the chase straight at its target (the point isn't read: the decompiler drops the argument), with the balls at frames 15–33 and past 45 (beyond sequence 8's 17.5 frames, so in practice none) | as state 7's |
+| 9 | walks a path (+0x2EC) | at its end, or within 8 u of its target: chase, or its point |
+| 10 | goes to its level point (+0x3B0; the level's points at 0x1E0180, 0x80 bytes each, the place at +0x30) by a found path | within 0.5 u: faces its target (`walker_face`), within 16° the wind-up (blend 10–15) |
+| 0xB | as 10, for the nearest good point of a group (+0x414 or +0x3D0; the level's groups at 0x1DFCCC, 0x30 bytes each, the count at +0x32, the list at +0x40) | within 1 u: as 10 |
+| 0xC **wind-up** | holds (`walker_hold_here`); sequence 3 at a speed of 0.8–0.9, drawn again each frame; from frame 12, sparks at both hands (points 2 and 3). In a group (+0x21) while another of it casts (moby +0xBC), waits (state 0xD, sequence 0); else marks its group (0x442AA8, 1) | at the end: speed 1, **cast** (state 0xE, sequence 4, blend 2–6), keeping its target (+0x3DC) |
+| 0xD | holds | its group free: the wind-up again (blend 6) |
+| 0xE **cast** | holds; turns its aim to the target (+0x368, the way to it against its yaw, flipped when mirrored). At frame 1 of sequence 4, a beam from its point 3 (+0x2F4); at frame 31 one from its point 2 (+0x2F0), clearing its group's mark; each with a flash at the hand. Sparks at point 2 until frame 31 | at the end: with no point to fight from (+0x3B0 −1), chase straight (state 8, sequence 8, blend 10); at its point (within 0.5 u), face the target and, within 16°, the wind-up again (blend 18–23); away from it, state 10 |
+| 0xF | holds: a hit's reaction (sequence 5) | by sub-mode 4 |
+| 0x10 | hidden until shown | |
+| 0x11 dropped | grows from nothing to its size and fades in, then falls (`walker_drop`) | landed: sound 0xC, stand (sequence 0) or its path |
+
+Sequence 4's frames are about 2.2 ticks each (54 frames in 120 ticks), so the beams leave
+about 2 and 69 ticks in; sequence 3's 15 frames last 40 ticks at speed 1, about 47 at its
+0.85.
+
+### The beam (class 0x1939)
+
+`beamer_beam_spawn` (0x3A8890; damage, owner, velocity, hand, variant) makes a moby of class
+0x1939 whose pvars are its velocity (+0x00, its w the variant), its tip (+0x10, its w a
+width), the hand it leaves (+0x20) and its damage (+0x30). [data: a live beam in the image,
+7 frames old: the tip 0.4 wide, the velocity 0.25 u/frame long, aimed at its ranger's middle
+from 2.2 u up.]
+
+- **Aim:** the target's middle: the hero's at 0x1A4CB0 (his feet + 0.5 u, [data]), less
+  4 u for the Veldin variant, or another moby's place plus its height (its damage record
+  +0x10, `moby_damage_record`; 0.5 without). The rise to it is capped at 1.134 u, then
+  `vec_set_length` makes it 0.667 u/frame (40 u/s), or 0.25 (15 u/s) for the variant.
+  So the variant's beams at the hero go into the ground before him, short of him unless
+  he is near or below.
+- **Each frame** (`beamer_beam_update`): one more frame; for 30 frames (20 when its
+  damage is below 2) its width grows by 0.015 to 0.4 (it starts at 1, so it is 0.4 at
+  once), then shrinks by 0.015 a frame and at 0 it bursts and is freed: about 57 frames
+  in all. The tip moves by its velocity. With the hero's shield up (0x366240), the line
+  from the hand to the tip is cut at the shield's sphere (0x3662F8), the shield shakes by
+  its damage (0x3666A8) and the hero can't be hit. Then `coll_line` from the hand to the
+  tip, carrying a hit of its damage (flags 0x10), hurts what it crosses, every frame it
+  crosses it, and ends it: on a surface whose normal is at least 25° above level the tip
+  moves to the hit, so the beam lies on the ground; on a wall the tip's height eases
+  toward the hit's (0x4450C0, 0.5). If its owner's record allows (+0x2F clear), the line
+  is tested again at a quarter of its damage for other enemies (0x10000).
+- Sparks along it each frame, blue (0x202080, 0x2040DD), or green (0x208020, 0x20DD40)
+  for the variant on Veldin.
+
+### Death
+
+With no health in sub-mode 4: its group's mark cleared, an explosion (`explosion_spawn`)
+at its point 4 + 1 u up, and `beamer_die`: on levels 4, 0xC and 0x12 kills by some
+classes count toward the level's goals; sound 0xB, it breaks into its pieces (0x44F090,
+the variant's as class 0x1F02), and `moby_killed`. Then `beamer_remove`: back to its
+spawner, hidden for a respawn (+0x41C), or freed. So a kill shows no death sequence.
+
+### Sequences (class 0x1F02, as 0x18A2's, 12)
+
+| Sequence | Ticks | Use |
+|---|---|---|
+| 0 | 120 | standing, waiting (state 0xD); a death (block +0x16) |
+| 1 | 240 | home again |
+| 2 | 240 | standing after a wander or a path |
+| 3 | 40 | wind-up |
+| 4 | 120 | cast |
+| 5 | 70 | a hit below a kill |
+| 8 | 40 | walk (wander, chase, paths) |
+| 9 | 158 | a death (block +0x16) |
+| 6, 7, 10, 11 | 60, 90, 70, 60 | not played by its update |
+
+### Not read yet
+
+- What sets the variant (+0x3C0) and the moby +0xBC its group's turns read, the classes
+  0x1BAF and 0x1E8D it shows and hides, the path finding (0x455E98, 0x455C88), the level
+  areas (+0x410, +0x2FC), the beam's draw (0x3A8998) and the width's part in its hit, the
+  pieces' break (0x44F090), the spawner (class 0x19E1), and a trace of its timings.
+
+## Class 6317, Veldin's flyer [code, data, UYA NTSC, 2026-12-01; not traced]
+
+A flying one (its mesh 4.3 u wide, from 1.1 u below its middle to 1.6 above, at its class's
+scale, 0.1517) that closes in, hovering, and fires slow shots from its two points 1 and 0 in
+turn; flying a route, it can drop grunts. The name is ours. Its code sits beside the
+beamer's and shares its helpers. Elsewhere it wears class 0x1EDA's model (levels 0xC, 0xD,
+0x10, 0x1D, 0x45) or 0x1F08's (with the global 0x14275C set); on Veldin its own. The
+functions: `flyer_update` (0x3A3228), `flyer_pre_update` (0x3A4B78), `flyer_init`
+(0x3A4E70), `flyer_post_update` (0x3A5340), `flyer_die` (0x3A5210), `flyer_remove`
+(0x3A5118), `flyer_alert_group` (0x3A5430), `flyer_hide` (0x3A5800). Its shot is class
+0x18F6 (`flyer_shot_spawn` 0x3A7C18, `flyer_shot_update` 0x3A76C8, drawn by 0x3A7D20), with
+the beamer's flash (class 0x18F3) at the point it leaves.
+
+### Numbers on Veldin [data]
+
+Three in the image, in a row at z 100 (x 172–180), waiting for a spawner (state 0xFD;
++0x240 −1, two chained by +0x244), `flyer_init` already run. Health 4 (+0x30; +0x40 0.75).
+The shot's damage byte (+0x44) is 0 in all three, so the spawner or the level must set it
+[not read]. Sights 16 u calm (+0x2D4) and 32 otherwise (+0x2DC). Its hover height (+0x398)
+is −1, which turns the height control off (below); +0x390 (8) is its speed along a route in
+u/s; +0x35C (10) the frames between drops. Its walker and its height in the air:
+
+| Use | Acceleration | Top speed | Turn acceleration | Top turn |
+|---|---|---|---|---|
+| set-up, chase, home, approach routes | 0.00167 u/frame² (6 u/s²) | 0.133 u/frame (8 u/s) | 0.00698 rad/frame² (1440°/s²) | 0.209 rad/frame (720°/s) |
+| wander | 0.000833 (3 u/s²) | 0.0667 (4 u/s) | 0.00698 | 0.209 |
+| its route (state 3) | 0.00167 | 0.0667 | 0.00698 | 0.209 |
+| routes 8 and 9 | 0.005 (18 u/s²) | +0x390 / 60, or 0.133 | 0.00698 | 0.209 |
+| to a group's point (0xB) | 0.00167 | 0.133 | 0.00776 | 0.262 (900°/s) |
+
+Its height (`approach_eased`, 0x445300): toward the ground under it
+(`ground_height_below`, 0x443140, a line down from 0.5 u above it) plus +0x398, at
+0.00698 u/frame² (25 u/s²) up to 0.209 u/frame (12.6 u/s), only while +0x398 is 0 or
+more. Its body turns in the wander at most 0.0291
+rad/frame (100°/s), by 0.00175 rad/frame².
+
+### Each frame
+
+1. `flyer_pre_update`: the first frame runs `flyer_init` (home +0x320 and its yaw +0x3AC
+   where it is; its size its class's; the walker; health 4 if unset; the reaction block's
+   state 0x11 and sequence 4 for hits below a kill; how it starts: a spawner's, hidden
+   (`flyer_hide`, +0x3A8), or standing (state 2, sequence 0), waiting (+0x310: state 1) or on
+   its route (+0x300: state 3)). `enemy_take_hit`: sound 3 and its group alerted
+   (`flyer_alert_group`: +0x2E8 on its class in its group). The health block; signed up as a
+   target (3; 5 turned); every 8th frame the target search (height window 10).
+2. Its engine's sound loop (sound 1, 4) is kept playing.
+3. The sub-mode's rules, then the state's.
+4. `flyer_post_update`: timers +0x2E0 and +0x2E4, frames in the state, the ground and
+   gravity step (0x44EB78, 2.5, mode 4), and a bob and sway from globals (0x44B860,
+   0x44B920; 0x1DE32C–0x1DE33C) [not read].
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | On entering, a delay of 0–30 frames. A target (or its guarded moby, +0x39C, dying), the delay out: **chase** (state 6, sub-mode 3, sequence 2, blend 10), or first fly a route (+0x2FC: 8; +0x348 or +0x34C: 9), go to its point (+0x314: 10) or a group's (+0x3A0: 0xB), or drop in (+0x344: 0xE). Its group alerted: state 4, sub-mode 2, alert 480–600 |
+| 1 | A target: chase, or its point |
+| 2 alerted | A target: chase. Its alert out: state 1, sub-mode 0 |
+| 3 fighting | No target, after the sub-mode's first frame, not on route 8: home (state 5, sub-mode 2, sequence 0), alert 580–600 |
+| 4 reacting | The reaction (`enemy_effects_update`). Dead: its engine stopped, sound 2, `flyer_die` (on levels 0xC and 0x12 kills count toward goals; its pieces, 0x44F090; `moby_killed`), an explosion at its place (`explosion_spawn`), `flyer_remove`. The reaction over: a target, chase (or its point); none, stand alerted (state 4, sub-mode 2, sequence 0) for 580–600 |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 1 | holds, facing its yaw (0x457708) | at the sequence's end (unless held by +0x310 with no route): state 2, sequence 0, blend 10, or its route (state 3) |
+| 2 **wander** | a point 9–11 u from home a random way (kept in its area +0x304), a new one within 0.75 u; turns to it and flies, at its height | after 700–830 frames: state 1, sequence 1, blend 15 |
+| 3 | its route (+0x300) | the end: state 1 |
+| 5 home | flies home | within 0.75 u: state 1, sequence 1 |
+| 6 **chase** | flies at its target (walker_step to +0x220) at its height | within 12 u of it (in three dimensions, whatever its facing): **attack** (state 0xC, sequence 3, blend 10) |
+| 7 | as 6 | within 8 u: attack |
+| 8 | its route (+0x2FC) at +0x390 u/s | the end, or within 5 u of its target: chase, or its point |
+| 9 | its approach route (+0x348), then its drop route (+0x34C); on the drop route, every +0x35C frames, while between its areas +0x350 and +0x354, one of up to ten grunts (+0x360, moby numbers) is dropped (class 0x16BD's own code, its first entry) where it is | the route's end: chase, or its point |
+| 10 | to its level point (+0x314) at the point's height | within 0.5 u: faces its target (`walker_face`), within 18° the attack |
+| 0xB | to the best of a group's points (as the beamer's) at its height | within 1 u: faces, within 16° the attack |
+| 0xC **attack** | holds at its point's height if it has one; faces its target. Each time sequence 3 comes round to frame 0 (`anim_frame_reached`), a shot from its point 1, then 0, then 1, then 0 (+0x394 counts 4 down) | the fourth shot fired and the sequence ended, with no point: hover (state 0xD, sequence 2, blend 3) |
+| 0xD hover | holds for 45–75 frames | chase (sequence 0, blend 5), or a group's point |
+| 0xE drop in | shown; falls from 10 u above home to it over a set time (0x1DE2F8 frames) | chase, or the drop route |
+
+So it fires every 60 ticks (sequence 3's 26 frames), the first at once after the blend,
+four in about 3.2 s, then hovers 0.75–1.25 s.
+
+### The shot (class 0x18F6)
+
+`flyer_shot_spawn` (0x3A7C18; damage, owner, velocity, from, turned) makes a moby of class
+0x18F6 at the point: its velocity the way to its target's place (+0x220) at 0.25 u/frame
+(15 u/s, `vec_set_length`), its damage the flyer's +0x44. Each frame (`flyer_shot_update`):
+two sparks circle it (an angle stepping 0.25 rad a frame, 0.25 u out, blue 0x202080); it
+moves by its velocity, `coll_line` from where it was carrying its hit (flags 0: anything).
+Meeting the world it bursts with a blast of 0.6 u (0x3FB1D0, a push of 3 along its way);
+meeting another moby than its owner, a push of 1.5; either way it ends (an explosion of
+0.25, state 1, freed). After 240 frames (16 s, 60 u) it bursts where it is, a 0.6 u ball
+hurting for its damage (`ball_damage_pushed`).
+
+### Sequences (class 0x18AD, 5)
+
+| Sequence | Ticks | Use |
+|---|---|---|
+| 0 | 120 | flying (wander, home) |
+| 1 | 180 | holding (state 1) |
+| 2 | 60 | chase and hover |
+| 3 | 60 | attack (a shot each time round) |
+| 4 | 120 | a hit below a kill (block +0x11) |
+
+### Not read yet
+
+- What sets its shot's damage (+0x44) and its hover height on Veldin, its spawner (class
+  0x19E1), the bob and sway (0x44B860, 0x44B920), the ground step's mode 4 (0x44EB78), the
+  grunts' drop (class 0x16BD's code), the drop-in time (0x1DE2F8), its pieces and sounds,
+  and a trace.

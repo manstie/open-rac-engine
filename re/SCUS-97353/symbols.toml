@@ -6536,7 +6536,7 @@ name = "gunner_update"
 address = 0x00353358
 kind = "function"
 confidence = "high"
-note = "Class 0x16E4's update: its sub-modes (+0x95: waiting, calm, alerted, fighting, reacting 7) then its states (+0x20: wander 7, look 6, chase 0xB, aim 0xC, fire 0xD, lower 0xE, lunge 0x10, step back 0x12, hop 0x14, dropped 0x19). docs/research/enemies.md, "Class 5860"."
+note = "Class 0x16E4's update: its sub-modes (+0x95: waiting, calm, alerted, fighting, reacting 7) then its states (+0x20: wander 7, look 6, chase 0xB, aim 0xC, fire 0xD, lower 0xE, lunge 0x10, step back 0x12, hop 0x14, dropped 0x19). docs/research/enemies.md, \"Class 5860\"."
 
 [[symbol]]
 name = "gunner_pre_update"
@@ -6616,13 +6616,6 @@ confidence = "medium"
 note = "(holder, held, point, flips): puts the held moby at the holder's model point's matrix (0x437600), its axes negated by the flips' bits."
 
 [[symbol]]
-name = "moby_point_matrix"
-address = 0x00437600
-kind = "function"
-confidence = "low"
-note = "(moby, point, out): the model point's posed matrix, as moby_point_position gives its origin."
-
-[[symbol]]
 name = "walker_hold_here"
 address = 0x004576E8
 kind = "function"
@@ -6656,6 +6649,207 @@ address = 0x00458AE0
 kind = "function"
 confidence = "low"
 note = "Whether path number n exists (table 0x21F740) and, through 0x458B30, follows it."
+
+# Veldin's beamer (class 6306, 0x18A2), its beam (0x1939) and flash (0x18F3), and the
+# engine functions they use (PLAN RE.11; docs/research/enemies.md, "Class 6306"). Read in
+# Ghidra from Veldin's image, 2026-12-01.
+[[symbol]]
+name = "beamer_update"
+address = 0x0039F150
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2's update: its sub-modes (+0x95: calm 0, alerted 1, fighting 2, reacting 4, waiting 5) then its states (+0x20: stand 2, wander 3, path 4, home 6, chase 7 and 8, to a level point 10 and 0xB, wind-up 0xC, wait 0xD, cast 0xE, hit 0xF, dropped 0x11). docs/research/enemies.md, \"Class 6306\"."
+
+[[symbol]]
+name = "beamer_pre_update"
+address = 0x003A1C78
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2: init on the first frame, enemy_take_hit (bursting held beams on a big hit, alerting its group), the health block, enemy_roster_add, and the target search every 8th frame (sight pvar +0x2D4 calm, +0x2DC otherwise)."
+
+[[symbol]]
+name = "beamer_init"
+address = 0x003A2258
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2's set-up: home +0x380, the walker (0.00778, 0.1, 0.01396, 0.419), the reaction block (state 0xF, sequence 5, death 0 or 9), health 5 if unset, and how it starts (spawner, hidden, waiting, standing or on a path)."
+
+[[symbol]]
+name = "beamer_post_update"
+address = 0x003A2A38
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2: puts each held beam (pvar +0x2F0, +0x2F4) on its hand (model points 2 and 3), timers +0x2E0 and +0x2E4, frames in the state, the ground and gravity step."
+
+[[symbol]]
+name = "beamer_die"
+address = 0x003A2820
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2's death: level goal counts on levels 4, 0xC and 0x12, sound 0xB, its pieces (0x44F090; as class 0x1F02 for Veldin's variant), moby_killed."
+
+[[symbol]]
+name = "beamer_remove"
+address = 0x003A2780
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2: hands it back to its spawner (class 0x19E1), hides it for a respawn (pvar +0x41C), or frees it."
+
+[[symbol]]
+name = "beamer_on_death_list"
+address = 0x003A2FD8
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2's death-list callback: beamer_remove without the spawner's second step."
+
+[[symbol]]
+name = "beamer_alert_group"
+address = 0x003A2BD8
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2: sets pvar +0x2E8 on the mobys of its own class in its group (moby +0x21), so the calm ones become alert."
+
+[[symbol]]
+name = "beamer_hide"
+address = 0x003A30C8
+kind = "function"
+confidence = "high"
+note = "Class 0x18A2: hidden and undrawn, in state 0x10 sub-mode 6, for a later respawn."
+
+[[symbol]]
+name = "beamer_flash_spawn"
+address = 0x003A7568
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x18F3, the flash at a beamer's hand as it casts (6 frames)."
+
+[[symbol]]
+name = "beamer_flash_update"
+address = 0x003A7510
+kind = "function"
+confidence = "high"
+note = "Class 0x18F3's update: drawn for 6 frames, then removed."
+
+[[symbol]]
+name = "beamer_beam_spawn"
+address = 0x003A8890
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x1939, a beamer's beam: pvars velocity (+0x00, w the Veldin variant), tip (+0x10, w its width), hand (+0x20), damage (+0x30); owner at moby +0xB8."
+
+[[symbol]]
+name = "beamer_beam_update"
+address = 0x003A81F0
+kind = "function"
+confidence = "high"
+note = "Class 0x1939's update: 30 frames (20 below damage 2) at width 0.4, then shrinking by 0.015 a frame to a burst; the tip moves by its velocity; the hero's shield cuts it; coll_line from the hand to the tip hurts what it crosses and lays the tip on the ground."
+
+[[symbol]]
+name = "beamer_beam_draw"
+address = 0x003A8998
+kind = "function"
+confidence = "high"
+note = "Class 0x1939's draw callback (registered by 0x4026A0 each frame). Not read."
+
+[[symbol]]
+name = "moby_set_class"
+address = 0x00442F20
+kind = "function"
+confidence = "high"
+note = "Gives a moby another class's model and class data (moby +0xAA, +0x22, +0x24) unless it has it; used by the grunt and the beamer for their levels' variants."
+
+[[symbol]]
+name = "shield_cut_line"
+address = 0x003662F8
+kind = "function"
+confidence = "medium"
+note = "Cuts a line (from, to) at the hero's shield sphere (0x366290, its radius less 0.07); returns 2 or 3 when cut."
+
+[[symbol]]
+name = "shield_mark_hit"
+address = 0x003664D8
+kind = "function"
+confidence = "medium"
+note = "Records (or clears) a beam's contact with the hero's shield for drawing, in four slots at 0x1E1BE0."
+
+[[symbol]]
+name = "shield_shake"
+address = 0x003666A8
+kind = "function"
+confidence = "medium"
+note = "Shakes the hero's shield by a hit's damage."
+
+# Veldin's flyer (class 6317, 0x18AD) and its shot (0x18F6) (PLAN RE.11;
+# docs/research/enemies.md, "Class 6317"). Read in Ghidra from Veldin's image, 2026-12-01.
+[[symbol]]
+name = "flyer_update"
+address = 0x003A3228
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD's update: sub-modes (+0x95: calm 0, 1, alerted 2, fighting 3, reacting 4) then states (+0x20: hold 1, wander 2, route 3, home 5, chase 6 and 7, routes 8 and 9 with grunt drops, to a point 10 and 0xB, attack 0xC, hover 0xD, drop in 0xE). docs/research/enemies.md, \"Class 6317\"."
+
+[[symbol]]
+name = "flyer_pre_update"
+address = 0x003A4B78
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD: init on the first frame, enemy_take_hit (sound 3, group alert), the health block, enemy_roster_add, the target search every 8th frame."
+
+[[symbol]]
+name = "flyer_init"
+address = 0x003A4E70
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD's set-up: home +0x320, yaw +0x3AC, the walker (0.00167, 0.133, 0.00698, 0.209), health 4 if unset, the reaction block (state 0x11, sequence 4), how it starts."
+
+[[symbol]]
+name = "flyer_post_update"
+address = 0x003A5340
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD: timers +0x2E0 and +0x2E4, frames in the state, the ground step (0x44EB78, mode 4), bob and sway (0x44B860, 0x44B920)."
+
+[[symbol]]
+name = "flyer_die"
+address = 0x003A5210
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD's death: level goal counts (levels 0xC, 0x12), its pieces (0x44F090), moby_killed."
+
+[[symbol]]
+name = "flyer_remove"
+address = 0x003A5118
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD: back to its spawner (with its undropped grunts), hidden (+0x3A8), or freed."
+
+[[symbol]]
+name = "flyer_alert_group"
+address = 0x003A5430
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD: sets pvar +0x2E8 on its class's mobys in its group."
+
+[[symbol]]
+name = "flyer_hide"
+address = 0x003A5800
+kind = "function"
+confidence = "high"
+note = "Class 0x18AD: hidden and undrawn in state 0x10 sub-mode 6 for a later respawn."
+
+[[symbol]]
+name = "flyer_shot_spawn"
+address = 0x003A7C18
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x18F6, a flyer's shot: pvars velocity (+0x00, w turned), owner (+0x10), damage (+0x14), frames (+0x18), spark angle (+0x20)."
+
+[[symbol]]
+name = "flyer_shot_update"
+address = 0x003A76C8
+kind = "function"
+confidence = "high"
+note = "Class 0x18F6's update: two circling sparks; moves by its velocity; coll_line hurts and ends it (a 0.6 u blast on the world, push 3; push 1.5 on a moby); after 240 frames bursts with a 0.6 u ball."
 
 # The Hypershot (PLAN P1.23, docs/research/hero-controller.md, "The Hypershot"), read in
 # Veldin's build and, for the targets' update, the Phoenix's, 2026-11-30.

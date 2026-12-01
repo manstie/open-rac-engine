@@ -31,7 +31,14 @@ pub struct EnemyLooks {
     shot: Handle<Mesh>,
     burst: Handle<Mesh>,
     shot_look: Handle<StandardMaterial>,
+    /// A beam: a cylinder of radius and height 1 from its base, stretched along it.
+    beam: Handle<Mesh>,
+    beam_look: Handle<StandardMaterial>,
 }
+
+/// A beam's cylinder, a child of its [`EnemyShot`].
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct BeamLook;
 
 #[derive(Debug, Clone)]
 struct PartLook {
@@ -76,6 +83,9 @@ impl EnemyLooks {
         let tell = glowing(Color::srgb(1.0, 0.2, 0.05), LinearRgba::rgb(8.0, 0.8, 0.1));
         let shot_look = glowing(Color::srgb(1.0, 0.5, 0.1), LinearRgba::rgb(8.0, 2.5, 0.4));
         let infected = glowing(Color::srgb(0.4, 0.9, 0.3), LinearRgba::rgb(0.6, 2.0, 0.4));
+        // The Veldin variant's green (0x208020, 0x20DD40) [placeholder: its draw, 0x3A8998,
+        // isn't read].
+        let beam_look = glowing(Color::srgb(0.25, 1.0, 0.4), LinearRgba::rgb(1.0, 6.0, 1.6));
 
         // Forward is −z; a cone or cylinder along +y turned this way points forward.
         let forward = Quat::from_rotation_x(-FRAC_PI_2);
@@ -144,6 +154,13 @@ impl EnemyLooks {
             shot: meshes.add(Sphere::new(0.2)),
             burst: meshes.add(Sphere::new(0.45)),
             shot_look,
+            beam: meshes.add(
+                Cylinder::new(1.0, 1.0)
+                    .mesh()
+                    .build()
+                    .translated_by(Vec3::Y * 0.5),
+            ),
+            beam_look,
         }
     }
 }
@@ -185,7 +202,7 @@ pub(crate) fn dress(
     looks: Res<EnemyLooks>,
     models: Option<Res<EnemyModels>>,
     enemies: Query<(Entity, &Enemy), Added<Enemy>>,
-    shots: Query<Entity, Added<EnemyShot>>,
+    shots: Query<(Entity, &EnemyShot), Added<EnemyShot>>,
     bursts: Query<Entity, Added<ShotBurst>>,
     mut commands: Commands,
 ) {
@@ -240,7 +257,7 @@ pub(crate) fn dress(
             ))
             .id();
         let parts = match enemy.kind {
-            EnemyKind::Charger | EnemyKind::Grunt => &looks.charger,
+            EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer => &looks.charger,
             EnemyKind::Shooter | EnemyKind::Gunner => &looks.shooter,
         };
         for part in parts {
@@ -257,8 +274,19 @@ pub(crate) fn dress(
             ));
         }
     }
-    for shot in &shots {
-        commands.entity(shot).insert((
+    for (entity, shot) in &shots {
+        if shot.0.anchor.is_some() {
+            commands.entity(entity).insert(Visibility::default());
+            commands.spawn((
+                BeamLook,
+                Mesh3d(looks.beam.clone()),
+                MeshMaterial3d(looks.beam_look.clone()),
+                Transform::from_scale(Vec3::ZERO),
+                ChildOf(entity),
+            ));
+            continue;
+        }
+        commands.entity(entity).insert((
             Mesh3d(looks.shot.clone()),
             MeshMaterial3d(looks.shot_look.clone()),
             Visibility::default(),
@@ -362,6 +390,23 @@ fn lean(def: &EnemyDef, enemy: &EnemyMotion) -> (f32, f32) {
 pub(crate) fn shrink_bursts(mut bursts: Query<(&ShotBurst, &mut Transform)>) {
     for (burst, mut transform) in &mut bursts {
         transform.scale = Vec3::splat(burst.ticks_left as f32 / BURST_TICKS as f32);
+    }
+}
+
+/// Stretches each beam's cylinder from its hand to its tip, as wide as it hurts.
+pub(crate) fn stretch_beams(
+    shots: Query<&EnemyShot>,
+    mut beams: Query<(&ChildOf, &mut Transform), With<BeamLook>>,
+) {
+    for (parent, mut transform) in &mut beams {
+        let Ok(shot) = shots.get(parent.parent()) else {
+            continue;
+        };
+        let length = shot
+            .0
+            .anchor
+            .map_or(0.0, |hand| hand.distance(shot.0.position));
+        transform.scale = Vec3::new(shot.0.radius, length, shot.0.radius);
     }
 }
 

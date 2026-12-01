@@ -359,3 +359,97 @@ fn without_its_gun_the_gunner_lunges_steps_back_and_hops_back() {
     );
     assert!(enemy.position.distance(heroes[0].position) > nearest + 1.0);
 }
+
+fn beamer() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().beamer;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the beamer follows its class's rules");
+    };
+    (def, rules)
+}
+
+#[test]
+fn the_beamer_walks_up_winds_up_and_casts_a_beam_from_each_hand() {
+    let (def, rules) = beamer();
+    let gun = rules.gun.expect("the beamer casts");
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -14.0)];
+    let mut wound = false;
+    for _ in 0..600 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        if state(&enemy) == GruntState::Aim {
+            wound = true;
+            break;
+        }
+    }
+    assert!(wound, "it walks up and winds up");
+    let near = enemy.position.distance(heroes[0].position);
+    assert!(near < gun.range + 0.1, "{near}");
+
+    let mut beams = Vec::new();
+    let mut seen = vec![GruntState::Aim];
+    let mut t = 0;
+    while state(&enemy) != GruntState::Chase {
+        let at = enemy.position;
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        // Once braked, it holds still through the wind-up and the cast.
+        if t > 15 && state(&enemy) != GruntState::Chase {
+            assert!(enemy.position.distance(at) < 0.01, "moved at {t}");
+        }
+        beams.extend(outcome.shots.iter().map(|shot| (t, *shot)));
+        if seen.last() != Some(&state(&enemy)) {
+            seen.push(state(&enemy));
+        }
+        t += 1;
+        assert!(t < 600, "{:?}", state(&enemy));
+    }
+    // No lowering: from the cast straight back to the chase.
+    assert_eq!(seen, [GruntState::Aim, GruntState::Fire, GruntState::Chase]);
+    assert_eq!(beams.len(), 2, "a beam from each hand");
+    let (first, a) = beams[0];
+    let (second, b) = beams[1];
+    assert_eq!(second - first, gun.again_tick.unwrap() - gun.fire_tick);
+    for beam in [a, b] {
+        let hand = beam.anchor.expect("a beam is held at its hand");
+        assert_eq!(beam.position, hand, "it starts at the hand");
+        assert!((beam.velocity.length() - gun.shot.speed).abs() < 1e-3);
+        // Toward the hero across the ground, and down: Veldin's variant aims 4 u under him.
+        let across = Vec3::new(beam.velocity.x, 0.0, beam.velocity.z).normalize();
+        let to_hero = Vec3::new(
+            heroes[0].position.x - hand.x,
+            0.0,
+            heroes[0].position.z - hand.z,
+        )
+        .normalize();
+        assert!(across.dot(to_hero) > 0.95);
+        assert!(beam.velocity.y < 0.0);
+    }
+    // From its two hands, one each side.
+    assert!(a.anchor.unwrap().distance(b.anchor.unwrap()) > 1.0);
+}
+
+#[test]
+fn the_beamer_hurts_what_it_walks_into_once_a_step() {
+    let (mut def, mut rules) = beamer();
+    rules.gun = None;
+    def.attack = Attack::Grunt(rules);
+    let stomp = rules.stomp.expect("its body hurts as it walks");
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -8.0)];
+    let mut hits = Vec::new();
+    for t in 0..600 {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        hits.extend(outcome.hits.iter().map(|hit| (t, hit.damage)));
+    }
+    assert!(hits.len() >= 4, "{hits:?}");
+    assert!(hits.iter().all(|&(_, damage)| damage == stomp.hit.damage));
+    // At most one hit each ball's turn: two in a time round its walk.
+    let round = rules.sequences.length(stomp.sequence) as usize;
+    for window in hits.windows(3) {
+        assert!(window[2].0 - window[0].0 >= round - 1, "{hits:?}");
+    }
+}

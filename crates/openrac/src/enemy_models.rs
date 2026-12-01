@@ -17,10 +17,14 @@ use crate::hero_anims::{binds, part_clips};
 use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material};
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
-/// Each kind of enemy that follows a UYA class, and the class in Veldin's core
-/// (`docs/research/enemies.md`).
-pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] =
-    &[(EnemyKind::Grunt, 0x16BD), (EnemyKind::Gunner, 0x16E4)];
+/// Each kind of enemy that follows a UYA class, and the class in Veldin's core whose model
+/// it wears (`docs/research/enemies.md`): the beamer, class 0x18A2, wears 0x1F02's, as
+/// Veldin's variant does (`moby_set_class`).
+pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] = &[
+    (EnemyKind::Grunt, 0x16BD),
+    (EnemyKind::Gunner, 0x16E4),
+    (EnemyKind::Beamer, 0x1F02),
+];
 
 /// What a kind holds: another class's model on one of its model's points (Veldin's
 /// gunner's gun, class 0x1AA2 on its point 1, `gunner_init`).

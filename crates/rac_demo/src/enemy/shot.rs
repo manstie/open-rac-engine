@@ -1,6 +1,10 @@
 //! The shooter's shots: balls that fly straight, hurt the first hero they touch and stop at
 //! the first wall. One fired at another enemy (`brain`'s foes) hurts the first enemy but its
 //! shooter instead, and passes the heroes.
+//!
+//! A beam (class 6306's, `beamer_beam_update`) is a shot held at the hand it left: its tip
+//! moves on and lies where it meets the world, and it hurts what the line from the hand to
+//! the tip crosses, each once, until its time is out.
 
 use bevy::prelude::*;
 use rac_hero::CollisionWorld;
@@ -20,6 +24,11 @@ pub struct ShotMotion {
     pub hit: HeroHit,
     /// Fired by this enemy at another.
     pub turned: Option<Entity>,
+    /// A beam's hand, where its line starts; `position` is its tip.
+    pub anchor: Option<Vec3>,
+    /// The heroes (by player bit) and the foe a beam has hurt.
+    pub struck: u32,
+    pub struck_foe: bool,
 }
 
 impl ShotMotion {
@@ -31,8 +40,41 @@ impl ShotMotion {
             ticks_left: def.life_ticks,
             hit: def.hit,
             turned: None,
+            anchor: None,
+            struck: 0,
+            struck_foe: false,
         }
     }
+
+    /// A beam from `hand`, its tip leaving at `velocity`.
+    pub fn beam(hand: Vec3, velocity: Vec3, def: &ShotDef) -> Self {
+        Self {
+            anchor: Some(hand),
+            ..Self::new(hand, velocity, def)
+        }
+    }
+
+    /// The point of the shot nearest `to`: a beam's along its line, a ball's its middle.
+    pub fn nearest(&self, to: Vec3) -> Vec3 {
+        let Some(hand) = self.anchor else {
+            return self.position;
+        };
+        let line = self.position - hand;
+        let along = line.length_squared();
+        if along <= f32::EPSILON {
+            return hand;
+        }
+        hand + line * ((to - hand).dot(line) / along).clamp(0.0, 1.0)
+    }
+}
+
+/// What a beam did in a tick.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BeamStep {
+    pub hits: Vec<HeroStrike>,
+    pub foe_hits: Vec<EnemyStrike>,
+    /// Its time is out.
+    pub over: bool,
 }
 
 /// How a shot ended.
@@ -90,6 +132,66 @@ pub fn step(
     shot.ticks_left = shot.ticks_left.saturating_sub(1);
     (shot.ticks_left == 0).then_some(ShotEnd::Fizzled)
 }
+
+/// One tick of a beam: its tip moves on to the world, stopping there, and its line hurts
+/// each hero it crosses once, or, fired at another enemy, the first enemy but its caster.
+pub fn step_beam(
+    beam: &mut ShotMotion,
+    heroes: &[HeroView],
+    hero_shape: &HeroShape,
+    enemies: &[EnemyView],
+    world: &dyn CollisionWorld,
+) -> BeamStep {
+    let mut step = BeamStep::default();
+    let motion = beam.velocity * TICK;
+    if motion != Vec3::ZERO {
+        // The game lays the tip where its line meets the ground; it stays there.
+        if let Some(wall) = world.cast_sphere(BEAM_TIP, beam.position, motion) {
+            beam.position += motion * wall.fraction;
+            beam.velocity = Vec3::ZERO;
+        } else {
+            beam.position += motion;
+        }
+    }
+    let push = flat(knockback(beam.velocity, &beam.hit));
+    if let Some(caster) = beam.turned {
+        if !beam.struck_foe
+            && let Some(enemy) = enemies.iter().find(|enemy| {
+                enemy.entity != caster
+                    && enemy.alive
+                    && enemy.distance(beam.nearest(enemy.centre())) <= beam.radius
+            })
+        {
+            beam.struck_foe = true;
+            step.foe_hits.push(EnemyStrike {
+                target: enemy.entity,
+                by: caster,
+                damage: beam.hit.damage as f32,
+                push,
+            });
+        }
+    } else {
+        for hero in heroes.iter().filter(|hero| hero.alive) {
+            let bit = 1u32 << (hero.player % 32);
+            let near = beam.nearest(hero_shape.centre(hero.position));
+            if beam.struck & bit != 0 || hero_shape.distance(hero.position, near) > beam.radius {
+                continue;
+            }
+            beam.struck |= bit;
+            step.hits.push(HeroStrike {
+                player: hero.player,
+                damage: beam.hit.damage,
+                knockback: knockback(beam.velocity, &beam.hit),
+            });
+        }
+    }
+    beam.ticks_left = beam.ticks_left.saturating_sub(1);
+    step.over = beam.ticks_left == 0;
+    step
+}
+
+/// The ball a beam's tip is tested as against the world.
+const BEAM_TIP: f32 = 0.05;
 
 #[cfg(test)]
 mod tests {
@@ -201,6 +303,76 @@ mod tests {
             })
         );
         assert!((shot.position.z - -5.3).abs() < 0.25, "{}", shot.position);
+    }
+
+    #[test]
+    fn a_beam_grows_to_the_ground_and_hurts_the_hero_on_its_line_once() {
+        let world = ParryWorld::new(&[BodyPlacement::fixed(
+            Collider::Cuboid {
+                half_extents: Vec3::new(20.0, 0.5, 20.0),
+            },
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+        )]);
+        let hero = HeroView {
+            player: 0,
+            position: Vec3::new(0.0, 0.0, -2.0),
+            alive: true,
+        };
+        // From 2.2 u up toward the ground 6 u ahead, at 15 u/s.
+        let hand = Vec3::new(0.0, 2.2, 0.0);
+        let way = (Vec3::new(0.0, 0.0, -6.0) - hand).normalize();
+        let mut beam = ShotMotion::beam(hand, way * 15.0, &shot(Vec3::ZERO).hit_def());
+        let mut hits = 0;
+        let mut over = None;
+        for tick in 1..=60 {
+            let step = step_beam(&mut beam, &[hero], &SHAPE, &[], &world);
+            hits += step.hits.len();
+            if step.over {
+                over = Some(tick);
+                break;
+            }
+        }
+        assert_eq!(hits, 1);
+        assert_eq!(over, Some(30));
+        // It lies on the ground where its line meets it, and stays.
+        assert!(beam.position.y.abs() < 0.1, "{}", beam.position);
+        assert!((beam.position.z - -6.0).abs() < 0.2, "{}", beam.position);
+        assert_eq!(beam.velocity, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_beam_misses_a_hero_beside_its_line() {
+        let world = ParryWorld::new(&[]);
+        let hero = HeroView {
+            player: 0,
+            position: Vec3::new(3.0, 0.0, -2.0),
+            alive: true,
+        };
+        let mut beam = ShotMotion::beam(
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, -15.0),
+            &shot(Vec3::ZERO).hit_def(),
+        );
+        let hits: usize = (0..30)
+            .map(|_| {
+                step_beam(&mut beam, &[hero], &SHAPE, &[], &world)
+                    .hits
+                    .len()
+            })
+            .sum();
+        assert_eq!(hits, 0);
+    }
+
+    impl ShotMotion {
+        fn hit_def(&self) -> ShotDef {
+            ShotDef {
+                speed: 0.0,
+                radius: self.radius,
+                life_ticks: self.ticks_left,
+                hit: self.hit,
+            }
+        }
     }
 
     #[test]
