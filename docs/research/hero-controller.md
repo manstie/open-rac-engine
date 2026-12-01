@@ -2639,7 +2639,20 @@ none of our savestates owns the Hypershot.
     (0x1F0368, 32 slots), each 0x2F6 in the pull list (0x1F03E8) and each 0x99D in a
     third (0x1F0468, state 143's, not read). Both kinds run update 0x300930, which marks
     them targetable (moby flag 0x1000) and turns them 0.0524 rad a frame (180°/s) about
-    the vertical. Their glows (0x300BF8, 0x300DA8) aren't read.
+    the vertical.
+  - **The targets' glows** [code, the Phoenix's build, 2026-12-01]: drawn while the
+    target is in view (0x443580 on a ball of 2 u round it, read as a view test; and moby
+    +0x31 set), by 0x300BF8 (swing) and 0x300DA8 (pull) through `fx_dome` (the
+    Phoenix's 0x3F75F8, Veldin's 0x409A50; `effects.md`, "The dome drawn by code"), in
+    effect texture 23 (0x1DC4F0), (0x10, 0x40, 0x08) at 0x80, added (mode 1), its scroll
+    the target's pvar +0x40 (+0.1 a frame, wrapping at 7). Its matrix is built from the
+    target's y axis (+0xD0) as the lances build theirs, which puts its pole along −y.
+    A swing target draws two of five rings (half balls), the dome's axis scaled by 2.5
+    and its middle 2.5 u out along +y, then the axis flipped and the middle 2.5 u along
+    −y: two domes 1 u round at their bases 2.5 u out either side, their poles at the
+    target's middle, turning with it. A pull target draws one of ten rings (a whole
+    ball 1 u round, axis scale 1.0 from 0x1DC4F4) at its middle, bright on its −y side
+    and fading to nothing on its +y.
 - **The targets' pvars** [data, all of UYA's placed targets, and live on the Phoenix]:
   +0x04 the rope's length (7 u, some 4 or 5; a pull target's isn't used), +0x08 the pull
   kind (0 on every placed target: pulled, state 36; any other value would hang him on a
@@ -2719,28 +2732,61 @@ none of our savestates owns the Hypershot.
   It falls as the fall does but with gravity 0.0075 (27 u/s²) and the released stick's
   brake 0.00194 (7 u/s²), at most 50 u/s down; his lean springs back (pitch to 25° over
   4 u up). Landing sets the 10-frame lockout ("Landings").
-- **The rope** (`FUN_002fe250`): from the gadget's point 1 to the hook, in pieces of
-  0.4 u, bent by amplitude × sin(π s / length) × the wave's phase (+0.698 rad a frame),
-  drawn twice, additively: effect texture 0x45 in (0x40, 0x80, 0x20) half 0.05 u wide,
-  and texture 0x0E in (0x20, 0xFF, 0x20) at alpha 0x30 half 0.11 u wide. Sparks and a
-  glow (textures 0x31 and 0x0B) sit at the hook, and a glow pulsing at 0.125 rad a frame
-  on the gadget's tip (`FUN_002fd0a0`). The hook flies back at 1.333 + his speed a
-  frame.
+- **The rope** (`FUN_002fe250`, a draw callback added each frame the hook is out, in
+  the gadget's states 2–0x14) [code, 2026-12-01]: laid from the hook to the gadget's
+  point 1 in pieces of 0.4 u, the last what is left. Each point s along it from the hook
+  is moved by the wave's size (+0x20) × sin(π s / length) × sin(π s / +0x1C, which every
+  fire sets to 1) × cos(its phase, +0x18), along (rope × (rope − 0.1 up)): level and
+  square to the rope, nothing where it hangs upright. The phase (+0.698 rad a frame)
+  only turns once the hook holds, so the rope flies out fully waved (0.28) and settles.
+  It is drawn twice, added: effect texture 0x45 in (0x40, 0x80, 0x20) half 0.05 u wide,
+  and 0x0E in (0x20, 0xFF, 0x20) at 0x30 half 0.11 u wide, facing the camera; each
+  piece's texture runs once along it from the hook end, moved on by +0x24 (+0.2 a
+  frame, wrapping at 3), so it flows toward the hook. The hook flies back at 1.333 + his
+  speed a frame.
+- **At the hook** (in the same callback, once for each of the two strips, so twice a
+  frame) [code]: a 0x61 spark (`particle_spawn_sprite`, entry 6) of half 0.4–0.6
+  shrinking to 0.01 in (0x7F, 0xFF, 0x40) at 0x7F, and one three times its size
+  shrinking to 0.02 in (0x20, 0xFF, 0) at 0x30 in 0x35's first texture, spinning −2
+  times as fast (the first ±2–4 a frame): both thrown at 4.5–6 u/s level within 80° of
+  the way to the camera and up to 0.5 u/s up, falling 0.00444 a frame (16 u/s²), life
+  15–25. Then three `fx_billboard`s there, added: 0x31 of half 0.25 and 0.4 in (0x40,
+  0x80, 0x20) at 0x2F and 0x0B of half 0.55 in (0, 0x7F, 0) at 0x2F, pushed 0.125 toward
+  the camera.
+- **Where the rope leaves the gadget** (`FUN_002fe070`, size 0.25, once a frame with the
+  rope) [code]: on even odds a 0x2C of half 1.5 growing 500 / 210000 a frame for 3 frames
+  in (0x40, 0xFF, 0x20) at 6 in 0x5C's texture 1, added; on even odds another of half
+  0.6 at 0x7F in 0x5C's texture 0, within ±0.04, added or blended at random.
+- **The gadget's tip** (`FUN_002fd0a0`, drawn every frame the gadget shows: moby flag
+  0x1 clear) [code]: at point 1 lowered 0.02 a frame by the update's copy, with f = (1 +
+  cos a) / 2 of an angle a turning 0.125 rad a frame: 0x31 of half 0.125 + 0.125 f from
+  (0, 0x7F, 0) at 0x2F to 0x3F, 0x31 of half 0.0625 + 0.0625 f in grey 0x7F from 0x2F to
+  0x5F, and 0x0B of half 0.15 + 0.2 f in (0x40, 0x80, 0x20) at 0x10, added.
+- **The hook is never drawn** [code, 2026-12-01]: its update (class 0xD1's, 0x2FFC50)
+  first hides it (moby flags 0x41; 0x1 is the hidden flag, as the Flux Rifle's scope
+  hides the gun with it) while the gadget is hidden or `hero_no_hold` (0x1A71D0) is set,
+  and shows it otherwise, but then sets 0x41 regardless. It only plays its sequences 1–7
+  as the gadget's state changes. Nor is it turned in flight: the gadget's update copies
+  the gadget's matrix and point 0 onto it only in states 0, 1 and 0x15–0x17 (in hand),
+  so it flies as it was turned on the frame it left.
 - **Not read:** state 37 (no target uses it), 143 (class 0x99D) and the Hypershot's hit
-  on enemies (0x1A56A0, 0x1A56AC); the grind's use (state 40 with 0x1A5204); the
-  targets' glows; `hero_stick_move_angle`'s exact angle.
+  on enemies (0x1A56A0, 0x1A56AC; its arcs, `FUN_002fd500` and `FUN_002fd258`, are its
+  hit's lightning: three per hit, glowing by `FUN_002fd7e8`); the grind's use (state 40
+  with 0x1A5204); `hero_stick_move_angle`'s exact angle.
 - **Which levels have the models** [data, every UYA NTSC level's core read, 2026-11-30]:
   the gadget (0xD0) and hook (0xD1) are in every level's core but level 39's. Both
   targets are in levels 3, 5, 10, 17 and 19; swing targets alone in 9, 13, 16, 18, 22
   and 28; pull targets alone in 6. The kit takes the targets from level 3, the Phoenix.
 - **The models' sizes at rest** [data]: the gadget about 0.4 × 0.5 × 0.35 u, running
   from joint 55 along the forearm past the hand (the hand is 0.13 u along it), its rope
-  leaving 0.3 u along and 0.2 u up; the hook 0.34 u across its four claws, which spread
+  leaving 0.3 u along and 0.2 u up; the hook (never drawn) 0.34 u across its four claws, which spread
   across its class's y and z, so it flies along its y; each target about 1.2 u across.
 - **In the kit** (P1.23): seen working off-screen with the disc in the demo, swinging
-  from the swing target, letting go and landing, with Ratchet's sequences 47 and 48; not
-  compared with the game. Guessed, not read: which way the hook turns in flight, and the
-  plane the rope bends in.
+  from the swing target, letting go and landing, with Ratchet's sequences 47 and 48, and
+  pulled up to the ledge; the rope laid and its glows, sparks and the targets' domes
+  drawn as read above (`rac_rig/src/hypershot.rs`, `rac_demo/src/fx/hypershot.rs`,
+  `effects.ron`, "hypershot"); no hook model. Not compared with the game. Its effects
+  laid each tick go where the rig last drew the rope, a frame behind it.
 
 ## Animations per state [code and trace, UYA NTSC, 2026-10-13]
 

@@ -6542,14 +6542,14 @@ name = "hypershot_rope_draw"
 address = 0x002FE250
 kind = "function"
 confidence = "medium"
-note = "Draws the rope from the gadget's point 1 to the hook in 0.4 u pieces, bent by the wave, twice: effect textures 0x45 and 0x0E."
+note = "Draw callback: the rope from the hook to the gadget's point 1 in 0.4 u pieces, each point moved level and square to it by wave x sin(pi s / length) x sin(pi s) x cos(phase), drawn twice (effect textures 0x45 and 0x0E, scrolling 0.2 a frame); with each strip two sparks and three glows at the hook."
 
 [[symbol]]
 name = "hypershot_tip_glow"
 address = 0x002FD0A0
 kind = "function"
 confidence = "low"
-note = "The glow pulsing on the gadget's tip, 0.125 rad a frame."
+note = "Draw callback while the gadget shows: three glows (0x31, 0x31, 0x0B) on its point 1, pulsing by (1 + cos) / 2 of an angle turning 0.125 rad a frame."
 
 [[symbol]]
 name = "hypershot_hook_spawn"
@@ -6592,3 +6592,47 @@ address = 0x001F03E8
 kind = "data"
 confidence = "medium"
 note = "The level's pull targets (class 0x2F6), 32 slots."
+
+[[symbol]]
+name = "hypershot_rope_from_glow"
+address = 0x002FE070
+kind = "function"
+confidence = "medium"
+note = "(size, point): on even odds each, two 0x2C glows in 0x5C's textures where the rope leaves the gadget, 3 frames long; called by hypershot_rope_draw with 0.25."
+
+[[symbol]]
+name = "hypershot_hook_update"
+address = 0x002FFC50
+kind = "function"
+confidence = "medium"
+note = "Class 0xD1's update: plays the hook's sequences 1-7 by the gadget's state and sets its moby flags 0x41 every frame, so the hook is never drawn."
+
+[[symbol]]
+name = "hypershot_arcs_update"
+address = 0x002FD500
+kind = "function"
+confidence = "low"
+note = "Moves the Hypershot's three lightning arcs (0x26EB30, 0xA0 bytes each) to the target they hit; hypershot_arc_spawn (0x2FD258) starts one. Not read further."
+
+[[symbol]]
+name = "hypershot_arc_spawn"
+address = 0x002FD258
+kind = "function"
+confidence = "low"
+note = "(gadget, target, ticks): starts one of the Hypershot's lightning arcs at a target, three to a hit (its state 0x15)."
+
+# The targets' glows, in the Phoenix's build (uya-swing-ph), where fx_dome is 0x3F75F8.
+
+[[symbol]]
+name = "swing_target_glow"
+address = 0x00300BF8
+kind = "function"
+confidence = "medium"
+note = "Phoenix's build. Draw callback of a swing target in view: fx_dome twice in texture 23, (0x10, 0x40, 0x08), added, five rings, axis 2.5 long, middle 2.5 u out either way along its y, poles at its middle; scroll pvar +0x40, +0.1 a frame."
+
+[[symbol]]
+name = "pull_target_glow"
+address = 0x00300DA8
+kind = "function"
+confidence = "medium"
+note = "Phoenix's build. Draw callback of a pull target in view: fx_dome once in texture 23, (0x10, 0x40, 0x08), added, ten rings, 1 u round at its middle, its pole on its -y side."

@@ -821,26 +821,30 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
-  gadget class 0xD0 on his right forearm, its hook 0xD1, the targets' classes 0x323 and
-  0x2F6) and the open placeholders without one.
+  gadget class 0xD0 on his right forearm, the targets' classes 0x323 and 0x2F6) and the
+  open placeholders without one.
   - Read in code: the swing (43), the let-go (44), the hook and the pull (35, 36), the
-    searches, the gadget coming out on its own, the models, the rope and the swing
-    camera. Untraced: no savestate owns it.
+    searches, the gadget coming out on its own, the models, the rope, its sparks and
+    glows, the targets' glows and the swing camera. Untraced: no savestate owns it.
+  - The hook (class 0xD1) is never drawn: its update hides it every frame. So the kit
+    has no hook model; the glows and sparks mark where it is.
   - Done: the move (`rac_hero/src/controller/hypershot.rs`, tests in
     `rac_hero/tests/hypershot.rs`), the targets as `SwingTarget` components, the swing
-    camera, the rig's poses, clips (42, 43, 16, 47, 48 timed by the pendulum), gadget,
-    hook and rope points (`rac_rig/src/hypershot.rs`), the rope's strands
-    (`effects.ron`, "hypershot"), the demo's targets (a swing target over the gap between
-    the swing platforms, then a pull target up to a ledge past the far one, both played
-    through in `rac_demo/tests/greybox_moves.rs`), and the disc's models
+    camera, the rig's poses, clips (42, 43, 16, 47, 48 timed by the pendulum), gadget and
+    rope as the game lays it (`rac_rig/src/hypershot.rs`), the rope's strands, the
+    sparks and glows at the hook, the rope's start and the gadget's tip, and the targets'
+    domes (`rac_demo/src/fx/hypershot.rs`, `effects.ron`, "hypershot"), the demo's
+    targets (a swing target over the gap between the swing platforms, then a pull target
+    up to a ledge past the far one, both played through in
+    `rac_demo/tests/greybox_moves.rs`), and the disc's models
     (`openrac/src/hypershot_models.rs`; targets from the Phoenix's core, level 3). Seen
-    working off-screen with the disc: the swing, let-go and landing, and the targets'
-    models.
-  - Not done: the hook's turn in flight and the rope's bend plane are guesses; the
-    targets' glows, the sparks at the hook and the gadget's glow; state 37 and 143; the
-    Hypershot's hit on enemies; DL's swingshot (item 14), which uses UYA's numbers.
+    working off-screen with the disc.
+  - Not done: state 37 and 143; the Hypershot's hit on enemies and its lightning arcs;
+    DL's swingshot (item 14), which uses UYA's numbers. The effects laid each tick follow
+    the rope as the rig last drew it, a frame behind.
   - Next: trace a swing in UYA (a savestate on the Phoenix or Marcadia with the
-    Hypershot) to check the pendulum, the let-go and the camera against the code.
+    Hypershot) to check the pendulum, the let-go, the camera and the effects against the
+    code.
 
 ### Phase 2: Disc layer
 

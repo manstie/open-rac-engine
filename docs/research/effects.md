@@ -2097,7 +2097,9 @@ Cannon's lances build its matrix with 0x40C658 from (0, −elevation − 90°, h
 way, which puts its +z against that way, its x up and its y level for a level way [code,
 2026-11-04]: so their poles are at the gun. The colour fades to the last ring
 (mode 0 blended with GS alpha 0x44, its alpha going to 0; otherwise added with 0x48, its RGB
-going to 0).
+going to 0). The Hypershot's targets draw it too (the Phoenix's build, 0x300BF8 and 0x300DA8,
+where it is 0x3F75F8): domes of 23 either side of a swing target and a ball round a pull
+target (`hero-controller.md`, "The Hypershot") [code, 2026-12-01].
 
 #### The explosions' dome (class 0x70) [code]
 

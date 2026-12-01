@@ -18,6 +18,7 @@ mod curls;
 mod debris;
 mod fan;
 mod funnel;
+mod hypershot;
 mod lance;
 mod light;
 mod mark;
@@ -41,6 +42,7 @@ use std::collections::BTreeMap;
 
 use bevy::camera::primitives::Frustum;
 use bevy::ecs::system::SystemParam;
+use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::shape::ViewFrustum;
@@ -58,6 +60,8 @@ pub use curls::Curls;
 pub use debris::Debris;
 pub use fan::Fan;
 pub use funnel::{Funnel, SpiralStrip, Spirals};
+pub use hypershot::{HypershotFx, Pulse, PulseGlow, TargetDome};
+pub(crate) use hypershot::{dome_mesh, dome_scroll};
 pub use lance::{BeamStrip, Lance, LanceBeam, LanceDome};
 pub use light::ShotLight;
 pub use mark::{Flame, Flat, Mark};
@@ -666,6 +670,9 @@ pub struct GunFx {
     /// Particles laid along the Plasma Whip's rope each tick.
     #[serde(default)]
     pub along_rope: Option<Vec<AlongRope>>,
+    /// The Hypershot's glows and sparks, and its targets'.
+    #[serde(default)]
+    pub hypershot: Option<HypershotFx>,
     /// What shows on a shot's blade, as the Quantum Whip's cutting wave.
     #[serde(default)]
     pub blade: Option<blade::Blade>,
@@ -730,6 +737,9 @@ impl GunFx {
             .or_else(|| part(self))
     }
 }
+
+/// The Hypershot's recipe in the effects: its rope's strands and [`HypershotFx`].
+pub(crate) const HYPERSHOT: &str = "hypershot";
 
 /// The guns' effects, from `assets/effects.ron`.
 #[derive(Resource, Debug, Clone, PartialEq, Deserialize)]
@@ -930,6 +940,11 @@ impl FxRecipes {
             .unwrap_or(&[])
     }
 
+    /// The Hypershot's effects besides its rope (its recipe's, [`HYPERSHOT`]).
+    pub fn hypershot(&self) -> Option<&HypershotFx> {
+        self.own(HYPERSHOT, 0, None, |fx| fx.hypershot.as_ref())
+    }
+
     /// A shot's blade, only ever from its own kind's entry: the gun's own would give every
     /// shot it fires one.
     pub fn blade(&self, key: &str, level: u8, shot: Option<&str>) -> Option<&blade::Blade> {
@@ -972,6 +987,7 @@ impl FxRecipes {
             textures.extend(fx.glare.iter().chain(glares).map(|glare| glare.texture));
             let along = fx.along_rope.iter().flatten();
             textures.extend(along.flat_map(|along| along.emit.textures()));
+            textures.extend(fx.hypershot.iter().flat_map(HypershotFx::textures));
             if let Some(blade) = &fx.blade {
                 textures.extend(blade.strands.iter().map(|strand| strand.texture));
                 let along = blade.along.iter();
@@ -1032,8 +1048,8 @@ impl FxRecipes {
         textures
     }
 
-    /// Every texture the recipes scroll, whose images must repeat: a funnel's, a vortex's and
-    /// an open shot's rays'.
+    /// Every texture the recipes scroll, whose images must repeat: a funnel's, a vortex's,
+    /// an open shot's rays' and the Hypershot's targets' domes'.
     pub fn scrolled(&self) -> Vec<Tex> {
         fn gun(fx: &GunFx, textures: &mut Vec<Tex>) {
             if let Some(vortex) = &fx.vortex {
@@ -1045,6 +1061,8 @@ impl FxRecipes {
             let rays = fx.open.iter().flat_map(|open| &open.rays);
             textures.extend(rays.map(|rays| rays.texture));
             textures.extend(fx.lance.iter().flat_map(Lance::scrolled));
+            let hypershot = fx.hypershot.iter();
+            textures.extend(hypershot.flat_map(|fx| fx.domes().map(|dome| dome.texture)));
             for fx in fx.from_level.values().chain(fx.shots.values()) {
                 gun(fx, textures);
             }
@@ -1361,7 +1379,11 @@ impl Plugin for FxPlugin {
                     marker::draw_markers,
                     emit_crate_blasts,
                     emit_trails,
-                    (rope::emit_along_ropes, fan::emit_fan_walls),
+                    (
+                        rope::emit_along_ropes,
+                        fan::emit_fan_walls,
+                        hypershot::emit_hypershot,
+                    ),
                     blade::emit_along_blades,
                     charge::emit_charges,
                     lance::draw_lances,
@@ -1422,6 +1444,7 @@ fn paint_placeholders(
         return;
     };
     let mut handles = BTreeMap::new();
+    let scrolled = recipes.scrolled();
     for texture in recipes.textures() {
         let paint = recipes
             .placeholders
@@ -1431,7 +1454,16 @@ fn paint_placeholders(
                 shape: Shape::Glow,
                 colour: [1.0, 1.0, 1.0],
             });
-        handles.insert(texture, images.add(paint::image(paint)));
+        let mut image = paint::image(paint);
+        // As a game's are (`openrac`'s `fx_textures.rs`), for what scrolls through its uvs.
+        if scrolled.contains(&texture) {
+            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: ImageAddressMode::Repeat,
+                address_mode_v: ImageAddressMode::Repeat,
+                ..ImageSamplerDescriptor::linear()
+            });
+        }
+        handles.insert(texture, images.add(image));
     }
     commands.insert_resource(FxImages(handles));
     commands.insert_resource(FxQuad(meshes.add(Rectangle::new(1.0, 1.0))));
@@ -1440,7 +1472,7 @@ fn paint_placeholders(
 }
 
 /// An unlit material of `texture` in `colour`, seen from both sides.
-fn fx_material(
+pub(crate) fn fx_material(
     materials: &mut Assets<StandardMaterial>,
     images: &FxImages,
     texture: Tex,

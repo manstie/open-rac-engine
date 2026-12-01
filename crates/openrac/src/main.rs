@@ -561,7 +561,7 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
     }
 }
 
-/// The Hypershot's models from a UYA disc: its gadget and hook from `core` (Veldin's), its
+/// The Hypershot's models from a UYA disc: its gadget from `core` (Veldin's), its
 /// targets from the Phoenix's, with a warning for each that wasn't read.
 fn hypershot(
     disc: &mut impl rac_formats::DiscReader,
@@ -579,9 +579,6 @@ fn hypershot(
     let mut read = h::DiscHypershot {
         gadget: h::import_gadget(core, hero)
             .map_err(|error| warned("gadget", &error))
-            .ok(),
-        hook: h::import_hook(core)
-            .map_err(|error| warned("hook", &error))
             .ok(),
         ..Default::default()
     };

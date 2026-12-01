@@ -173,7 +173,7 @@ pub struct HeroRig {
     grip: Transform,
     /// Where his right forearm is, its turn at rest undone, in the model's space.
     forearm: Transform,
-    /// The Hypershot's gadget, hook and rope as shown.
+    /// The Hypershot's gadget and rope as shown.
     hypershot: hypershot::Shown,
     /// The gun model in his hand.
     gun: Option<InHand>,
@@ -191,7 +191,13 @@ impl HeroRig {
         self.rope_shape.as_ref()
     }
 
-    /// The Hypershot's rope this frame, in the world, from the gadget to the hook, while
+    /// Where the Hypershot's rope leaves its gadget this frame, in the world, while the
+    /// gadget shows: where its tip glows.
+    pub fn hypershot_tip(&self) -> Option<Vec3> {
+        self.hypershot.tip()
+    }
+
+    /// The Hypershot's rope this frame, in the world, from the hook to the gadget, while
     /// the hook is out.
     pub fn hypershot_rope(&self) -> Option<&[Vec3]> {
         self.hypershot.rope()
@@ -450,7 +456,6 @@ fn dress(
             }
             if let Ok(rig) = rigs.get(worn.rig) {
                 commands.entity(rig.thrown).despawn();
-                rig.hypershot.despawn(&mut commands);
                 for &link in &rig.links {
                     commands.entity(link).despawn();
                 }

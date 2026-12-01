@@ -1,19 +1,16 @@
 //! The Hypershot's models from the user's UYA disc (PLAN.md P1.23, `hero-controller.md`,
-//! "The Hypershot"): the gadget (class 0xD0) and its hook (0xD1) for the rig
-//! ([`rac_rig::RigHypershot`]), and the targets, swing (0x323) and pull (0x2F6), for the
-//! demo ([`rac_demo::HypershotTargetModels`]). Each is its class's mesh at rest; nothing is
-//! stored.
+//! "The Hypershot"): the gadget (class 0xD0) for the rig ([`rac_rig::RigHypershot`]), and
+//! the targets, swing (0x323) and pull (0x2F6), for the demo
+//! ([`rac_demo::HypershotTargetModels`]). Each is its class's mesh at rest; nothing is
+//! stored. The hook (0xD1) isn't read: the game never draws it.
 //!
-//! - The gadget and hook are in every level's core; the targets only where levels place
-//!   them, so they come from the Starship Phoenix's ([`TARGETS_LEVEL`]) [data: every UYA
-//!   level's core scanned].
+//! - The gadget is in every level's core; the targets only where levels place them, so
+//!   they come from the Starship Phoenix's ([`TARGETS_LEVEL`]) [data: every UYA level's
+//!   core scanned].
 //! - UYA wears the gadget on joint 55, his right forearm, with the joint's axes (weapon row
 //!   0x0B, attach matrix 1). It is moved once into the rig's forearm space (the model's
 //!   axes at the joint) from the joint's turn at rest in UYA's hero, and its rope leaves
 //!   from its joint 8 (its point 1).
-//! - The hook's claws spread across its class's y and z, its head along its −y [data: its
-//!   mesh's extent]; it is turned so that axis lies along the rig's −Z, the way it flies
-//!   [simplified: the game's turn of the hook in flight isn't read].
 
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
@@ -26,9 +23,8 @@ use crate::hero_anims::{binds, rest_orientation};
 use crate::hero_model::{ImportError, ImportPaint, material};
 use crate::shot_models::{plain_mesh, read_class};
 
-/// The Hypershot's class, and its hook's.
+/// The Hypershot's class.
 pub const GADGET: u32 = 0xD0;
-pub const HOOK: u32 = 0xD1;
 /// The swing and pull targets' classes.
 pub const SWING_TARGET: u32 = 0x323;
 pub const PULL_TARGET: u32 = 0x2F6;
@@ -48,7 +44,6 @@ pub struct DiscPart {
 #[derive(Resource, Debug, Default)]
 pub struct DiscHypershot {
     pub gadget: Option<(DiscPart, Vec3)>,
-    pub hook: Option<DiscPart>,
     pub swing_target: Option<DiscPart>,
     pub pull_target: Option<DiscPart>,
 }
@@ -81,29 +76,13 @@ pub fn import_gadget(core: &Core, hero: &MobyClass) -> Result<(DiscPart, Vec3), 
     Ok((DiscPart { surfaces, paints }, rope_from))
 }
 
-/// The hook from `core`, its head along −Z.
-pub fn import_hook(core: &Core) -> Result<DiscPart, ImportError> {
-    let mut part = import_part(core, HOOK)?;
-    // Bevy's +x (the class's −y) onto −Z.
-    let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-    for surface in &mut part.surfaces {
-        for position in &mut surface.positions {
-            *position = turn * *position;
-        }
-        for normal in &mut surface.normals {
-            *normal = turn * *normal;
-        }
-    }
-    Ok(part)
-}
-
 /// Class `class` from `core`, at rest.
 pub fn import_part(core: &Core, class: u32) -> Result<DiscPart, ImportError> {
     let (surfaces, paints) = read_class(core, class, 1.0)?;
     Ok(DiscPart { surfaces, paints })
 }
 
-/// Gives the rig the gadget and hook, and the demo the targets.
+/// Gives the rig the gadget, and the demo the targets.
 pub fn register_disc_hypershot(
     mut commands: Commands,
     pending: Option<ResMut<DiscHypershot>>,
@@ -134,12 +113,11 @@ pub fn register_disc_hypershot(
         frame: None,
         rope_from: Vec3::ZERO,
     };
-    if let (Some((gadget, rope_from)), Some(hook)) = (pending.gadget.take(), pending.hook.take()) {
+    if let Some((gadget, rope_from)) = pending.gadget.take() {
         let data = HypershotData {
             gadget: gun(painted(gadget)),
             on_forearm: true,
             rope_from,
-            hook: gun(painted(hook)),
         };
         hypershot.set(data, &mut meshes, &mut bindposes);
         info!("the Hypershot's models from the disc");
@@ -173,7 +151,7 @@ mod disc_tests {
 
     #[test]
     #[ignore = "needs game discs"]
-    fn the_hypershot_its_hook_and_its_targets_are_textured_and_of_their_size() {
+    fn the_hypershot_and_its_targets_are_textured_and_of_their_size() {
         let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
         let (_, mut disc) = crate::discs::find(
             std::path::Path::new(&folder),
@@ -183,15 +161,6 @@ mod disc_tests {
         let core = Core::read_uya(&mut disc, crate::hero_anims::LEVEL).unwrap();
         let hero = core.hero().unwrap();
         let (gadget, rope_from) = import_gadget(&core, &hero).unwrap();
-        let hook = import_hook(&core).unwrap();
-        // Its claws spread across its flight, its head ahead of where the rope ties on.
-        let ps: Vec<Vec3> = hook
-            .surfaces
-            .iter()
-            .flat_map(|s| s.positions.clone())
-            .collect();
-        let mean = ps.iter().sum::<Vec3>() / ps.len() as f32;
-        assert!(mean.z < 0.0, "{mean}");
         let phoenix = Core::read_uya(&mut disc, TARGETS_LEVEL).unwrap();
         let swing = import_part(&phoenix, SWING_TARGET).unwrap();
         let pull = import_part(&phoenix, PULL_TARGET).unwrap();
@@ -204,7 +173,6 @@ mod disc_tests {
         };
         for (name, part) in [
             ("gadget", &gadget),
-            ("hook", &hook),
             ("swing target", &swing),
             ("pull target", &pull),
         ] {

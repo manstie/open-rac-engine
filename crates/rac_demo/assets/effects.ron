@@ -2427,15 +2427,53 @@
         // colour fading from its top to nothing at its bottom, scrolling 0.1 a frame. Not
         // drawn: the two sparkles at each trail's head. The Tesla Barrier's bolts are the
         // defaults'.
-        // The Hypershot's rope (`FUN_002fe250`, `hero-controller.md`, "The Hypershot"), not a
-        // gun's: drawn twice through the rig's points, added, effect 0x45 in (0x40, 0x80,
-        // 0x20) 0.05 u each side and 0x0E in (0x20, 0xFF, 0x20) at 0x30 0.11 u each side.
-        // Not drawn: the sparks and glow at the hook and the pulsing glow on the gadget.
+        // The Hypershot (`hero-controller.md`, "The Hypershot"), not a gun's. Its rope
+        // (`FUN_002fe250`) is drawn twice through the rig's points from the hook, added:
+        // effect 0x45 in (0x40, 0x80, 0x20) 0.05 u each side and 0x0E in (0x20, 0xFF, 0x20)
+        // at 0x30 0.11 u each side, each piece's texture moving on 0.2 a frame toward the
+        // hook. With each strip it throws two sparks at the hook (0x61 in its entry 6, half
+        // 0.4-0.6 to 0.01, (0x7F, 0xFF, 0x40) at 0x7F, and one three times as big in 0x35's
+        // sparkle, (0x20, 0xFF, 0) at 0x30, spinning -2 times as fast: 4.5-6 u/s level within
+        // 80 degrees of the way to the camera, up to 0.5 u/s up, falling 0.00444 a frame,
+        // life 15-25) and draws three glows there (49 of half 0.25 and 0.4 in (0x40, 0x80,
+        // 0x20) at 0x2F, 11 of half 0.55 in (0, 0x7F, 0) at 0x2F, pushed 0.125 to the
+        // camera; added, so drawn once at twice the alpha). Once a frame, where the rope
+        // leaves the gadget (`FUN_002fe070`, 0.25), on even odds a 0x2C of half 1.5 in
+        // (0x40, 0xFF, 0x20) at 6 in 0x5C's entry 1, added, and on even odds one of half
+        // 0.6 at 0x7F in its entry 0 within 0.04, added or blended at random, both growing
+        // 500 / 210000 a frame for 3 frames. While the gadget shows, its tip (point 1, 0.02
+        // lower) pulses (`FUN_002fd0a0`) by (1 + cos) / 2 of an angle turning 0.125 a frame:
+        // 49 of half 0.125-0.25 in (0, 0x7F, 0) at 0x2F-0x3F, 49 of half 0.0625-0.125 in
+        // grey 0x7F at 0x2F-0x5F, and 11 of half 0.15-0.35 in (0x40, 0x80, 0x20) at 0x10.
+        // The targets (0x300BF8, 0x300DA8) draw domes of 23 in (0x10, 0x40, 0x08), added,
+        // through `fx_dome` (0x409A50): a swing target's two of five rings, 2.5 u long, either way
+        // along its y; a pull target's a ball of ten rings, 1 u round.
         "hypershot": (
             rope: Some([
-                (texture: Effect(69), width: (0.1, 0.1), colour: (0.5, 1.0, 0.25, 1.0)),
-                (texture: Effect(14), width: (0.22, 0.22), colour: (0.25, 1.992, 0.25, 0.375)),
+                (texture: Effect(69), width: (0.1, 0.1), scroll: -0.2, colour: (0.5, 1.0, 0.25, 1.0)),
+                (texture: Effect(14), width: (0.22, 0.22), scroll: -0.2, colour: (0.25, 1.992, 0.25, 0.375)),
             ]),
+            hypershot: Some((
+                hook: [
+                    Burst(texture: Particle(0x61, 6), count: 2, speed: 6.0, speed_from: Some(4.5), toward: CameraLevel, cone: Some(80.0), rise: (0.0, 0.5), gravity: 16.0, size: 0.8, size_to: Some(1.2), end_size: 0.02, ticks: 15, ticks_to: Some(25), colour: (0.992, 1.992, 0.5, 0.992), end_alpha: 0.992, spin: 5.6),
+                    Burst(texture: Particle(0x35, 0), count: 2, speed: 6.0, speed_from: Some(4.5), toward: CameraLevel, cone: Some(80.0), rise: (0.0, 0.5), gravity: 16.0, size: 2.4, size_to: Some(3.6), end_size: 0.04, ticks: 15, ticks_to: Some(25), colour: (0.25, 1.992, 0.0, 0.375), end_alpha: 0.375, spin: 11.2),
+                    Glow(texture: Effect(49), size: 0.5, end_size: 0.5, ticks: 1, colour: (0.5, 1.0, 0.25, 0.734), end_alpha: 0.734, nearer: 0.125),
+                    Glow(texture: Effect(49), size: 0.8, end_size: 0.8, ticks: 1, colour: (0.5, 1.0, 0.25, 0.734), end_alpha: 0.734, nearer: 0.124),
+                    Glow(texture: Effect(11), size: 1.1, end_size: 1.1, ticks: 1, colour: (0.0, 0.992, 0.0, 0.734), end_alpha: 0.734, nearer: 0.123),
+                ],
+                rope_from: [
+                    (per_tick: 0.5, textures: [Particle(0x5C, 1)], colours: [(0.5, 1.992, 0.25, 0.047)], size: 3.0, end_size: 3.01, ticks: 3, ticks_to: 3),
+                    (per_tick: 0.25, textures: [Particle(0x5C, 0)], colours: [(0.5, 1.992, 0.25, 0.992)], size: 1.2, end_size: 1.21, ticks: 3, ticks_to: 3, jitter: 0.04),
+                    (per_tick: 0.25, textures: [Particle(0x5C, 0)], colours: [(0.5, 1.992, 0.25, 0.992)], size: 1.2, end_size: 1.21, ticks: 3, ticks_to: 3, jitter: 0.04, blend: Alpha),
+                ],
+                tip: Some((rate: 0.125, below: 0.02, glows: [
+                    (texture: Effect(49), size: (0.25, 0.5), colour: ((0.0, 0.992, 0.0, 0.367), (0.0, 0.992, 0.0, 0.492)), nearer: 0.125),
+                    (texture: Effect(49), size: (0.125, 0.25), colour: ((0.992, 0.992, 0.992, 0.367), (0.992, 0.992, 0.992, 0.742)), nearer: 0.124),
+                    (texture: Effect(11), size: (0.3, 0.7), colour: ((0.5, 1.0, 0.25, 0.125), (0.5, 1.0, 0.25, 0.125)), nearer: 0.123),
+                ])),
+                swing_target: Some((texture: Effect(23), colour: (0.125, 0.5, 0.0625, 1.0), rings: 5, base: 2.5, length: 2.5, mirrored: true, scroll: 0.1)),
+                pull_target: Some((texture: Effect(23), colour: (0.125, 0.5, 0.0625, 1.0), rings: 10, base: 0.0, length: 1.0, scroll: 0.1)),
+            )),
         ),
         "shield": (
             arc: Some([]),

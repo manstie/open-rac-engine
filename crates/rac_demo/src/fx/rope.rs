@@ -16,7 +16,9 @@ use rac_rig::{HeroRig, RopeShape};
 use rac_sim::SimTick;
 use serde::Deserialize;
 
-use super::{Blend, Emit, FxImages, FxRecipes, FxRng, Making, Tex, eye, fx_material, opaque};
+use super::{
+    Blend, Emit, FxImages, FxRecipes, FxRng, HYPERSHOT, Making, Tex, eye, fx_material, opaque,
+};
 use crate::DemoEntity;
 
 /// A strand drawn each frame through the whip's rope while its links show: through its
@@ -170,11 +172,9 @@ pub(crate) fn draw_strands(
 #[derive(Resource, Debug, Default)]
 pub(crate) struct HypershotStrands(Slots<(usize, usize)>);
 
-/// The Hypershot's recipe in the effects (`assets/effects.ron`).
-const HYPERSHOT: &str = "hypershot";
-
-/// Lays each hero's Hypershot rope as the rig drew it this frame, from the gadget to the
-/// hook (`rac_rig`'s `hypershot.rs`).
+/// Lays each hero's Hypershot rope as the rig drew it this frame, from the hook to the
+/// gadget as the game lays it (`rac_rig`'s `hypershot.rs`), so its strands' texture moves
+/// toward the hook as the game's does.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_hypershot_ropes(
     recipes: Res<FxRecipes>,

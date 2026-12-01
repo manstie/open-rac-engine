@@ -177,9 +177,23 @@ impl Plugin for DemoPlugin {
                 choose_camera.run_if(resource_changed::<DemoSettings>),
                 hide_hero_in_first_person,
                 fade_vendor_screens,
-                hypershot::dress.run_if(resource_exists::<HypershotTargetModels>),
                 hypershot::turn,
             ),
+        )
+        .add_systems(
+            Update,
+            (
+                hypershot::add_turners,
+                (
+                    hypershot::dress.run_if(resource_exists::<HypershotTargetModels>),
+                    hypershot::light.run_if(resource_exists::<fx::FxImages>),
+                ),
+            )
+                .chain(),
+        )
+        .add_systems(
+            Update,
+            hypershot::scroll_lights.run_if(resource_exists::<fx::FxImages>),
         )
         .add_systems(
             Update,
