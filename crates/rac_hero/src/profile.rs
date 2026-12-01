@@ -45,6 +45,7 @@ pub struct HeroProfile {
     pub charge: ChargeProfile,
     pub grind: GrindProfile,
     pub zip_line: ZipLineProfile,
+    pub hypershot: HypershotProfile,
     pub swim: SwimProfile,
     pub wade: WadeProfile,
     pub platform: PlatformProfile,
@@ -709,6 +710,123 @@ pub struct GrindTurnRound {
 pub struct GrindChain {
     pub within: f32,
     pub above: f32,
+}
+
+/// The Hypershot, UYA's swingshot (`hero-controller.md`, "The Hypershot"): it comes out
+/// on its own near a [`crate::SwingTarget`], swings him from swing targets (UYA's state
+/// 43, let go as 44) and pulls him to pull targets (35, then 36). Speeds are u/s, rates
+/// u/s²; its springs work per tick, as in the game.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HypershotProfile {
+    /// A swing target is found within this distance (unless it says its own), with the
+    /// turn to face it within `swing_turn_degrees` (`swing_turn_letting_go_degrees`
+    /// while letting go of one) and its rise within `swing_rise_degrees`, his feet at most
+    /// `swing_above_most` over it.
+    pub swing_range: f32,
+    pub swing_turn_degrees: f32,
+    pub swing_turn_letting_go_degrees: f32,
+    pub swing_rise_degrees: f32,
+    pub swing_above_most: f32,
+    /// A pull target is found within this distance, the turn to face it within
+    /// `pull_turn_degrees`, at least `pull_across_least` away across the ground.
+    pub pull_range: f32,
+    pub pull_turn_degrees: f32,
+    pub pull_across_least: f32,
+    /// Targets must be in sight from this far above his feet.
+    pub sight_up: f32,
+    /// It comes out on its own with a target in sight while he is this far above the
+    /// ground.
+    pub out_above: f32,
+    /// A fire press counts this many ticks; held, it fires once the Hypershot has been
+    /// out `fire_held_ticks`.
+    pub fire_window: u32,
+    pub fire_held_ticks: u32,
+    /// No swing or pull starts within this many ticks of a swing's start.
+    pub again_ticks: u32,
+    /// Where the hook leaves from, from his feet: to his right, up and forward.
+    pub hand_right: f32,
+    pub hand_up: f32,
+    pub hand_forward: f32,
+    /// The hook flies at this plus his own speed to a pull target, and back.
+    pub hook_speed: f32,
+    pub hook_back_speed: f32,
+    /// Firing at a pull target he slows to a stop on the ground at this, or falls with
+    /// this gravity.
+    pub hook_slow: f32,
+    pub hook_gravity: f32,
+    /// The rope's wave as the hook lands: its size, the size under which it has taken
+    /// hold, what is left of it each tick (to a pull target, and to a swing target), and
+    /// how fast it runs along, in radians a tick.
+    pub wave: f32,
+    pub wave_held: f32,
+    pub pull_wave_keep: f32,
+    pub swing_wave_keep: f32,
+    pub wave_turn: f32,
+    /// Hooked on a pull target closer than this, he isn't pulled.
+    pub too_close: f32,
+    /// The hook reaches a swing target in this many ticks, or `swing_hook_quick_ticks`
+    /// when the Hypershot came out under `quick_out_ticks` before.
+    pub swing_hook_ticks: f32,
+    pub swing_hook_quick_ticks: f32,
+    pub quick_out_ticks: u32,
+    /// The pull: its top speed and how fast it gets there, aimed from a point this far to
+    /// his left, as he turns to face the target.
+    pub pull_speed: f32,
+    pub pull_accel: f32,
+    pub pull_from_left: f32,
+    pub pull_turn: TurnSpring,
+    /// It brakes at `pull_brake` once braking at `pull_plan_brake` would stop him
+    /// `pull_short` from the target.
+    pub pull_plan_brake: f32,
+    pub pull_short: f32,
+    pub pull_brake: f32,
+    /// Within this many ticks of the target his motion dips by (ticks short of it) ×
+    /// `pull_dip` u/s.
+    pub pull_dip_ticks: f32,
+    pub pull_dip: f32,
+    /// Braking under this it ends, keeping at most `pull_keep`, into a fall with its own
+    /// gravity and released-stick brake, or standing under `pull_stand_below`.
+    pub pull_done_below: f32,
+    pub pull_keep: f32,
+    pub pull_fall_gravity: f32,
+    pub pull_fall_brake: f32,
+    pub pull_stand_below: f32,
+    /// The swing's rope springs to the target's length.
+    pub rope: Spring,
+    pub rope_cap: f32,
+    /// He turns to the swing's heading.
+    pub swing_turn: TurnSpring,
+    /// After this many ticks, below the target and with the stick past `pump_stick`, he
+    /// gains `pump` × the stick along it (at most `pump_most`).
+    pub pump_after_ticks: u32,
+    pub pump_stick: f32,
+    pub pump: f32,
+    pub pump_most: f32,
+    /// Gravity, and more while the first swing rises, unless he is further out than
+    /// `gravity_across` ropes and under `gravity_above` from the ground.
+    pub gravity: f32,
+    pub first_rise_gravity: f32,
+    pub gravity_across: f32,
+    pub gravity_above: f32,
+    /// Drag: this × the speed², u/s² for each (u/s)².
+    pub drag: f32,
+    /// Over the target's top speed he comes down to it at this.
+    pub top_speed_ease: f32,
+    /// The rope holds his hand, this far to his right.
+    pub rope_hand_right: f32,
+    /// While the first swing lasts, below the target, his ground speed springs to this
+    /// along the swing's heading.
+    pub first_speed: f32,
+    pub first_spring: Spring,
+    /// He holds on at least this many ticks.
+    pub hold_ticks: u32,
+    /// The gravity the swing's animation is timed by: half a pendulum's swing.
+    pub beat_gravity: f32,
+    /// Letting go: the fall's gravity and released-stick brake, and the controls' wait
+    /// on landing.
+    pub let_go_gravity: f32,
+    pub let_go_brake: f32,
+    pub let_go_lock_ticks: u32,
 }
 
 /// Zip lines, UYA's state 118 (`hero-controller.md`, "Zip lines"): rails of
@@ -1413,6 +1531,13 @@ pub struct CameraProfile {
     pub approach_distance: f32,
     pub approach_full_speed: f32,
     pub approach_facing: f32,
+    /// Swinging from the Hypershot (state 43), the distance and height targets follow t,
+    /// how far below the target he hangs over the rope's length (0 to 1): the distance
+    /// `swing_distance` plus `swing_distance_more` × t, the height `swing_height` × t
+    /// (`camera.md`, "While swinging").
+    pub swing_distance: f32,
+    pub swing_distance_more: f32,
+    pub swing_height: f32,
     /// The arm tilts up or down at most this far, moving at most `pitch_step` rad a tick.
     pub pitch_limit_degrees: f32,
     pub pitch_step: f32,

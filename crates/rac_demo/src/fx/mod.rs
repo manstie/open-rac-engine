@@ -1333,6 +1333,7 @@ impl Plugin for FxPlugin {
             .init_resource::<sweep::Sweeps>()
             .init_resource::<tail::Tails>()
             .init_resource::<rope::Strands>()
+            .init_resource::<rope::HypershotStrands>()
             .init_resource::<fan::Fans>()
             .init_resource::<charge::Charges>()
             .init_resource::<charge::ChargeLights>()
@@ -1394,6 +1395,7 @@ impl Plugin for FxPlugin {
                     charge::draw_charges.after(rac_rig::RigSystems),
                     shell::draw_shells,
                     rope::draw_strands.after(rac_rig::RigSystems),
+                    rope::draw_hypershot_ropes.after(rac_rig::RigSystems),
                 )
                     .run_if(resource_exists::<FxImages>),
             );

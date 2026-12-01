@@ -15,6 +15,7 @@ pub mod enemy;
 pub mod fx;
 mod guns;
 pub mod hud;
+mod hypershot;
 mod level;
 pub mod sfx;
 mod spectator;
@@ -42,6 +43,7 @@ pub use enemy::{
 };
 pub use guns::{DemoGunLevel, ShotModel, ShotModels, ShotSkeleton, demo_arsenal};
 pub use hud::{HudLayout, HudPlugin, PlayerHud, spawn_hud};
+pub use hypershot::{HypershotTargetLook, HypershotTargetModels};
 pub use level::{
     CRATE_HALF, DUMMY_HEIGHT, DUMMY_RADIUS, EnemySpawn, GAP_WIDTHS, Mover, Piece, Shape, Surface,
     Target, TargetKind, enemy_spawns, greybox_level, melee_targets,
@@ -175,6 +177,8 @@ impl Plugin for DemoPlugin {
                 choose_camera.run_if(resource_changed::<DemoSettings>),
                 hide_hero_in_first_person,
                 fade_vendor_screens,
+                hypershot::dress.run_if(resource_exists::<HypershotTargetModels>),
+                hypershot::turn,
             ),
         )
         .add_systems(
@@ -268,6 +272,7 @@ pub fn spawn_demo(
             Surface::GrindRail => (0.75, 0.75, 0.8),
             Surface::ZipLine => (0.95, 0.55, 0.15),
             Surface::SwingTarget => (0.2, 0.85, 0.35),
+            Surface::PullTarget => (0.85, 0.85, 0.2),
             Surface::Hazard => (0.85, 0.15, 0.1),
             Surface::Checkpoint => (0.3, 0.9, 0.9),
             Surface::Water => (0.15, 0.4, 0.85),
@@ -291,6 +296,7 @@ pub fn spawn_demo(
         let material = material_for(piece.surface, index);
         let rail = piece.rail();
         let water = piece.water();
+        let swing_target = piece.swing_target();
         let (mesh, rotation) = match piece.shape {
             // A checkpoint shows as a pad on the ground at its centre.
             Shape::Box { half_extents } if piece.surface == Surface::Checkpoint => (
@@ -325,6 +331,9 @@ pub fn spawn_demo(
         }
         if let Some(water) = water {
             entity.insert(water);
+        }
+        if let Some(target) = swing_target {
+            entity.insert((target, HypershotTargetLook));
         }
         if let Shape::Box { half_extents } = piece.shape {
             match piece.surface {

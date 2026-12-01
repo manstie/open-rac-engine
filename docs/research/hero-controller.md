@@ -2614,6 +2614,134 @@ frame_dt, and runs only off multiplayer levels (`multiplayer_flag`).
     flip's look back, the stick's history); UYA's critter mode 5 (at least 23 u/s²) isn't
     modelled.
 
+## The Hypershot (states 35, 36, 43, 44) [code, UYA NTSC, 2026-11-30; untraced]
+
+UYA's swingshot is the Hypershot, item 0x0B. Read in Veldin's build (`uya-swing`, from
+`uyantsc-veldin-play.p2s`): the gadget's update (0x2FE9C8), the target searches
+(0x4FB8C8, 0x4FBB58), `hero_attack_start` (0x501678), `hero_tick`'s calls to them,
+`hero_item_switch` and the four states' cases in `hero_change_state`, `hero_update_state`
+and `hero_transitions`. The targets' class update (0x300930) and their pvars were read in
+the Phoenix's build and on the disc. Units are a frame at 60 Hz. Nothing is traced:
+none of our savestates owns the Hypershot.
+
+- **The models** [data, every UYA level's core]:
+  - The Hypershot's own class is 0xD0 (weapon row 0x0B: +0x10 class 0xD0, +0x0C attach
+    matrix 1, which is joint 55, his right forearm; hold type 1). It has 9 joints, a
+    three-pronged claw (joints 3–5) and a chain 6 → 7 → 8; point 0 is joint 6, where the
+    hook starts, and point 1 joint 8, where the rope leaves. One sequence of 21
+    keyframes; one 128² texture; class scale 0.0164. It is in every level's core, even
+    where nothing uses it.
+  - The hook is class 0xD1 (`FUN_002ffb70` spawns it): a four-clawed head of 9 joints,
+    scale 0.0071, no sequence.
+  - **Swing targets are class 0x323** (0x19C4 on the multiplayer maps), one joint, scale
+    0.0259, 21 keyframes. **Pull targets are class 0x2F6**, one joint, scale 0.0267, 9
+    keyframes. `hero_level_start` (0x4DBE3C) puts each placed 0x323 in the swing list
+    (0x1F0368, 32 slots), each 0x2F6 in the pull list (0x1F03E8) and each 0x99D in a
+    third (0x1F0468, state 143's, not read). Both kinds run update 0x300930, which marks
+    them targetable (moby flag 0x1000) and turns them 0.0524 rad a frame (180°/s) about
+    the vertical. Their glows (0x300BF8, 0x300DA8) aren't read.
+- **The targets' pvars** [data, all of UYA's placed targets, and live on the Phoenix]:
+  +0x04 the rope's length (7 u, some 4 or 5; a pull target's isn't used), +0x08 the pull
+  kind (0 on every placed target: pulled, state 36; any other value would hang him on a
+  rope, state 37), +0x0C the swing's top speed (0.3667, 22 u/s; one 0.3333), +0x10 a
+  second speed (0), +0x1C a cuboid inside which the target is ignored (−1 none),
+  +0x20 its range (0 for the default: 16 u to swing, 30 to pull; a few say 13–21),
+  +0x24, +0x28, +0x2C the rope spring's gain, damping and cap (0: the defaults below),
+  +0x34 a flag that turns the swing to the target's own heading (0 on every one).
+- **The searches** run each frame in `hero_tick` (0x4DE65C) while the Hypershot is in
+  hand, or while he could use it. Each takes the target with the lowest
+  `target_score`: distance × (1 + the turn to face it, in radians), out of range or
+  outside the turn or rise limits never.
+  - **Swing** (`FUN_004fb8c8`): range 16 u, the turn within 70° (90° in state 44), the
+    rise within 80°; his feet no more than 3 u above the target; a clear line from 0.5 u
+    above his feet (0x1A5630, in sight 0x1A563E).
+  - **Pull** (`FUN_004fbb58`): range 30 u, the turn within 30°, any rise; at least 4 u
+    away across the ground; a clear line (0x1A5604, in sight 0x1A5608). Its kind and
+    rope length go to 0x1A5618 and 0x1A5620.
+  - In first person (states 1 and 29) both use 5°. A target not drawn (moby +0x31 0)
+    scores 10 more.
+- **It comes out on its own** (`hero_tick` 0x4DE6B8, `hero_item_switch` 0x4E89F4): when
+  he owns it (`item_owned`[0x0B], 0x142CAB) and a target is in sight while he is more
+  than 2 u above the ground below (or Circle was pressed in the last 20 frames, 0.7 u
+  up and faster than 5 u/s, with no floor 20 frames' travel ahead), 0x1A71C7 asks for
+  it: the gun in hand is kept (0x1A7210) and the Hypershot is brought out. Meanwhile
+  Circle doesn't bring the equipped gun out. The flag clears at a state change on the
+  ground, and the kept gun comes back (0x1A722C).
+- **Firing** (`hero_attack_start`, held item 0x0B, Circle pressed within 17 frames or
+  held with 16 frames in hand; not crouched, walking or in a few other state types):
+  with both kinds in sight the better score wins; a swing target starts the swing (43)
+  unless one ran in the last 40 frames (0x1A4DE6); a pull target starts the hook (35).
+- **The hook (35)**: state type 0xD, camera mode 7; he turns to face the target and
+  plays 42 (blend 5, from frame 2). On the ground he slows to a stop (0.0049 a frame),
+  in the air falls at 0.0061. The gadget's update flies the hook from its point 0 at
+  0.8 + his speed a frame; if the line from 0.5 u above his feet to the target is cut,
+  he falls (or idles under 0.5 u). At the target the rope's wave dies down (amplitude
+  0.28, × 0.9 a frame, to under 0.168: 5 frames); then within 3.5 u he only idles, with
+  Circle still held he is pulled (36), and let go he idles.
+- **The pull (36)**: plays 43 (blend 10), timed to reach frame 10 as he arrives, and 16
+  (blend 16) from 22 frames out. His speed s starts at 0 and gains 0.0222 a frame up to
+  0.45 (27 u/s), aimed at the target from a point 0.57 u to his left; he turns to face
+  it (spring 0.03, damping 0.15, cap 0.122). Each frame the time left is
+  distance / speed, and once braking at 0.00583 a frame would stop him 1.9 u short he
+  brakes, at 0.0117 a frame. Under 30 frames out his motion dips by
+  (30 − frames left) × 0.00806. It ends when Circle is let go, or braking under 0.0667:
+  he keeps at most 0.1167 (7 u/s) and falls (6) with gravity 0.00806 and the released
+  stick's brake 0.0117, or idles under 0.3 u.
+- **The swing (43)**: state type 0xE, camera mode 7. Entering, his motion is zeroed; the
+  rope's length r is his feet's distance from the target, and springs to the target's
+  +0x04 with gain 0.025, damping 0.33 and cap 0.1833 (or the target's +0x24–+0x2C); the
+  swing's heading is the heading to the target. He plays 47 (blend 11) at 0.7, then 48
+  from frame 10 at 0.3 when it ends. The hook flies at distance / 7 a frame (/ 5 if the
+  Hypershot came out under 30 frames ago), and once its wave dies (× 0.4 a frame) he is
+  hooked (0x1A563C). Each frame:
+  1. He turns towards the swing's heading (spring 0.02, damping 0.3, cap 0.0785).
+  2. Hooked, below the target, after 40 frames and with the stick past 0.25: his motion
+     gains min(stick × 0.0035, 0.0833) along the stick.
+  3. Hooked, and closer across than 1.57 r or more than 1.5 u up: gravity 0.0111 on last
+     frame's motion, and 0.0158 more while the first swing still rises; then a drag of
+     0.00025 × speed², and a speed over the target's +0x0C comes down to it by 0.00417
+     a frame.
+  4. Always: his hand, 0.15 u to his right, plus the motion is put back on the sphere of
+     radius r round the target, and the motion is what gets it there. When the rope's
+     spring shortens r he is pulled in by as much.
+  5. While the first swing lasts, below the target, a ground speed under 0.2333 (14 u/s)
+     springs towards it (gain 0.047, damping 0.3), the spring's rate added along the
+     swing's heading.
+  6. His body leans along the rope (roll and pitch springs, gain 0.04, damping 0.2, cap
+     0.16), the rope's direction kept at least 0.23 up.
+  7. Each time the swing passes its bottom (falling, then rising) the first swing is
+     over, and 48 is timed over half a pendulum's period, π √(r₀ / 0.0075) frames (r₀
+     the target's length): swinging forward (his motion along his facing) from frame 6
+     (blend 17) to 42, back from 21 (blend 9) towards 12.
+  - **Letting go**: Circle released, after at least 11 frames, starts the let-go (44).
+- **The let-go (44)** (case at 0x4FD9E8; Ghidra's switch puts another state's code under
+  it): state type 2, camera mode 7 kept, his motion carried on, the fall's 11 (blend 15).
+  It falls as the fall does but with gravity 0.0075 (27 u/s²) and the released stick's
+  brake 0.00194 (7 u/s²), at most 50 u/s down; his lean springs back (pitch to 25° over
+  4 u up). Landing sets the 10-frame lockout ("Landings").
+- **The rope** (`FUN_002fe250`): from the gadget's point 1 to the hook, in pieces of
+  0.4 u, bent by amplitude × sin(π s / length) × the wave's phase (+0.698 rad a frame),
+  drawn twice, additively: effect texture 0x45 in (0x40, 0x80, 0x20) half 0.05 u wide,
+  and texture 0x0E in (0x20, 0xFF, 0x20) at alpha 0x30 half 0.11 u wide. Sparks and a
+  glow (textures 0x31 and 0x0B) sit at the hook, and a glow pulsing at 0.125 rad a frame
+  on the gadget's tip (`FUN_002fd0a0`). The hook flies back at 1.333 + his speed a
+  frame.
+- **Not read:** state 37 (no target uses it), 143 (class 0x99D) and the Hypershot's hit
+  on enemies (0x1A56A0, 0x1A56AC); the grind's use (state 40 with 0x1A5204); the
+  targets' glows; `hero_stick_move_angle`'s exact angle.
+- **Which levels have the models** [data, every UYA NTSC level's core read, 2026-11-30]:
+  the gadget (0xD0) and hook (0xD1) are in every level's core but level 39's. Both
+  targets are in levels 3, 5, 10, 17 and 19; swing targets alone in 9, 13, 16, 18, 22
+  and 28; pull targets alone in 6. The kit takes the targets from level 3, the Phoenix.
+- **The models' sizes at rest** [data]: the gadget about 0.4 × 0.5 × 0.35 u, running
+  from joint 55 along the forearm past the hand (the hand is 0.13 u along it), its rope
+  leaving 0.3 u along and 0.2 u up; the hook 0.34 u across its four claws, which spread
+  across its class's y and z, so it flies along its y; each target about 1.2 u across.
+- **In the kit** (P1.23): seen working off-screen with the disc in the demo, swinging
+  from the swing target, letting go and landing, with Ratchet's sequences 47 and 48; not
+  compared with the game. Guessed, not read: which way the hook turns in flight, and the
+  plane the rope bends in.
+
 ## Animations per state [code and trace, UYA NTSC, 2026-10-13]
 
 Which of the hero's sequences (`moby-format.md`) each state plays, read in
@@ -2788,6 +2916,7 @@ The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
   never glides: its own flag is set for good ("Deadlocked's moves").
 - **Grinding** needs the grind boots: `hero_find_rail` checks a global flag
   (0x142CAE) before looking for a rail. **Zip lines need no item.**
+- **The Hypershot** (item 0x0B) swings from and pulls to targets ("The Hypershot").
 - **The charge boots** are DL's gadget 0x11, above; UYA's item is not read yet. The jumps,
   double jump, wall jump, ledges and flips need no item.
 

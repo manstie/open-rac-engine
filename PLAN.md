@@ -38,7 +38,8 @@ plugins for game mash-ups, with a demo app around it.
 - **The hero** (P1.5) is UYA's controller with what DL does better (P1.20, D7), its
   numbers UYA's or DL's by the disc loaded. He has the follow, lock-strafe and
   first-person cameras, lock-on, the free look's aim assist and the blends between them
-  (P1.7), and melee for both games (P1.8).
+  (P1.7), melee for both games (P1.8), and UYA's Hypershot, swinging from and pulled to
+  its targets, with its models from the disc (P1.23).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
   and bolt bank (P1.10), the vendor's screen as UYA's, with its frame, words, fonts,
@@ -75,7 +76,8 @@ plugins for game mash-ups, with a demo app around it.
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's class 5821 comes first.
-7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
+7. At lower priority: RE.3's moves read in code but untraced (lock-on first, then the
+   Hypershot's swing, P1.23), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
 ---
@@ -816,6 +818,29 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the start; its path was measured from other spawn points. Next step: replay it
     (`kitdemo-arena-replay.sh grunts 60`) and watch the grunts notice, chase, swing and
     hop back, then fix what differs from the tests.
+- [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
+  Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
+  as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
+  gadget class 0xD0 on his right forearm, its hook 0xD1, the targets' classes 0x323 and
+  0x2F6) and the open placeholders without one.
+  - Read in code: the swing (43), the let-go (44), the hook and the pull (35, 36), the
+    searches, the gadget coming out on its own, the models, the rope and the swing
+    camera. Untraced: no savestate owns it.
+  - Done: the move (`rac_hero/src/controller/hypershot.rs`, tests in
+    `rac_hero/tests/hypershot.rs`), the targets as `SwingTarget` components, the swing
+    camera, the rig's poses, clips (42, 43, 16, 47, 48 timed by the pendulum), gadget,
+    hook and rope points (`rac_rig/src/hypershot.rs`), the rope's strands
+    (`effects.ron`, "hypershot"), the demo's targets (a swing target over the gap between
+    the swing platforms, then a pull target up to a ledge past the far one, both played
+    through in `rac_demo/tests/greybox_moves.rs`), and the disc's models
+    (`openrac/src/hypershot_models.rs`; targets from the Phoenix's core, level 3). Seen
+    working off-screen with the disc: the swing, let-go and landing, and the targets'
+    models.
+  - Not done: the hook's turn in flight and the rope's bend plane are guesses; the
+    targets' glows, the sparks at the hook and the gadget's glow; state 37 and 143; the
+    Hypershot's hit on enemies; DL's swingshot (item 14), which uses UYA's numbers.
+  - Next: trace a swing in UYA (a savestate on the Phoenix or Marcadia with the
+    Hypershot) to check the pendulum, the let-go and the camera against the code.
 
 ### Phase 2: Disc layer
 

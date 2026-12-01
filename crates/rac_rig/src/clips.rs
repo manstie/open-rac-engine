@@ -66,6 +66,15 @@ pub enum RigMove {
     /// A swing of the wrench on a rail, 0 or 1.
     GrindAttack(u8),
     ZipLine,
+    /// Firing the Hypershot at a pull target (UYA's state 35).
+    HookOut,
+    /// Pulled to a pull target (36), and coming in at the end of it.
+    Pulled,
+    PullArriving,
+    /// The swing's start (43), then the swing timed by the pendulum
+    /// ([`rac_hero::SwingBeat`]).
+    SwingStart,
+    Swing,
     Swim,
     SwimIdle,
     SwimFast,
@@ -155,6 +164,18 @@ impl RigMove {
             HeroState::Grind => RigMove::Grind,
             HeroState::GrindAttack(swing) => RigMove::GrindAttack(swing),
             HeroState::ZipLine => RigMove::ZipLine,
+            HeroState::HookOut => RigMove::HookOut,
+            // From 22 ticks out the pull plays its arrival (`hero_transitions`, state 36).
+            HeroState::Pulled if hero.hypershot.ticks_left < PULL_ARRIVING_TICKS => {
+                RigMove::PullArriving
+            }
+            HeroState::Pulled => RigMove::Pulled,
+            HeroState::Swing => match hero.hypershot.beat {
+                rac_hero::SwingBeat::Start => RigMove::SwingStart,
+                rac_hero::SwingBeat::Half { .. } => RigMove::Swing,
+            },
+            // The let-go plays the fall's sequence (state 44, 0x4FD9E8).
+            HeroState::LetGo => RigMove::Fall,
             HeroState::UnderwaterSwim => RigMove::Swim,
             HeroState::UnderwaterIdle => RigMove::SwimIdle,
             HeroState::UnderwaterFast => RigMove::SwimFast,
@@ -192,6 +213,20 @@ impl RigMove {
         })
     }
 }
+
+/// The swing's frame (UYA's sequence 48): from frame 10 while the first swing lasts,
+/// `ticks` into it; then timed by the pendulum, forward from 6 to 42 and back from 21
+/// towards 12 (`hero-controller.md`, "The swing").
+pub(crate) fn swing_frame(hero: &HeroMotion, ticks: f32) -> f32 {
+    match hero.hypershot.beat.progress() {
+        None => 10.0 + ticks,
+        Some((true, along)) => 6.0 + (42.0 - 6.0) * along,
+        Some((false, along)) => 21.0 + (12.0 - 21.0) * along,
+    }
+}
+
+/// Ticks from a pull's target at which it plays its arrival.
+const PULL_ARRIVING_TICKS: f32 = 22.0;
 
 /// UYA's walk changes from setting off to running above this speed, and back below
 /// [`RUN_BELOW`] (u/s; `walk_substate_speeds`, 0x1DBE40).

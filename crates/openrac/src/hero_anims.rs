@@ -108,6 +108,13 @@ const MOVES: &[(RigMove, usize, bool, usize)] = &[
     (RigMove::GrindAttack(0), 70, false, 0),
     (RigMove::GrindAttack(1), 71, false, 0),
     (RigMove::ZipLine, 90, true, 0),
+    // The Hypershot's (`hero-controller.md`, "The Hypershot"): the hook fired (35), the pull
+    // (36) and its arrival, the swing's start and the swing (43), timed by the pendulum.
+    (RigMove::HookOut, 42, false, 0),
+    (RigMove::Pulled, 43, false, 0),
+    (RigMove::PullArriving, 16, false, 0),
+    (RigMove::SwingStart, 47, false, 0),
+    (RigMove::Swing, 48, false, 0),
     (RigMove::Swim, 54, true, 0),
     (RigMove::SwimIdle, 55, true, 0),
     (RigMove::SwimFast, 56, true, 0),

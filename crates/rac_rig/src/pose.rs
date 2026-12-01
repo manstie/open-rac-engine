@@ -417,7 +417,7 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
             b.set(joint::HEAD, rx(0.3));
             tail(&mut b, 0.1, -0.5, time);
         }
-        HeroState::Fall | HeroState::FallOut => {
+        HeroState::Fall | HeroState::FallOut | HeroState::LetGo => {
             arms_down(&mut b, 0.2, 0.9);
             b.sides(joint::THIGH_R, joint::THIGH_L, rx(0.3));
             b.sides(joint::KNEE_R, joint::KNEE_L, rx(-0.5));
@@ -476,6 +476,24 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
                 let tip = to_local * (tip - hero.position);
                 reach_right(&mut b, joints, hand, tip);
             }
+        }
+        HeroState::HookOut => {
+            // The Hypershot on his right forearm held out at the target.
+            b.set(joint::SHOULDER_R, rx(-1.4) * rz(-0.05));
+            b.set(joint::ELBOW_R, ry(0.1));
+        }
+        HeroState::Pulled | HeroState::Swing => {
+            // Hanging by his right arm from the Hypershot's rope, legs trailing.
+            arms_down(&mut b, 0.2, 0.9);
+            b.set(joint::SHOULDER_R, rz(1.75));
+            b.set(joint::ELBOW_R, ry(0.1));
+            b.sides(
+                joint::THIGH_R,
+                joint::THIGH_L,
+                rx(0.3 + 0.1 * (time * 2.0).sin()),
+            );
+            b.sides(joint::KNEE_R, joint::KNEE_L, rx(-0.5));
+            tail(&mut b, 0.4, -0.6, time * 2.0);
         }
         HeroState::ZipLine => {
             // Hanging by both hands from the cable above, legs trailing.

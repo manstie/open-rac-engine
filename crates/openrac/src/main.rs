@@ -21,6 +21,7 @@ mod gun_models;
 mod gun_sounds;
 mod hero_anims;
 mod hero_model;
+mod hypershot_models;
 mod menu;
 mod options;
 mod screen_parts;
@@ -277,6 +278,7 @@ fn main() -> Result<AppExit> {
         .insert_resource(shot_models::DiscEffectModels(read.effect_models))
         .insert_resource(shot_models::DiscRopeModels(read.rope_models))
         .insert_resource(enemy_models::DiscEnemies(read.enemies))
+        .insert_resource(read.hypershot)
         .insert_resource(read.effect_textures)
         .insert_resource(read.screen_parts)
         .insert_resource(read.vendor_art)
@@ -290,6 +292,7 @@ fn main() -> Result<AppExit> {
                 shot_models::register_disc_effect_models,
                 shot_models::register_disc_rope_models,
                 enemy_models::register_disc_enemies,
+                hypershot_models::register_disc_hypershot,
             ),
         )
         // After the HUD has painted its placeholders.
@@ -350,6 +353,7 @@ struct FromDisc {
     effect_models: Vec<shot_models::DiscEffectModel>,
     rope_models: Vec<shot_models::DiscEffectModel>,
     enemies: Vec<enemy_models::DiscEnemy>,
+    hypershot: hypershot_models::DiscHypershot,
     effect_textures: fx_textures::DiscEffectTextures,
     gun_sounds: Option<gun_sounds::DiscGunSounds>,
     /// The vendor's frame; empty for the demo's own.
@@ -539,9 +543,11 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
             ),
         }
     }
+    let hypershot = hypershot(&mut disc, &core, &hero, path);
     FromDisc {
         animations,
         models,
+        hypershot,
         guns: guns(&mut disc, &core, &hero, path),
         shots,
         effect_models,
@@ -553,6 +559,44 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         vendor_art,
         ..FromDisc::default()
     }
+}
+
+/// The Hypershot's models from a UYA disc: its gadget and hook from `core` (Veldin's), its
+/// targets from the Phoenix's, with a warning for each that wasn't read.
+fn hypershot(
+    disc: &mut impl rac_formats::DiscReader,
+    core: &rac_formats::level::Core,
+    hero: &rac_formats::moby::MobyClass,
+    path: &std::path::Path,
+) -> hypershot_models::DiscHypershot {
+    use hypershot_models as h;
+    let warned = |what: &str, error: &dyn std::fmt::Display| {
+        warn!(
+            "couldn't read the Hypershot's {what} from {}: {error}",
+            path.display()
+        );
+    };
+    let mut read = h::DiscHypershot {
+        gadget: h::import_gadget(core, hero)
+            .map_err(|error| warned("gadget", &error))
+            .ok(),
+        hook: h::import_hook(core)
+            .map_err(|error| warned("hook", &error))
+            .ok(),
+        ..Default::default()
+    };
+    match rac_formats::level::Core::read_uya(disc, h::TARGETS_LEVEL) {
+        Ok(phoenix) => {
+            read.swing_target = h::import_part(&phoenix, h::SWING_TARGET)
+                .map_err(|error| warned("swing target", &error))
+                .ok();
+            read.pull_target = h::import_part(&phoenix, h::PULL_TARGET)
+                .map_err(|error| warned("pull target", &error))
+                .ok();
+        }
+        Err(error) => warned("targets' level", &error),
+    }
+    read
 }
 
 /// The guns' models from a UYA disc, with a warning for each that wasn't read.

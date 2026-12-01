@@ -191,8 +191,13 @@ pub fn step(
 ) -> Outcome {
     let mut out = Outcome::default();
     let hero = gun_input.hero;
-    // The Plasma Whip's attacks keep it in his hand.
-    let busy = (hero.state.is_attacking() && !hero.whip_attack()) || hero.state == HeroState::Dead;
+    // The Plasma Whip's attacks keep it in his hand. The Hypershot in his hand, out by
+    // itself near a target or swinging from one, puts the gun away too, and the fire
+    // button fires it instead (`hero-controller.md`, "The Hypershot").
+    let busy = (hero.state.is_attacking() && !hero.whip_attack())
+        || hero.state == HeroState::Dead
+        || hero.hypershot.out
+        || hero.state.is_hypershot();
     // The whip's attacks his moves started since last tick, each taking a round.
     let whip_attacks = hero.whip_attacks.wrapping_sub(arsenal.whip_seen);
     arsenal.whip_seen = hero.whip_attacks;

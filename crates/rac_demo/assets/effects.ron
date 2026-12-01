@@ -2427,6 +2427,16 @@
         // colour fading from its top to nothing at its bottom, scrolling 0.1 a frame. Not
         // drawn: the two sparkles at each trail's head. The Tesla Barrier's bolts are the
         // defaults'.
+        // The Hypershot's rope (`FUN_002fe250`, `hero-controller.md`, "The Hypershot"), not a
+        // gun's: drawn twice through the rig's points, added, effect 0x45 in (0x40, 0x80,
+        // 0x20) 0.05 u each side and 0x0E in (0x20, 0xFF, 0x20) at 0x30 0.11 u each side.
+        // Not drawn: the sparks and glow at the hook and the pulsing glow on the gadget.
+        "hypershot": (
+            rope: Some([
+                (texture: Effect(69), width: (0.1, 0.1), colour: (0.5, 1.0, 0.25, 1.0)),
+                (texture: Effect(14), width: (0.22, 0.22), colour: (0.25, 1.992, 0.25, 0.375)),
+            ]),
+        ),
         "shield": (
             arc: Some([]),
             shell: Some((

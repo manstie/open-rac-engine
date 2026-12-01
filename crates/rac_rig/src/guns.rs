@@ -199,41 +199,50 @@ impl RigGuns {
         meshes: &mut Assets<Mesh>,
         bindposes: &mut Assets<SkinnedMeshInverseBindposes>,
     ) {
-        let skinned = data.skeleton.is_some();
-        let surfaces = data
-            .surfaces
-            .iter()
-            .map(|surface| RigSurface {
-                mesh: meshes.add(if skinned {
-                    surface.skinned_mesh()
-                } else {
-                    surface.mesh(false, Vec3::ZERO)
-                }),
-                paint: surface.paint.clone(),
-                wrench: false,
-            })
-            .collect();
-        let skeleton = data.skeleton.map(|skeleton| RigGunSkeleton {
-            origin: skeleton.origin,
-            rest: rest_from_binds(&skeleton.binds, &skeleton.parents),
-            parents: skeleton.parents,
-            inverse_bindposes: bindposes
-                .add(skeleton.binds.iter().map(Mat4::inverse).collect::<Vec<_>>()),
-            clips: skeleton.clips,
-            motion: skeleton.motion,
-        });
-        let frame = data.frame.unwrap_or_default();
-        self.guns.insert(
-            (data.item, data.level),
-            RigGun {
-                surfaces,
-                skeleton,
-                frame,
-                rope_from: data.rope_from,
-            },
-        );
+        let key = (data.item, data.level);
+        self.guns.insert(key, rig_gun(data, meshes, bindposes));
     }
+}
 
+/// A model made ready to spawn: its meshes added, and its joints' rest and binds.
+pub(crate) fn rig_gun(
+    data: GunData,
+    meshes: &mut Assets<Mesh>,
+    bindposes: &mut Assets<SkinnedMeshInverseBindposes>,
+) -> RigGun {
+    let skinned = data.skeleton.is_some();
+    let surfaces = data
+        .surfaces
+        .iter()
+        .map(|surface| RigSurface {
+            mesh: meshes.add(if skinned {
+                surface.skinned_mesh()
+            } else {
+                surface.mesh(false, Vec3::ZERO)
+            }),
+            paint: surface.paint.clone(),
+            wrench: false,
+        })
+        .collect();
+    let skeleton = data.skeleton.map(|skeleton| RigGunSkeleton {
+        origin: skeleton.origin,
+        rest: rest_from_binds(&skeleton.binds, &skeleton.parents),
+        parents: skeleton.parents,
+        inverse_bindposes: bindposes
+            .add(skeleton.binds.iter().map(Mat4::inverse).collect::<Vec<_>>()),
+        clips: skeleton.clips,
+        motion: skeleton.motion,
+    });
+    let frame = data.frame.unwrap_or_default();
+    RigGun {
+        surfaces,
+        skeleton,
+        frame,
+        rope_from: data.rope_from,
+    }
+}
+
+impl RigGuns {
     /// The model for `item` at `level`, and the level it shows from: its own latest model
     /// by then, or the stand-in for guns without one.
     pub(crate) fn get(&self, item: u16, level: u8) -> Option<(u8, &RigGun)> {
@@ -327,12 +336,12 @@ struct OpenGun {
 }
 
 /// A block from its centre and half sizes (right, up, back), slightly bevelled.
-fn boxed(centre: [f32; 3], half: [f32; 3]) -> Vec<Vec3> {
+pub(crate) fn boxed(centre: [f32; 3], half: [f32; 3]) -> Vec<Vec3> {
     block(Vec3::from_array(centre), Vec3::from_array(half), 0.006)
 }
 
 /// A barrel or tube running from `from` to `to`, square in section.
-fn tube(from: [f32; 3], to: [f32; 3], half: f32, end: f32) -> Vec<Vec3> {
+pub(crate) fn tube(from: [f32; 3], to: [f32; 3], half: f32, end: f32) -> Vec<Vec3> {
     beam(
         Vec3::from_array(from),
         Vec3::from_array(to),

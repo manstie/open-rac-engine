@@ -299,7 +299,7 @@ pub fn import_rope(core: &Core) -> Vec<Result<DiscEffectModel, ImportError>> {
 }
 
 /// Class `class`'s mesh at rest in `core`, `scale` times its class's size, with its paints.
-fn read_class(
+pub(crate) fn read_class(
     core: &Core,
     class: u32,
     scale: f32,
@@ -315,7 +315,7 @@ fn read_class(
 }
 
 /// A surface as a plain mesh: its skin isn't needed for a shot at rest.
-fn plain_mesh(surface: &Surface) -> Mesh {
+pub(crate) fn plain_mesh(surface: &Surface) -> Mesh {
     let uvs = surface
         .uvs
         .clone()

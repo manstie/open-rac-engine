@@ -6526,3 +6526,69 @@ address = 0x00451430
 kind = "function"
 confidence = "low"
 note = "A hit reaction's flight a frame: rise slowed by block +0x24, fall by +0x28, speed across eased by +0x2C, the sequence timed to the landing, a short slide; returns 1 to die, 2 when over. Read to 0x4518A0."
+
+# The Hypershot (PLAN P1.23, docs/research/hero-controller.md, "The Hypershot"), read in
+# Veldin's build and, for the targets' update, the Phoenix's, 2026-11-30.
+
+[[symbol]]
+name = "hypershot_update"
+address = 0x002FE9C8
+kind = "function"
+confidence = "medium"
+note = "The Hypershot gadget's (class 0xD0) update: worn on joint 55, it flies its hook and draws its rope and glows."
+
+[[symbol]]
+name = "hypershot_rope_draw"
+address = 0x002FE250
+kind = "function"
+confidence = "medium"
+note = "Draws the rope from the gadget's point 1 to the hook in 0.4 u pieces, bent by the wave, twice: effect textures 0x45 and 0x0E."
+
+[[symbol]]
+name = "hypershot_tip_glow"
+address = 0x002FD0A0
+kind = "function"
+confidence = "low"
+note = "The glow pulsing on the gadget's tip, 0.125 rad a frame."
+
+[[symbol]]
+name = "hypershot_hook_spawn"
+address = 0x002FFB70
+kind = "function"
+confidence = "medium"
+note = "Spawns the hook, class 0xD1."
+
+[[symbol]]
+name = "versa_target_update"
+address = 0x00300930
+kind = "function"
+confidence = "medium"
+note = "Swing (0x323) and pull (0x2F6) targets' update: marks them targetable (moby flag 0x1000) and turns them 0.0524 rad a frame. Read in the Phoenix's build; class code, so at the same address there."
+
+[[symbol]]
+name = "hypershot_find_swing"
+address = 0x004FB8C8
+kind = "function"
+confidence = "medium"
+note = "The best swing target in sight: distance x (1 + turn), within range, turn, rise and height limits, with a line of sight."
+
+[[symbol]]
+name = "hypershot_find_pull"
+address = 0x004FBB58
+kind = "function"
+confidence = "medium"
+note = "The best pull target in sight, as hypershot_find_swing with the pull's limits."
+
+[[symbol]]
+name = "swing_targets"
+address = 0x001F0368
+kind = "data"
+confidence = "medium"
+note = "The level's swing targets (class 0x323), 32 slots, filled by hero_level_start."
+
+[[symbol]]
+name = "pull_targets"
+address = 0x001F03E8
+kind = "data"
+confidence = "medium"
+note = "The level's pull targets (class 0x2F6), 32 slots."

@@ -43,11 +43,12 @@ use rac_sim::{
 
 pub use camera::{CameraSetting, CameraVolume, FollowCamera, UnzoomedFov};
 pub use collision::{
-    BodyMotion, BodyPlacement, Carry, Collider, CollisionWorld, Material, ParryWorld,
+    BodyMotion, BodyPlacement, Carry, Collider, CollisionWorld, Material, ParryWorld, SwingTarget,
+    SwingTargetKind,
 };
 pub use controller::{
-    Abilities, AttackBlend, Clank, HeroMotion, HeroState, JumpKind, Ledge, Side, StrafeSide,
-    Strike, StrikeShape, ThrownWrench,
+    Abilities, AttackBlend, Clank, HeroMotion, HeroState, Hook, Hypershot, JumpKind, Ledge, Side,
+    StrafeSide, Strike, StrikeShape, SwingBeat, ThrownWrench,
 };
 pub use gun::{GunArm, GunHand, GunPose, Hold, Shield, WhipHand, Zoom};
 pub use help::HelpMeasure;
@@ -197,7 +198,7 @@ impl Plugin for HeroPlugin {
 }
 
 /// Rebuilds the [`CollisionScene`] from every [`Collider`], [`GrindRail`] (rails in world
-/// space), [`Water`] (placed by its `Transform`) and [`AimTarget`]. Colliders with a
+/// space), [`Water`] and [`SwingTarget`] (placed by their `Transform`) and [`AimTarget`]. Colliders with a
 /// `SimTransform` may move and turn, and the hero rides them as their [`Carry`] says;
 /// others are placed by their `Transform`. They are ordered by `SimId` so every peer
 /// builds the same list.
@@ -212,6 +213,7 @@ fn gather_colliders(
     )>,
     rails: Query<(&SimId, &GrindRail)>,
     water: Query<(&SimId, &Water, &Transform)>,
+    swing_targets: Query<(&SimId, &SwingTarget, &Transform)>,
     targets: Query<TargetItem>,
     mut scene: ResMut<CollisionScene>,
 ) {
@@ -234,6 +236,22 @@ fn gather_colliders(
     scene
         .0
         .set_water(water_list.into_iter().map(|(_, volume)| volume).collect());
+    let mut swing_list: Vec<(SimId, SwingTarget)> = swing_targets
+        .iter()
+        .map(|(id, target, transform)| {
+            (
+                *id,
+                SwingTarget {
+                    position: transform.translation,
+                    ..*target
+                },
+            )
+        })
+        .collect();
+    swing_list.sort_by_key(|(id, _)| *id);
+    scene
+        .0
+        .set_swing_targets(swing_list.into_iter().map(|(_, target)| target).collect());
     let mut rail_list: Vec<(SimId, GrindRail)> =
         rails.iter().map(|(id, rail)| (*id, rail.clone())).collect();
     rail_list.sort_by_key(|(id, _)| *id);

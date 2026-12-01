@@ -14,8 +14,10 @@ use bevy::{math::ops, prelude::*};
 use rac_input::{Action, PlayerInput};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+mod hypershot;
 mod melee;
 
+pub use hypershot::{Hook, Hypershot, SwingBeat};
 pub use melee::{AttackBlend, Clank, Strike, StrikeShape, ThrownWrench, best_target, target_score};
 
 use crate::{
@@ -112,6 +114,14 @@ pub enum HeroState {
     GrindAttack(u8),
     /// Hanging from a zip line and sliding along it.
     ZipLine,
+    /// Firing the Hypershot at a pull target while its hook flies (UYA's state 35).
+    HookOut,
+    /// Pulled to a pull target by the Hypershot (36).
+    Pulled,
+    /// Swinging from a swing target on the Hypershot's rope (43).
+    Swing,
+    /// Letting go of a swing: a fall of its own (44).
+    LetGo,
     /// The charge boots' dash.
     Charge,
     /// Bounced back off a wall by a charge.
@@ -185,6 +195,10 @@ impl HeroState {
             // UYA's; DL's is 118.
             HeroState::FallOut => 121,
             HeroState::ZipLine => 118,
+            HeroState::HookOut => 35,
+            HeroState::Pulled => 36,
+            HeroState::Swing => 43,
+            HeroState::LetGo => 44,
             HeroState::Bounce => 121,
             HeroState::Charge => 125,
         }
@@ -193,7 +207,11 @@ impl HeroState {
     pub fn is_airborne(self) -> bool {
         matches!(
             self,
-            HeroState::Fall | HeroState::Jump(_) | HeroState::DoubleJump | HeroState::Glide
+            HeroState::Fall
+                | HeroState::Jump(_)
+                | HeroState::DoubleJump
+                | HeroState::Glide
+                | HeroState::LetGo
         )
     }
 
@@ -276,6 +294,8 @@ pub struct Abilities {
     pub charge_boots: bool,
     /// The grind boots: landing on a rail rides it.
     pub grind_boots: bool,
+    /// The Hypershot (UYA's item 0x0B): it swings from and pulls to swing targets.
+    pub hypershot: bool,
 }
 
 impl Abilities {
@@ -283,11 +303,13 @@ impl Abilities {
         heli_pack: true,
         charge_boots: true,
         grind_boots: true,
+        hypershot: true,
     };
     pub const NONE: Abilities = Abilities {
         heli_pack: false,
         charge_boots: false,
         grind_boots: false,
+        hypershot: false,
     };
 }
 
@@ -457,6 +479,8 @@ pub struct HeroMotion {
     /// What is in his hand and whether it fires, which the game's weapons code sets each
     /// tick before he moves.
     pub gun: GunHand,
+    /// The Hypershot: in his hand, its targets, hook and rope.
+    pub hypershot: Hypershot,
     /// The gun arm raised against a wall, or to the lock-strafe camera's pitch, which
     /// the controller sets each tick.
     pub gun_arm: GunArm,
@@ -626,6 +650,7 @@ impl HeroMotion {
             camera_pitch: 0.0,
             kill_height: f32::NEG_INFINITY,
             gun: GunHand::default(),
+            hypershot: Hypershot::default(),
             gun_arm: GunArm::default(),
             shield: Shield::default(),
             whip_attacks: 0,
@@ -1187,6 +1212,7 @@ pub fn step(
 
     try_get_on_rail(hero, profile, world);
     try_catch_zip_line(hero, profile, world);
+    hypershot::before(hero, input, profile, world);
     hero.water = find_water(world, hero.position);
     enter_water(hero, profile);
     hero.wading = false;
@@ -1205,6 +1231,9 @@ pub fn step(
         HeroState::Bounce => bounce_tick(hero, profile),
         state if state.is_grinding() => grind_tick(hero, input, &stick, wish, profile, world),
         HeroState::ZipLine => zip_line_tick(hero, profile, world),
+        state if state.is_hypershot() => {
+            hypershot::state_tick(hero, input, &stick, wish, profile, world);
+        }
         state if state.is_on_surface() => surface_tick(hero, input, &stick, wish, profile),
         state if state.is_underwater() => underwater_tick(hero, input, &stick, wish, profile),
         state if state.is_on_ledge() => ledge_tick(hero, input, &stick, wish, profile, world),
@@ -1217,6 +1246,7 @@ pub fn step(
 
     follow_rail_in_air(hero, &stick, wish, profile, world);
     move_hero(hero, &stick, profile, world);
+    hypershot::after(hero, profile, world);
     try_fall_out(hero, profile, world);
     melee::thrown_tick(hero, profile, world);
     melee::update_strikes(hero, profile);
@@ -1299,6 +1329,27 @@ fn move_hero(
     world: &dyn CollisionWorld,
 ) {
     let state = hero.state;
+    if state.is_hypershot() {
+        // The rope or the pull moves him, with no cap on the step (UYA's state types 13
+        // and 14, `hero-controller.md`, "Found in the traces"); he only stands on what
+        // he comes down on.
+        let grounded = hero.ground.is_some() && hero.velocity.y <= 0.0;
+        let outcome = motor::move_body(
+            world,
+            &profile.body,
+            hero.position,
+            hero.velocity * TICK,
+            grounded,
+        );
+        hero.position = outcome.position;
+        hero.ticks += 1;
+        hero.ground = outcome.ground.filter(|_| hero.velocity.y <= 0.0);
+        if hero.ground.is_some() {
+            hero.velocity.y = 0.0;
+        }
+        hero.height_above_ground = height_above_ground(world, hero.position);
+        return;
+    }
     let through_floors = state == HeroState::FallOut && !profile.death.fall_out.collides;
     if state.is_grinding() || state == HeroState::ZipLine || through_floors {
         // The rail carries him, or DL's fall out of the level falls through everything;
@@ -1424,7 +1475,7 @@ fn move_hero(
 fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, profile: &HeroProfile) {
     let horizontal = hero.horizontal_velocity();
     let landing_from_long_jump = hero.state == HeroState::Jump(JumpKind::Long);
-    let landing_from_fall = hero.state == HeroState::Fall;
+    let landing_from_fall = matches!(hero.state, HeroState::Fall | HeroState::LetGo);
     hero.ground = Some(ground);
     hero.velocity.y = 0.0;
     hero.speed = match hero.state {
@@ -1463,7 +1514,11 @@ fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, profile: &HeroProf
 fn land_from_fall(hero: &mut HeroMotion, stick: &Stick, profile: &HeroProfile) {
     let landing = &profile.fall.landing;
     if hero.fell_far {
-        hero.input_lock = hero.input_lock.max(landing.lock_after(hero.ticks));
+        let mut lock = landing.lock_after(hero.ticks);
+        if hero.state == HeroState::LetGo {
+            lock = lock.max(profile.hypershot.let_go_lock_ticks);
+        }
+        hero.input_lock = hero.input_lock.max(lock);
         hero.set_state(HeroState::Idle);
     } else if stick.magnitude > landing.walk_stick {
         hero.setting_off = false;
@@ -3688,20 +3743,18 @@ fn air_tick(
             hero.set_horizontal_velocity(next);
             face_movement(hero, wish, stick, profile);
         }
-        HeroState::Fall => {
+        HeroState::Fall | HeroState::LetGo => {
             let fall = &profile.fall;
-            hero.velocity.y = (hero.velocity.y - fall.gravity * TICK).max(-air.fall_speed_cap);
+            // After the Hypershot, a fall of its own numbers.
+            let (gravity, release_brake) = hero
+                .hypershot
+                .fall
+                .unwrap_or((fall.gravity, fall.release_brake));
+            hero.velocity.y = (hero.velocity.y - gravity * TICK).max(-air.fall_speed_cap);
             let landing = &fall.landing;
             hero.fell_far |= hero.ticks > landing.far_after_ticks
                 || hero.height_above_ground > landing.far_above;
-            air_control(
-                hero,
-                stick,
-                wish,
-                fall.air_speed,
-                fall.release_brake,
-                profile,
-            );
+            air_control(hero, stick, wish, fall.air_speed, release_brake, profile);
         }
         _ => {}
     }

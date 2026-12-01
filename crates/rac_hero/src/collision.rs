@@ -156,6 +156,50 @@ pub trait CollisionWorld: Send + Sync {
     fn targets(&self) -> &[Vec3] {
         &[]
     }
+    /// What the Hypershot can swing from or pull him to. A swing or pull names one by its
+    /// index here.
+    fn swing_targets(&self) -> &[SwingTarget] {
+        &[]
+    }
+}
+
+/// What the Hypershot hooks (`hero-controller.md`, "The Hypershot"): UYA's Versa-Targets,
+/// placed by the level, their numbers its pvars. As a component, the scene takes its
+/// position from its entity's `Transform`.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(SimId)]
+pub struct SwingTarget {
+    /// Its middle, where the hook takes hold, in world space.
+    pub position: Vec3,
+    pub kind: SwingTargetKind,
+    /// The rope's length that a swing from it settles to (pvar +0x04), u.
+    pub rope: f32,
+    /// A swing's top speed (pvar +0x0C), u/s.
+    pub top_speed: f32,
+    /// How far off it can be hooked (pvar +0x20), if not the profile's.
+    pub range: Option<f32>,
+}
+
+impl SwingTarget {
+    /// A target with UYA's usual numbers: a 7 u rope, 22 u/s at most.
+    pub fn new(position: Vec3, kind: SwingTargetKind) -> Self {
+        Self {
+            position,
+            kind,
+            rope: 7.0,
+            top_speed: 22.0,
+            range: None,
+        }
+    }
+}
+
+/// What hooking a [`SwingTarget`] does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SwingTargetKind {
+    /// He swings from it (UYA's class 0x323).
+    Swing,
+    /// It pulls him to it (class 0x2F6).
+    Pull,
 }
 
 /// The shapes [`ParryWorld`] supports.
@@ -214,6 +258,7 @@ pub struct ParryWorld {
     rails: Vec<GrindRail>,
     water: Vec<WaterVolume>,
     targets: Vec<Vec3>,
+    swing_targets: Vec<SwingTarget>,
 }
 
 impl std::fmt::Debug for ParryWorld {
@@ -223,6 +268,7 @@ impl std::fmt::Debug for ParryWorld {
             .field("rails", &self.rails.len())
             .field("water", &self.water.len())
             .field("targets", &self.targets.len())
+            .field("swing_targets", &self.swing_targets.len())
             .finish()
     }
 }
@@ -261,6 +307,16 @@ impl ParryWorld {
 
     pub fn with_targets(mut self, targets: Vec<Vec3>) -> Self {
         self.targets = targets;
+        self
+    }
+
+    /// Replaces every swing target.
+    pub fn set_swing_targets(&mut self, targets: Vec<SwingTarget>) {
+        self.swing_targets = targets;
+    }
+
+    pub fn with_swing_targets(mut self, targets: Vec<SwingTarget>) -> Self {
+        self.swing_targets = targets;
         self
     }
 
@@ -412,6 +468,10 @@ impl CollisionWorld for ParryWorld {
 
     fn targets(&self) -> &[Vec3] {
         &self.targets
+    }
+
+    fn swing_targets(&self) -> &[SwingTarget] {
+        &self.swing_targets
     }
 }
 

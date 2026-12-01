@@ -166,6 +166,63 @@ pub(crate) fn draw_strands(
     drop_undrawn(&mut strands.0, &drawn, &mut commands);
 }
 
+/// The Hypershot's ropes' strands drawn now: by player and the strand's place.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct HypershotStrands(Slots<(usize, usize)>);
+
+/// The Hypershot's recipe in the effects (`assets/effects.ron`).
+const HYPERSHOT: &str = "hypershot";
+
+/// Lays each hero's Hypershot rope as the rig drew it this frame, from the gadget to the
+/// hook (`rac_rig`'s `hypershot.rs`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_hypershot_ropes(
+    recipes: Res<FxRecipes>,
+    images: Res<FxImages>,
+    time: Res<Time>,
+    rigs: Query<&HeroRig>,
+    heroes: Query<&Hero>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut strands: ResMut<HypershotStrands>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    tick: Res<SimTick>,
+    mut places: Query<&mut Transform>,
+    mut commands: Commands,
+) {
+    let eye = eye(&cameras);
+    let ticks = time.elapsed_secs_wrapped() * 60.0;
+    let recipe = recipes.rope(HYPERSHOT, 0);
+    let mut drawn = Vec::new();
+    for rig in &rigs {
+        let (Some(rope), Ok(hero)) = (rig.hypershot_rope(), heroes.get(rig.hero)) else {
+            continue;
+        };
+        let mut rng = FxRng::for_tick(tick.0, hero.player as u64);
+        for (index, mesh, place) in lay_strands(recipe, rope, false, eye, ticks, &mut rng) {
+            let id = (hero.player, index);
+            let strand = &recipe[index];
+            put_mesh(
+                &mut strands.0,
+                id,
+                mesh,
+                place,
+                &mut meshes,
+                &mut places,
+                |shown| {
+                    let order = ROPE_STRANDS + STRAND_ORDER * index as f32;
+                    let material = strand_material(&mut materials, &images, strand, order);
+                    commands
+                        .spawn((Name::new("Hypershot rope"), shown, MeshMaterial3d(material)))
+                        .id()
+                },
+            );
+            drawn.push(id);
+        }
+    }
+    drop_undrawn(&mut strands.0, &drawn, &mut commands);
+}
+
 /// Each of `strands` this frame through `base`'s points, by its place in the list: its
 /// mesh and where it is placed. `ticks` is the time in 60 Hz ticks, which scrolls them.
 pub(crate) fn lay_strands(

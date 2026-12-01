@@ -23,9 +23,14 @@ fn level_world() -> ParryWorld {
             Some(WaterVolume::new(piece.translation, water.half_extents))
         })
         .collect();
+    let targets = greybox_level()
+        .iter()
+        .filter_map(|piece| piece.swing_target())
+        .collect();
     ParryWorld::new(&level_bodies())
         .with_rails(rails)
         .with_water(water)
+        .with_swing_targets(targets)
 }
 
 fn level_bodies() -> Vec<BodyPlacement> {
@@ -460,4 +465,77 @@ fn the_melee_yard_has_a_dummy_to_lock_on_to() {
         .position(|target| target.name == "dummy 2")
         .unwrap();
     assert_eq!(lock.target, Some(targets[dummy].0));
+}
+
+/// Walks forward off a platform's edge until the Hypershot comes out, then fires it.
+fn fire_off_the_edge(hero: &mut HeroMotion, profile: &HeroProfile, world: &ParryWorld) {
+    let forward = input(Some([0, 127]), &[], &[]);
+    for _ in 0..240 {
+        if hero.hypershot.out {
+            break;
+        }
+        step(hero, &forward, 0.0, profile, world);
+    }
+    assert!(hero.hypershot.out, "never came out, at {}", hero.position);
+    step(
+        hero,
+        &input(None, &[], &[Action::Fire]),
+        0.0,
+        profile,
+        world,
+    );
+}
+
+#[test]
+fn the_swing_target_swings_the_hero_across_the_gap() {
+    let world = level_world();
+    let profile = HeroProfile::uya();
+    let mut hero = HeroMotion::new(Vec3::new(14.0, 4.0, -83.0), 0.0);
+    fire_off_the_edge(&mut hero, &profile, &world);
+    assert_eq!(hero.state, HeroState::Swing);
+    // Held through the bottom, let go rising towards the far platform.
+    let hold = input(None, &[Action::Fire], &[]);
+    for _ in 0..400 {
+        if hero.position.z < -96.0 && hero.velocity.y > 0.0 {
+            break;
+        }
+        step(&mut hero, &hold, 0.0, &profile, &world);
+    }
+    let forward = input(Some([0, 127]), &[], &[]);
+    for _ in 0..300 {
+        step(&mut hero, &forward, 0.0, &profile, &world);
+        if hero.ground.is_some() {
+            break;
+        }
+    }
+    assert!(
+        (hero.position.y - 4.0).abs() < 0.1 && hero.position.z < -100.0,
+        "landed at {}",
+        hero.position
+    );
+}
+
+#[test]
+fn the_pull_target_pulls_the_hero_up_onto_the_ledge() {
+    let world = level_world();
+    let profile = HeroProfile::uya();
+    let mut hero = HeroMotion::new(Vec3::new(14.0, 4.0, -105.0), 0.0);
+    fire_off_the_edge(&mut hero, &profile, &world);
+    assert_eq!(hero.state, HeroState::HookOut);
+    let hold = input(None, &[Action::Fire], &[]);
+    let mut pulled = false;
+    for _ in 0..400 {
+        step(&mut hero, &hold, 0.0, &profile, &world);
+        pulled |= hero.state == HeroState::Pulled;
+        if pulled && hero.ground.is_some() {
+            break;
+        }
+    }
+    assert!(pulled);
+    assert!(
+        (hero.position.y - 8.0).abs() < 0.1,
+        "ended at {} in {:?}",
+        hero.position,
+        hero.state
+    );
 }

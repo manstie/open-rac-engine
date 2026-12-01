@@ -30,10 +30,21 @@ use super::{
 };
 use crate::{
     collision::{CapsuleShape, CollisionWorld},
-    controller::HeroMotion,
+    controller::{HeroMotion, HeroState},
     profile::{CameraProfile, HeroProfile, Spring},
 };
 use bevy::{math::ops, prelude::*};
+
+/// Swinging from a target, how far below it he hangs over the rope's length, 0 to 1
+/// (`camera.md`, "While swinging": the game's z is up).
+fn swing_below(hero: &HeroMotion, world: &dyn CollisionWorld) -> Option<f32> {
+    if hero.state != HeroState::Swing {
+        return None;
+    }
+    let target = world.swing_targets().get(hero.hypershot.target?)?;
+    let rope = target.rope.max(1e-3);
+    Some((target.position.y - hero.position.y).clamp(0.0, rope) / rope)
+}
 
 /// A camera whose follow point ends up this far from its hero, sideways or vertically,
 /// lost him, as after a respawn, and starts again behind him.
@@ -252,6 +263,12 @@ pub(super) fn step(
     if let Some(wanted) = volume.height {
         height_target = wanted;
         rig.height_gain = camera.volume_gain;
+    }
+    // Swinging, it comes in and down as he swings up towards the target.
+    if let Some(below) = swing_below(hero, world) {
+        distance = camera.swing_distance + camera.swing_distance_more * below;
+        height_target = camera.swing_height * below;
+        push_back = false;
     }
     let mut height_gain = rig.height_gain;
     let look_height_target = volume.look_height.unwrap_or(camera.look_height);

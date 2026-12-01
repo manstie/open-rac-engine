@@ -29,6 +29,7 @@ mod clips;
 mod gun_anim;
 mod guns;
 mod hull;
+mod hypershot;
 pub mod moby;
 pub mod model;
 mod play;
@@ -52,6 +53,7 @@ pub use clips::{
 };
 pub use guns::{GunData, GunMotion, GunSkeleton, Recoil, RigGuns, SpawnedGun, open_guns};
 pub use hull::convex_hull;
+pub use hypershot::{HypershotData, RigHypershot, open_hypershot};
 pub use moby::{MobySkeleton, SequencePlayer};
 pub use model::{JointDef, Look, ModelDef, PartDef, joint};
 pub use pose::Pose;
@@ -71,12 +73,14 @@ impl Plugin for RigPlugin {
         app.init_resource::<RigModels>()
             .init_resource::<RigGuns>()
             .init_resource::<RopeModels>()
+            .init_resource::<RigHypershot>()
             .add_systems(
                 Startup,
                 (
                     wear::register_open_model,
                     guns::register_open_guns,
                     rope::register_rope_looks,
+                    hypershot::register_open_hypershot,
                 ),
             )
             .add_systems(
@@ -85,6 +89,7 @@ impl Plugin for RigPlugin {
                     dress,
                     animate,
                     hold_guns,
+                    hypershot::show,
                     rope::draw_ropes,
                     fly_thrown_wrenches,
                 )
@@ -166,6 +171,10 @@ pub struct HeroRig {
     springs: springs::JointSprings,
     /// Where a gun's grip sits in his fist, in the model's space, as last posed.
     grip: Transform,
+    /// Where his right forearm is, its turn at rest undone, in the model's space.
+    forearm: Transform,
+    /// The Hypershot's gadget, hook and rope as shown.
+    hypershot: hypershot::Shown,
     /// The gun model in his hand.
     gun: Option<InHand>,
     /// The Plasma Whip's rope, where it was last drawn, and its links drawn in the world.
@@ -180,6 +189,12 @@ impl HeroRig {
     /// Where the Plasma Whip's rope lies this frame, while its links show.
     pub fn rope(&self) -> Option<&RopeShape> {
         self.rope_shape.as_ref()
+    }
+
+    /// The Hypershot's rope this frame, in the world, from the gadget to the hook, while
+    /// the hook is out.
+    pub fn hypershot_rope(&self) -> Option<&[Vec3]> {
+        self.hypershot.rope()
     }
 
     /// Joint `index` of the gun model in his hand, by its class's numbering, while the
@@ -405,6 +420,8 @@ pub fn spawn_rig(
         back: back::BackDirector::new(hero.to_bits() as u32 ^ 0x9E37_79B9),
         springs: springs::JointSprings::default(),
         grip: Transform::default(),
+        forearm: Transform::default(),
+        hypershot: hypershot::Shown::default(),
         gun: None,
         rope: rope::Rope::default(),
         rope_shape: None,
@@ -433,6 +450,7 @@ fn dress(
             }
             if let Ok(rig) = rigs.get(worn.rig) {
                 commands.entity(rig.thrown).despawn();
+                rig.hypershot.despawn(&mut commands);
                 for &link in &rig.links {
                     commands.entity(link).despawn();
                 }
@@ -545,6 +563,7 @@ fn animate(
             }
         }
         rig.grip = gripped(&rig.skeleton, &rig.turns, &locals);
+        rig.forearm = unturned(&rig.skeleton, &rig.turns, &locals, joint::FOREARM_R);
 
         if !rig.attachments.is_empty() {
             let back = animations.as_deref().and_then(|a| a.back.as_ref());
@@ -585,7 +604,7 @@ fn animate(
                 }
             }
         }
-        let wanted = if hero.thrown.is_some() || hero.gun.item.is_some() {
+        let wanted = if hero.thrown.is_some() || hero.gun.item.is_some() || hero.hypershot.out {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -610,6 +629,14 @@ fn placed_on(skeleton: &[JointDef], locals: &[Transform], on: usize) -> Transfor
     }
     let (_, rotation, translation) = placed.to_scale_rotation_translation();
     Transform::from_translation(translation).with_rotation(rotation)
+}
+
+/// Where joint `on` sits in the model's space, its turn at rest undone: what is worn on it
+/// in the model's axes sits the same way on every model.
+fn unturned(skeleton: &[JointDef], turns: &[Quat], locals: &[Transform], on: usize) -> Transform {
+    let placed = placed_on(skeleton, locals, on);
+    let turn = turns.get(on).copied().unwrap_or_default();
+    placed.with_rotation(placed.rotation * turn.inverse())
 }
 
 /// Where a gun's grip sits in the right fist, in the model's space: the hand's place and
@@ -754,8 +781,11 @@ fn play_clip(
         animator.blend_from = Some((blend.serial, animator.pose.clone()));
     }
     let frame = blend.map_or(hero.attack_frame(), |blend| blend.start_frame);
+    let swing = (current == Some(RigMove::Swing)).then(|| clips::swing_frame(hero, ticks));
     let at = |clip: &RigClip| {
         if attacking {
+            clip.at_frame(frame)
+        } else if let Some(frame) = swing {
             clip.at_frame(frame)
         } else {
             clip.at_time(ticks)

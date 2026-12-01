@@ -587,6 +587,83 @@
         end_ticks: 6,
         end_gravity: 22.0, // 0.0061111115 u per frame per frame
     ),
+    // The swingshot: UYA's Hypershot's numbers, "The Hypershot" [code, UYA NTSC]. DL's own
+    // (item 14, class 0x18DF) isn't read; the addresses below are UYA's.
+    hypershot: (
+        // The searches (0x4FB8C8 swing, 0x4FBB58 pull) and target_score.
+        swing_range: 16.0,
+        swing_turn_degrees: 70.0,
+        swing_turn_letting_go_degrees: 90.0,
+        swing_rise_degrees: 80.0,
+        swing_above_most: 3.0,
+        pull_range: 30.0,
+        pull_turn_degrees: 30.0,
+        pull_across_least: 4.0,
+        sight_up: 0.5,
+        // Out on its own (hero_tick 0x4DE6B8) and fired (hero_attack_start 0x501FC0).
+        out_above: 2.0,
+        fire_window: 17,
+        fire_held_ticks: 16,
+        again_ticks: 40, // 0x1A4DE6
+        // The gadget's point 0 on his right forearm [placeholder: the simulation doesn't
+        // pose him].
+        hand_right: 0.3,
+        hand_up: 0.9,
+        hand_forward: 0.25,
+        // The gadget's update (0x2FE9C8).
+        hook_speed: 48.0, // 0.8 u per frame
+        hook_back_speed: 80.0, // 1.3333334 u per frame
+        hook_slow: 17.7, // 0.00492 u per frame per frame
+        hook_gravity: 22.0, // 0.0061111115
+        wave: 0.28,
+        wave_held: 0.168,
+        pull_wave_keep: 0.9,
+        swing_wave_keep: 0.4,
+        wave_turn: 0.6981317,
+        too_close: 3.5,
+        swing_hook_ticks: 7.0,
+        swing_hook_quick_ticks: 5.0,
+        quick_out_ticks: 30,
+        // State 36 in hero_update_state (0x4F3D3C) and hero_transitions.
+        pull_speed: 27.0, // 0.45 u per frame
+        pull_accel: 80.0, // 0.022222223
+        pull_from_left: 0.57,
+        pull_turn: (gain: 0.03, damping: 0.15, cap: 0.12217),
+        pull_plan_brake: 21.0, // 0.0058333334
+        pull_short: 1.9,
+        pull_brake: 42.0, // 0.011666667
+        pull_dip_ticks: 30.0,
+        pull_dip: 0.48333, // 0.008055556 u per frame for each frame short
+        pull_done_below: 4.0, // 0.06666667 u per frame
+        pull_keep: 7.0, // 0.11666667
+        pull_fall_gravity: 29.0, // 0.008055556
+        pull_fall_brake: 42.0, // 0.011666667
+        pull_stand_below: 0.3,
+        // State 43 in hero_change_state (0x4FD864) and hero_update_state (0x4F4500).
+        rope: (gain: 0.025, damping: 0.33),
+        rope_cap: 0.18333334,
+        swing_turn: (gain: 0.02, damping: 0.3, cap: 0.0785398),
+        pump_after_ticks: 40,
+        pump_stick: 0.25,
+        pump: 12.6, // 0.0035 u per frame per frame at full stick
+        pump_most: 300.0, // 0.083333336
+        gravity: 40.0, // 0.011111111
+        first_rise_gravity: 57.0, // 0.015833333
+        gravity_across: 1.57,
+        gravity_above: 1.5,
+        drag: 0.00025,
+        top_speed_ease: 15.0, // 0.004166667
+        rope_hand_right: 0.15,
+        first_speed: 14.0, // 0.23333335 u per frame
+        first_spring: (gain: 0.047, damping: 0.3),
+        hold_ticks: 11,
+        beat_gravity: 27.0, // 0.0075
+        // State 44 (0x4FD9E8), and its fall with 0x1A55E0 and 0x1A55E4 set by
+        // hero_transitions (0x506C44).
+        let_go_gravity: 27.0, // 0.0075
+        let_go_brake: 7.0, // 0.0019444445
+        let_go_lock_ticks: 10,
+    ),
     // States 50-54 and 18, "Swimming": DL's water entry (0x6A60A8), surface and underwater
     // motion (0x690F18, 0x699060), surface transitions and the water jump's state entry
     // read as UYA's, with per-second literals ("Deadlocked's swimming") [code; untraced in
@@ -1173,6 +1250,10 @@
         approach_distance: 6.0,
         approach_full_speed: 4.2, // 0.07 u per frame
         approach_facing: -0.3,
+        // Swinging from the Hypershot: 3.65 + t back and 2t up ("While swinging") [code, UYA's].
+        swing_distance: 3.65,
+        swing_distance_more: 1.0,
+        swing_height: 2.0,
         pitch_limit_degrees: 40.0, // 0.6981 rad
         pitch_step: 0.030543,
         // 0.0502 rad a frame at the default speed of 50, linear in the stick [verified in DL].

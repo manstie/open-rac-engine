@@ -11,7 +11,7 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::{math::ops, prelude::*};
 use rac_combat::CrateKind;
-use rac_hero::{GrindRail, Material, RailGap, Water};
+use rac_hero::{GrindRail, Material, RailGap, SwingTarget, SwingTargetKind, Water};
 
 use crate::enemy::def::EnemyKind;
 
@@ -30,8 +30,10 @@ pub enum Surface {
     GrindRail,
     /// A cable to hang from and slide down.
     ZipLine,
-    /// A point to swing from with the swingshot.
+    /// A point to swing from with the Hypershot (UYA's swingshot).
     SwingTarget,
+    /// A point the Hypershot pulls the hero to.
+    PullTarget,
     /// Hurts the hero who stands on it.
     Hazard,
     /// A box that makes its centre the hero's new spawn point when he enters it.
@@ -61,6 +63,7 @@ impl Surface {
             Surface::GrindRail
                 | Surface::ZipLine
                 | Surface::SwingTarget
+                | Surface::PullTarget
                 | Surface::Checkpoint
                 | Surface::Water
         )
@@ -158,6 +161,17 @@ impl Piece {
             }
             _ => None,
         }
+    }
+
+    /// What the Hypershot hooks, for its targets: the sphere's middle, set by its
+    /// `Transform` when spawned.
+    pub fn swing_target(&self) -> Option<SwingTarget> {
+        let kind = match self.surface {
+            Surface::SwingTarget => SwingTargetKind::Swing,
+            Surface::PullTarget => SwingTargetKind::Pull,
+            _ => return None,
+        };
+        Some(SwingTarget::new(self.translation, kind))
     }
 
     /// What the hero swims in, for water: the whole box.
@@ -667,7 +681,8 @@ pub fn greybox_level() -> Vec<Piece> {
         Vec3::new(pool.x, 1.75, pool.z),
     ));
 
-    // A swingshot target high over a gap between two 4 u platforms.
+    // A Hypershot target high over a gap between two 4 u platforms: jump off the near one
+    // and it comes out by itself; hold fire to swing, let go to fly on.
     for (end, z) in [("near", -84.0), ("far", -104.0)] {
         pieces.push(Piece::block(
             format!("swing platform {end}"),
@@ -682,6 +697,22 @@ pub fn greybox_level() -> Vec<Piece> {
         Surface::SwingTarget,
         Shape::Sphere { radius: 0.5 },
         Vec3::new(14.0, 12.0, -94.0),
+    ));
+    // Past the far platform, a ledge too high to jump to, with a pull target over its
+    // near half: walk off the far platform and the Hypershot comes out; fire, hold, and it
+    // pulls him up to land on the ledge.
+    pieces.push(Piece::block(
+        "pull ledge",
+        Surface::Ground,
+        14.0,
+        -116.0,
+        Vec3::new(6.0, 8.0, 10.0),
+    ));
+    pieces.push(Piece::new(
+        "pull target",
+        Surface::PullTarget,
+        Shape::Sphere { radius: 0.5 },
+        Vec3::new(14.0, 14.0, -113.0),
     ));
 
     // The enemy arena beside the melee yard (`enemy_spawns`): cover low enough to jump
@@ -918,6 +949,7 @@ mod tests {
             Surface::GrindRail,
             Surface::ZipLine,
             Surface::SwingTarget,
+            Surface::PullTarget,
             Surface::Hazard,
             Surface::Checkpoint,
             Surface::Water,

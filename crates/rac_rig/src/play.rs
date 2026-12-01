@@ -190,6 +190,15 @@ impl Director {
                 // The game always sets off first, even landing at a run.
                 _ => RigMove::SetOff,
             }),
+            // The swing's start plays out, then the swing holds from frame 10 at 0.3 until
+            // the pendulum first passes its bottom (UYA's state 43, `hero-controller.md`).
+            Some(RigMove::SwingStart)
+                if previous == Some(RigMove::Swing)
+                    || (previous == Some(RigMove::SwingStart)
+                        && clip(RigMove::SwingStart).is_some_and(|c| c.finished(self.ticks))) =>
+            {
+                Some(RigMove::Swing)
+            }
             Some(RigMove::Idle) if firing.is_none() => {
                 let two_hands = gun_in(hero) == Hold::TwoHands;
                 Some(self.idle(previous, hurt, two_hands, animations, whole))
@@ -656,6 +665,8 @@ fn rate(movement: Option<RigMove>, speed: f32) -> f32 {
         Some(RigMove::StrafeBack) => (per_frame * 25.0).clamp(0.7, 2.2),
         Some(RigMove::Wade) => (per_frame * 35.0).clamp(0.6, 1.05),
         Some(RigMove::DoubleJump) => 0.8,
+        Some(RigMove::SwingStart) => 0.7,
+        Some(RigMove::Swing) => 0.3,
         _ => 1.0,
     }
 }
