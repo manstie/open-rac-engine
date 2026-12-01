@@ -6766,3 +6766,17 @@ address = 0x00300DA8
 kind = "function"
 confidence = "medium"
 note = "Phoenix's build. Draw callback of a pull target in view: fx_dome once in texture 23, (0x10, 0x40, 0x08), added, ten rings, 1 u round at its middle, its pole on its -y side."
+
+[[symbol]]
+name = "quadratic_roots"
+address = 0x00443080
+kind = "function"
+confidence = "medium"
+note = "(a, b, c, *root, *other): the roots of a t² + b t + c = 0, returning how many are real. The pull (state 36) asks it with a = −0.00583 and takes the first, the later time for a < 0: traced, its dip starts 30 frames before that time."
+
+[[symbol]]
+name = "hero_moved"
+address = 0x001A4D50
+kind = "data"
+confidence = "high"
+note = "Float: the whole length of the hero's own move this frame (0x1A4D00, after collision, the carry left out; capped at 0.8667); 0x1A4D54 beside it is another length of it (by 0x50D430, not identified). The pull's time left is the distance over it, so the pull's dip feeds back: traced on the Crash Site."

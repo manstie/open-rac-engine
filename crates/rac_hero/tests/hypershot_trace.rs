@@ -1,11 +1,12 @@
-//! P1.23 against the game: the Hypershot swing traced in UYA on the Crash Site
-//! (`uyantsc-crash-swing-2.trace`, `docs/re-setup.md`), replayed through the kit with the
-//! same inputs frame by frame. Needs the trace's CSV export, so it is ignored like the disc
-//! tests: `OPENRAC_SOURCE_DIR` names the folder of the disc images, where the trace lives.
+//! P1.23 against the game: the Hypershot's swing and pull traced in UYA on the Crash Site
+//! (`uyantsc-crash-swing-2.trace` and `uyantsc-crash-pull-3.trace`, `docs/re-setup.md`),
+//! replayed through the kit with the same inputs frame by frame. Needs the traces' CSV
+//! exports, so it is ignored like the disc tests: `OPENRAC_SOURCE_DIR` names the folder of
+//! the disc images, where the traces live.
 
 use bevy::prelude::*;
 use rac_hero::{
-    BodyPlacement, Collider, HeroMotion, HeroProfile, Material, ParryWorld, SwingTarget,
+    BodyPlacement, Collider, HeroMotion, HeroProfile, HeroState, Material, ParryWorld, SwingTarget,
     SwingTargetKind, controller::step,
 };
 use rac_input::{Action, Buttons, PlayerInput};
@@ -18,6 +19,7 @@ fn kit(game: Vec3) -> Vec3 {
 
 struct Frame {
     pos: Vec3,
+    vel: Vec3,
     state: u32,
     stick_up: bool,
     circle: bool,
@@ -29,6 +31,7 @@ fn read(path: &std::path::Path) -> Vec<Frame> {
     let names: Vec<&str> = lines.next().unwrap().split(',').collect();
     let at = |name: &str| names.iter().position(|n| *n == name).unwrap();
     let (x, y, z) = (at("pos.x"), at("pos.y"), at("pos.z"));
+    let (vx, vy, vz) = (at("vel.x"), at("vel.y"), at("vel.z"));
     let (state, ly, buttons) = (at("state"), at("pad_ly"), at("pad_buttons"));
     lines
         .map(|line| {
@@ -36,12 +39,36 @@ fn read(path: &std::path::Path) -> Vec<Frame> {
             let f = |i: usize| v[i].parse::<f32>().unwrap();
             Frame {
                 pos: Vec3::new(f(x), f(y), f(z)),
+                vel: Vec3::new(f(vx), f(vy), f(vz)),
                 state: v[state].parse().unwrap(),
                 stick_up: v[ly] == "0",
                 circle: v[buttons].parse::<u32>().unwrap() & 0x2000 == 0,
             }
         })
         .collect()
+}
+
+/// The frame's pad as the kit's input, `held` keeping whether Circle was down before. A
+/// capture reads the pad racing the game's poll of it, so a trace's pad may show on the
+/// frame the game read it or the frame before; each replay takes it from the frame that
+/// lines up the game's first answer to it.
+fn input(frame: &Frame, held: &mut bool) -> PlayerInput {
+    let mut pressed = Buttons::NONE;
+    let mut down = Buttons::NONE;
+    if frame.circle {
+        down.insert(Action::Fire);
+        if !*held {
+            pressed.insert(Action::Fire);
+        }
+    }
+    *held = frame.circle;
+    PlayerInput {
+        move_stick: if frame.stick_up { [0, 127] } else { [0, 0] },
+        look: [0, 0],
+        look_stick: [0, 0],
+        held: down | pressed,
+        pressed,
+    }
 }
 
 fn block(centre: Vec3, half_extents: Vec3) -> BodyPlacement {
@@ -82,23 +109,8 @@ fn the_kits_swing_follows_the_games_on_the_crash_sites_swing_target() {
     let mut path = vec![(hero.position, kit(frames[0].pos))];
     let (mut swung, mut let_go) = ([None; 2], [None; 2]);
     // Until he dies in the pit (state 125 from frame 524).
-    for (index, frame) in frames.iter().enumerate().take(523) {
-        let mut pressed = Buttons::NONE;
-        let mut down = Buttons::NONE;
-        if frame.circle {
-            down.insert(Action::Fire);
-            if !held {
-                pressed.insert(Action::Fire);
-            }
-        }
-        held = frame.circle;
-        let input = PlayerInput {
-            move_stick: if frame.stick_up { [0, 127] } else { [0, 0] },
-            look: [0, 0],
-            look_stick: [0, 0],
-            held: down | pressed,
-            pressed,
-        };
+    for index in 0..523 {
+        let input = input(&frames[index], &mut held);
         step(&mut hero, &input, 0.0, &profile, &world);
         let next = &frames[index + 1];
         let game = kit(next.pos);
@@ -162,4 +174,82 @@ fn the_kits_swing_follows_the_games_on_the_crash_sites_swing_target() {
     }
     assert!(swing < 1.0, "{swing}");
     assert!(fall < 2.0, "{fall}");
+}
+
+#[test]
+#[ignore = "needs a trace of the game"]
+fn the_kits_pull_follows_the_games_on_the_crash_sites_pull_target() {
+    let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
+    let frames = read(&std::path::Path::new(&folder).join("uyantsc-crash-pull-3.csv"));
+    // The pull target's platform, its top 126.864 (where he lands), and the target. He was
+    // put in the air over the pit east of it, facing it (game yaw π), and falls from frame 5.
+    let platform = block(
+        kit(Vec3::new(436.75, 478.75, 125.864)),
+        Vec3::new(2.75, 1.0, 3.75),
+    );
+    let target = kit(Vec3::new(434.50, 477.36, 133.00));
+    let world = ParryWorld::new(&[platform])
+        .with_swing_targets(vec![SwingTarget::new(target, SwingTargetKind::Pull)]);
+    let profile = HeroProfile::uya();
+    let start = 5;
+    let mut hero = HeroMotion::new(kit(frames[start].pos), std::f32::consts::FRAC_PI_2);
+    hero.velocity = kit(frames[start].vel) * 60.0;
+    hero.state = HeroState::Fall;
+    hero.ground = None;
+    let mut held = false;
+    let mut path = vec![(hero.position, kit(frames[start].pos))];
+    // The first frames each side hooks (35), is pulled (36), ends the pull and lands.
+    let mut firsts = [[None; 2]; 4];
+    let mut was = [6u32; 2];
+    for index in start..140 {
+        // Here the pad shows on the frame it was read: Circle down on frame 15, the hook out
+        // on 15.
+        let next = &frames[index + 1];
+        let input = input(next, &mut held);
+        step(&mut hero, &input, 0.0, &profile, &world);
+        let game = kit(next.pos);
+        path.push((hero.position, game));
+        for (side, state) in [hero.state.game_number(), next.state]
+            .into_iter()
+            .enumerate()
+        {
+            let event = match state {
+                35 => Some(0),
+                36 => Some(1),
+                _ if was[side] == 36 => Some(2),
+                0 if firsts[2][side].is_some() => Some(3),
+                _ => None,
+            };
+            if let Some(event) = event
+                && firsts[event][side].is_none()
+            {
+                firsts[event][side] = Some(index + 1);
+            }
+            was[side] = state;
+        }
+        if index % 10 == 0 {
+            eprintln!(
+                "{:4} game {:>3} {:7.2?}  kit {:>3} {:7.2?}  off {:5.2}",
+                index + 1,
+                next.state,
+                game.to_array(),
+                hero.state.game_number(),
+                hero.position.to_array(),
+                (hero.position - game).length(),
+            );
+        }
+    }
+    eprintln!("hooked, pulled, pull ended, landed (kit, game): {firsts:?}");
+    // Each on the game's frame: the hook out (15), the pull once its wave has died (36),
+    // its end braking (83) and the landing on the target's platform (122).
+    for [kit_at, game_at] in firsts {
+        assert_eq!(kit_at.expect("kit"), game_at.expect("game"));
+    }
+    // And the path, frame by frame, the pull's dip included.
+    let off = path
+        .iter()
+        .map(|(kit, game)| (*kit - *game).length())
+        .fold(0.0f32, f32::max);
+    eprintln!("most off: {off:.3} u");
+    assert!(off < 0.05, "{off}");
 }

@@ -2625,7 +2625,7 @@ UYA's swingshot is the Hypershot, item 0x0B. Read in Veldin's build (`uya-swing`
 `hero_item_switch` and the four states' cases in `hero_change_state`, `hero_update_state`
 and `hero_transitions`. The targets' class update (0x300930) and their pvars were read in
 the Phoenix's build and on the disc. Units are a frame at 60 Hz. None of our savestates owns the Hypershot, so
-the swing was traced by giving it over PINE ("Traced", below); the pull wasn't.
+the swing and the pull were traced by giving it over PINE ("Traced", below).
 
 - **The models** [data, every UYA level's core]:
   - The Hypershot's own class is 0xD0 (weapon row 0x0B: +0x10 class 0xD0, +0x0C attach
@@ -2689,20 +2689,30 @@ the swing was traced by giving it over PINE ("Traced", below); the pull wasn't.
   unless one ran in the last 40 frames (0x1A4DE6); a pull target starts the hook (35).
 - **The hook (35)**: state type 0xD, camera mode 7; he turns to face the target and
   plays 42 (blend 5, from frame 2). On the ground he slows to a stop (0.0049 a frame),
-  in the air falls at 0.0061. The gadget's update flies the hook from its point 0 at
-  0.8 + his speed a frame; if the line from 0.5 u above his feet to the target is cut,
-  he falls (or idles under 0.5 u). At the target the rope's wave dies down (amplitude
-  0.28, × 0.9 a frame, to under 0.168: 5 frames); then within 3.5 u he only idles, with
-  Circle still held he is pulled (36), and let go he idles.
+  in the air falls at 0.0061. The gadget's update (0x2FE9C8, after the hero's, the
+  frame he fires included) flies the hook from its point 0: on the frame he fires it
+  only sets out (its states 0 and 1, to 2); then it flies 0.8 a frame plus what a
+  platform carried him (0x1A4D30), or just 0.8 more than 2 u up after a jump or fall
+  (0x1A71B4 4 or 2); the frame it is within a step it is put on the target (to 3), the
+  next frame nothing (to 4), and from the one after the rope's wave dies down
+  (amplitude 0.28, × 0.9 a frame, to under 0.168: 5 frames). So the pull starts
+  1 + the flight + 7 frames after the fire (21 for 14 frames' flight, traced). If the
+  line from 0.5 u above his feet to the target is cut, he falls (or idles under 0.5 u).
+  Once the wave has died, within 3.5 u he only idles, with Circle still held he is
+  pulled (36), and let go he idles.
 - **The pull (36)**: plays 43 (blend 10), timed to reach frame 10 as he arrives, and 16
   (blend 16) from 22 frames out. His speed s starts at 0 and gains 0.0222 a frame up to
   0.45 (27 u/s), aimed at the target from a point 0.57 u to his left; he turns to face
-  it (spring 0.03, damping 0.15, cap 0.122). Each frame the time left is
-  distance / speed, and once braking at 0.00583 a frame would stop him 1.9 u short he
-  brakes, at 0.0117 a frame. Under 30 frames out his motion dips by
-  (30 − frames left) × 0.00806. It ends when Circle is let go, or braking under 0.0667:
-  he keeps at most 0.1167 (7 u/s) and falls (6) with gravity 0.00806 and the released
-  stick's brake 0.0117, or idles under 0.3 u.
+  it (spring 0.03, damping 0.15, cap 0.122). Each frame the time left is the distance
+  over how far he moved last frame (0x1A4D50, the move's whole length, dip and all; 60
+  before he moves). Once braking at 0.00583 a frame would stop him 1.9 u short he
+  brakes, at 0.0117 a frame, and the time left is the later root of
+  0.00583 t² − s t + (distance − 1.9) = 0 (0x443080's first answer, its a negative),
+  so there is no dip until 30 frames before it. Under 30 frames out his motion dips by
+  (30 − frames left) × 0.00806. It ends (`hero_transitions`, after the frame's update)
+  when Circle is let go, or braking under 0.0667: he keeps that frame's motion, its
+  rise too, at most 0.1167 (7 u/s) across, and falls (6) with gravity 0.00806 and the
+  released stick's brake 0.0117 from the next frame, or idles under 0.3 u.
 - **The swing (43)**: state type 0xE, camera mode 7. Entering, his motion is zeroed; the
   rope's length r is his feet's distance from the target, and springs to the target's
   +0x04 with gain 0.025, damping 0.33 and cap 0.1833 (or the target's +0x24–+0x2C); the
@@ -2745,8 +2755,11 @@ the swing was traced by giving it over PINE ("Traced", below); the pull wasn't.
   It is drawn twice, added: effect texture 0x45 in (0x40, 0x80, 0x20) half 0.05 u wide,
   and 0x0E in (0x20, 0xFF, 0x20) at 0x30 half 0.11 u wide, facing the camera; each
   piece's texture runs once along it from the hook end, moved on by +0x24 (+0.2 a
-  frame, wrapping at 3), so it flows toward the hook. The hook flies back at 1.333 + his
-  speed a frame.
+  frame, wrapping at 3), so it flows toward the hook. The hook flies back at 1.333 a
+  frame, after a frame's pause: plus the platform's carry from a pull target (the
+  gadget's states 6 and 7), not from a swing target (0xD and 0xE). To a swing target
+  it flies at distance / 7 from the frame after the fire, is put on it the frame it is
+  within a step (to 0xB), and holds the frame after, its wave × 0.4.
 - **At the hook** (in the same callback, once for each of the two strips, so twice a
   frame) [code]: a 0x61 spark (`particle_spawn_sprite`, entry 6) of half 0.4–0.6
   shrinking to 0.01 in (0x7F, 0xFF, 0x40) at 0x7F, and one three times its size
@@ -2795,8 +2808,25 @@ the swing was traced by giving it over PINE ("Traced", below); the pull wasn't.
     z 125.97 and 129.67 under it at 133.40.
   - Let go at 395, the let-go (44) started that frame and fell at up to 0.43 u a frame.
   - The kit replays it with the same inputs (`rac_hero/tests/hypershot_trace.rs`): the
-    walk within 0.01 u, the swing from the same frame and within 0.74 u throughout, its
-    turns within 3 frames and 0.18 u, the let-go a frame later, the fall within 1.75 u.
+    walk within 0.01 u, the swing from the same frame and within 0.75 u throughout, its
+    turns within 3 frames and 0.18 u (late), the let-go a frame later, the fall within
+    1.8 u. Its hook holds at 150, a frame after the game's: by the gadget's count it
+    can't hold before 149 + 1, so the trace's swing likely began a frame before its row
+    shows (a capture can catch a frame's state before the update).
+- **Traced, the pull** [trace `uyantsc-crash-pull-3`, 2026-12-01; `docs/re-setup.md`]:
+  the item given, the hero written into the air at (446, 477.4, 134) over the pit east
+  of the Crash Site's pull target (434.50, 477.36, 133.00), facing it (yaw π), Circle
+  held about 3 s.
+  - It came out by itself as he fell (in hand at frame 5). Circle at 15 fired the hook
+    (35) that frame; he fell on at 0.0061 a frame. The pull (36) started at 36, 21
+    frames later, as the gadget's count says for a 14-frame flight.
+  - Pulled 47 frames, up to 0.4 a frame (braking from frame 55, its dip only from 64),
+    it ended at 83 by braking, Circle still held, 2.24 u from the target. He rose on
+    for 4 frames (0.0345 up at the end), fell, and landed (0) on the platform under the
+    target at 122, at (436.17, 477.85, 126.86).
+  - The kit replays it frame by frame (`rac_hero/tests/hypershot_trace.rs`), started at
+    frame 5 with the game's fall: hook, pull, end and landing on the same frames, never
+    more than 0.006 u off.
   - Seen in the game's frames: the targets' two bands of wavy green either side of the
     swing target, green four-point sparkles left along the rope as the hook flies, the
     rope a straight bright green line once it holds (its wave dies within a frame or

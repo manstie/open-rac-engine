@@ -76,8 +76,7 @@ plugins for game mash-ups, with a demo app around it.
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's class 5821 comes first.
-7. At lower priority: RE.3's moves read in code but untraced (lock-on first, then the
-   Hypershot's pull, P1.23), the rest of
+7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
 ---
@@ -841,10 +840,18 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   open placeholders without one.
   - Read in code: the swing (43), the let-go (44), the hook and the pull (35, 36), the
     searches, the gadget coming out on its own, the models, the rope, its sparks and
-    glows, the targets' glows and the swing camera. The swing traced on the Crash Site
-    with the item given by PINE (`uyantsc-crash-swing-2`): the kit replays it within
-    0.74 u and 3 frames a turn (`rac_hero/tests/hypershot_trace.rs`, ignored without the
-    trace), and the game's frames show the effects as read.
+    glows, the targets' glows and the swing camera. Traced on the Crash Site with the
+    item given by PINE, and replayed through the kit by
+    `rac_hero/tests/hypershot_trace.rs` (ignored without the traces): the swing
+    (`uyantsc-crash-swing-2`) within 0.75 u and 3 frames a turn, the pull
+    (`uyantsc-crash-pull-3`, the hero written into the air before the target) within
+    0.006 u and on the game's frames. The game's frames show the effects as read.
+  - The pull's trace corrected the kit against the code: the gadget's set-up, put-on
+    and pause frames before the wave dies (the hook was 3 frames early), the time left
+    over his last move and the braking's later root (the dip came too soon), the pull's
+    rise kept into the fall, and the hook's added speed the platform's carry, not his.
+  - A trace's pad can show a frame before the game reads it (the capture races the
+    poll), so each replay takes the pad from the frame that lines up the game's answer.
   - The hook (class 0xD1) is never drawn: its update hides it every frame. So the kit
     has no hook model; the glows and sparks mark where it is.
   - Done: the move (`rac_hero/src/controller/hypershot.rs`, tests in
@@ -861,11 +868,13 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done: state 37 and 143; the Hypershot's hit on enemies and its lightning arcs;
     DL's swingshot (item 14), which uses UYA's numbers. The effects laid each tick follow
     the rope as the rig last drew it, a frame behind.
-  - Not compared: the pull (the Crash Site has two pull targets), the swing camera
-    (the camera block's address on the Crash Site isn't known), the effects' sizes.
+  - Not compared: the swing camera (the camera block's address on the Crash Site isn't
+    known), the effects' sizes, a pull from the ground. The swing's turns are 2–3
+    frames late in the kit (within the test's 4).
     Seen in the trace, not fixed: walking off an edge the game keeps the walk (2) seven
     frames while he drops; the kit falls at once (`hero-controller.md`, "Traced").
-  - Next: a pull take on the Crash Site with `uyantsc-crash-swing.py`'s set-up.
+  - Next: find why the swing's turns come late (its first swing's push, or the rope's
+    spring), against `uyantsc-crash-swing-2`.
 
 ### Phase 2: Disc layer
 

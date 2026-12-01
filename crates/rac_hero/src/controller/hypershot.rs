@@ -117,6 +117,23 @@ pub struct Hook {
     pub back: bool,
     /// Its speed to a swing target, u a tick.
     speed: f32,
+    /// How far it has got: the gadget's states, a tick each but the flight and the wave.
+    stage: HookStage,
+}
+
+/// The hook's way to its target, by the gadget's states (its update 0x2FE9C8 runs after
+/// the hero's, the tick he fires included).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HookStage {
+    /// Fired this tick: the gadget only sets out (its states 0 and 1).
+    Fired,
+    /// Flying to the target (2, and 9 to a swing target).
+    Flying,
+    /// Put on the target this tick (2 and 9 as it arrives; 3 the tick after, to a pull
+    /// target).
+    Landed,
+    /// Its wave dying down until it holds (4, and 0xB to a swing target).
+    Settling,
 }
 
 /// How the swing's animation goes (UYA's 47 then 48, timed by the pendulum).
@@ -383,6 +400,7 @@ fn start_hook(hero: &mut HeroMotion, index: usize, shot: &HypershotProfile) {
         phase: 0.0,
         back: false,
         speed: 0.0,
+        stage: HookStage::Fired,
     });
     hero.yaw_rate = 0.0;
     hero.set_state(HeroState::HookOut);
@@ -417,6 +435,7 @@ fn start_swing(hero: &mut HeroMotion, index: usize, target: &SwingTarget, shot: 
         phase: 0.0,
         back: false,
         speed: from.distance(target.position) / ticks.max(1.0),
+        stage: HookStage::Fired,
     });
     hero.velocity = Vec3::ZERO;
     hero.speed = 0.0;
@@ -481,22 +500,42 @@ fn hook_tick(
         stand_or_fall(hero, shot.pull_stand_below + 0.2);
         return;
     }
-    let step = shot.hook_speed * TICK + flat_length(hero.velocity) * TICK;
-    let hooked = hero.hypershot.hooked;
+    // It flies at its speed plus what a platform carries him, but only its own speed
+    // high in the air.
+    let carried = if hero.height_above_ground > shot.out_above {
+        0.0
+    } else {
+        hero.carry.length()
+    };
+    let step = shot.hook_speed * TICK + carried;
     let Some(hook) = hero.hypershot.hook.as_mut() else {
         return;
     };
-    let to = target.position - hook.at;
-    if to.length() > step && !hooked {
-        hook.at += to.normalize_or_zero() * step;
-        return;
+    match hook.stage {
+        HookStage::Fired => {
+            hook.stage = HookStage::Flying;
+            return;
+        }
+        HookStage::Flying => {
+            let to = target.position - hook.at;
+            if to.length() > step {
+                hook.at += to.normalize_or_zero() * step;
+            } else {
+                hook.at = target.position;
+                hook.stage = HookStage::Landed;
+                hero.hypershot.hooked = true;
+            }
+            return;
+        }
+        HookStage::Landed => {
+            hook.stage = HookStage::Settling;
+            return;
+        }
+        HookStage::Settling => {}
     }
-    hook.at = target.position;
     hook.wave *= shot.pull_wave_keep;
     hook.phase += shot.wave_turn;
-    let held = hook.wave < shot.wave_held;
-    hero.hypershot.hooked = true;
-    if !held {
+    if hook.wave >= shot.wave_held {
         return;
     }
     if hero.position.distance(target.position) <= shot.too_close || !input.held(Action::Fire) {
@@ -533,9 +572,11 @@ fn pull_tick(
     let shot = &profile.hypershot;
     let to = target.position - hero.position;
     let distance = to.length();
+    // Timed by how far he moved last tick (0x1A4D50, the move's, dip and all).
+    let moved = hero.velocity.length() * TICK;
     let state = &mut hero.hypershot;
-    state.ticks_left = if state.pull_speed > 0.0 {
-        distance / (state.pull_speed * TICK)
+    state.ticks_left = if state.pull_speed > 0.0 && moved > 0.0 {
+        distance / moved
     } else {
         60.0
     };
@@ -545,14 +586,16 @@ fn pull_tick(
         state.pull_speed = approach(state.pull_speed, shot.pull_speed, shot.pull_accel * TICK);
         turn(hero, yaw_of(to), shot.pull_turn);
     }
-    // Brake once braking would stop him short: s t − a t² reaches the distance left.
+    // Brake once braking would stop him short: s t − a t² reaches the distance left. The
+    // time left is then the later root (0x443080's first answer for a < 0), which keeps
+    // the dip off until 30 ticks before it.
     let state = &mut hero.hypershot;
     let left = distance - shot.pull_short;
     let a = shot.pull_plan_brake;
     let s = state.pull_speed;
     let discriminant = s * s - 4.0 * a * left;
     if discriminant > 0.0 && a > 0.0 {
-        let root = (s - discriminant.sqrt()) / (2.0 * a);
+        let root = (s + discriminant.sqrt()) / (2.0 * a);
         if root > 0.0 {
             state.braking = true;
             state.ticks_left = root / TICK;
@@ -567,8 +610,10 @@ fn pull_tick(
     hero.velocity = velocity;
 
     if !input.held(Action::Fire) || (state.braking && state.pull_speed < shot.pull_done_below) {
-        let keep = state.pull_speed.min(shot.pull_keep);
-        hero.velocity = flat(velocity) * keep;
+        // The tick's pull is kept, at most `pull_keep` across, its rise and all
+        // (hero_transitions ends it after the state's update).
+        let across = flat_length(velocity).min(shot.pull_keep);
+        hero.velocity = flat(velocity) * across + Vec3::Y * velocity.y;
         end(hero, Some((shot.pull_fall_gravity, shot.pull_fall_brake)));
         stand_or_fall(hero, shot.pull_stand_below);
     }
@@ -676,7 +721,7 @@ fn swing_tick(
 pub(super) fn after(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn CollisionWorld) {
     let shot = &profile.hypershot;
     let from = hand(hero, shot);
-    let speed = flat_length(hero.velocity) * TICK;
+    let carried = hero.carry.length();
     let swinging = hero.state == HeroState::Swing;
     let target = hero
         .hypershot
@@ -688,8 +733,10 @@ pub(super) fn after(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Co
         return;
     };
     if hook.back {
+        // Back from a pull target it gains what a platform carries him (the gadget's
+        // state 7); from a swing target it doesn't (0xE).
         let to = from - hook.at;
-        let step = shot.hook_back_speed * TICK + speed;
+        let step = shot.hook_back_speed * TICK + if hook.speed > 0.0 { 0.0 } else { carried };
         if to.length() <= step {
             state.hook = None;
         } else {
@@ -703,20 +750,29 @@ pub(super) fn after(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Co
     let Some(target) = target else {
         return;
     };
-    let to = target.position - hook.at;
-    if !state.hooked && to.length() > hook.speed {
-        hook.at += to.normalize_or_zero() * hook.speed;
-        return;
+    match hook.stage {
+        HookStage::Fired => {
+            hook.stage = HookStage::Flying;
+            return;
+        }
+        HookStage::Flying => {
+            let to = target.position - hook.at;
+            if to.length() > hook.speed {
+                hook.at += to.normalize_or_zero() * hook.speed;
+            } else {
+                // Put on the target, its wave dying from the next tick.
+                hook.at = target.position;
+                hook.stage = HookStage::Settling;
+            }
+            return;
+        }
+        HookStage::Landed | HookStage::Settling => {}
     }
     hook.at = target.position;
     hook.phase += shot.wave_turn;
-    if !state.hooked {
-        hook.wave *= shot.swing_wave_keep;
-        if hook.wave < shot.wave_held {
-            state.hooked = true;
-        }
-    } else {
-        hook.wave *= shot.swing_wave_keep;
+    hook.wave *= shot.swing_wave_keep;
+    if hook.wave < shot.wave_held {
+        state.hooked = true;
     }
 }
 
