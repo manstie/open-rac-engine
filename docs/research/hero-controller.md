@@ -2617,15 +2617,15 @@ frame_dt, and runs only off multiplayer levels (`multiplayer_flag`).
     flip's look back, the stick's history); UYA's critter mode 5 (at least 23 u/s²) isn't
     modelled.
 
-## The Hypershot (states 35, 36, 43, 44) [code, UYA NTSC, 2026-11-30; untraced]
+## The Hypershot (states 35, 36, 43, 44) [code, UYA NTSC, 2026-11-30; the swing traced 2026-12-01]
 
 UYA's swingshot is the Hypershot, item 0x0B. Read in Veldin's build (`uya-swing`, from
 `uyantsc-veldin-play.p2s`): the gadget's update (0x2FE9C8), the target searches
 (0x4FB8C8, 0x4FBB58), `hero_attack_start` (0x501678), `hero_tick`'s calls to them,
 `hero_item_switch` and the four states' cases in `hero_change_state`, `hero_update_state`
 and `hero_transitions`. The targets' class update (0x300930) and their pvars were read in
-the Phoenix's build and on the disc. Units are a frame at 60 Hz. Nothing is traced:
-none of our savestates owns the Hypershot.
+the Phoenix's build and on the disc. Units are a frame at 60 Hz. None of our savestates owns the Hypershot, so
+the swing was traced by giving it over PINE ("Traced", below); the pull wasn't.
 
 - **The models** [data, every UYA level's core]:
   - The Hypershot's own class is 0xD0 (weapon row 0x0B: +0x10 class 0xD0, +0x0C attach
@@ -2784,12 +2784,33 @@ none of our savestates owns the Hypershot.
   from joint 55 along the forearm past the hand (the hand is 0.13 u along it), its rope
   leaving 0.3 u along and 0.2 u up; the hook (never drawn) 0.34 u across its four claws, which spread
   across its class's y and z, so it flies along its y; each target about 1.2 u across.
+- **Traced** [trace `uyantsc-crash-swing-2`, 2026-12-01; `docs/re-setup.md`]: on the
+  Crash Site's swing target, the item given (0x142CAB = 1), walked off the ledge before
+  it, Circle held 254 frames, let go over the pit.
+  - It came out by itself as he stepped off the edge with the target in sight (0x1A5630
+    set at frame 120, the item asked for at 121, in hand at 124), as read.
+  - Circle at frame 141 started the swing (43) at 142; the hook held (0x1A563C) at 149.
+  - The pendulum turned at frames 208, 292 and 374 (half swings of 84 and 82 frames),
+    reaching y 578.79, 567.31 and 577.90 either side of the target's 572.84; feet between
+    z 125.97 and 129.67 under it at 133.40.
+  - Let go at 395, the let-go (44) started that frame and fell at up to 0.43 u a frame.
+  - The kit replays it with the same inputs (`rac_hero/tests/hypershot_trace.rs`): the
+    walk within 0.01 u, the swing from the same frame and within 0.74 u throughout, its
+    turns within 3 frames and 0.18 u, the let-go a frame later, the fall within 1.75 u.
+  - Seen in the game's frames: the targets' two bands of wavy green either side of the
+    swing target, green four-point sparkles left along the rope as the hook flies, the
+    rope a straight bright green line once it holds (its wave dies within a frame or
+    two), the glow where it leaves the gadget, and the tip's small glow after the let-go.
+  - **Walking off the edge** (not the Hypershot's): he stayed in the walk (2) for seven
+    frames (117–123) while his feet dropped 0.2 u, falling (6) only at 124. The kit
+    falls at once; the place is the same within 0.06 u.
 - **In the kit** (P1.23): seen working off-screen with the disc in the demo, swinging
   from the swing target, letting go and landing, with Ratchet's sequences 47 and 48, and
   pulled up to the ledge; the rope laid and its glows, sparks and the targets' domes
   drawn as read above (`rac_rig/src/hypershot.rs`, `rac_demo/src/fx/hypershot.rs`,
-  `effects.ron`, "hypershot"); no hook model. Not compared with the game. Its effects
-  laid each tick go where the rig last drew the rope, a frame behind it.
+  `effects.ron`, "hypershot"); no hook model. The swing compared with the game above;
+  the pull, the swing camera and the effects' sizes not. Its effects laid each tick go
+  where the rig last drew the rope, a frame behind it.
 
 ## Animations per state [code and trace, UYA NTSC, 2026-10-13]
 
