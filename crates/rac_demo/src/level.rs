@@ -816,8 +816,9 @@ pub struct EnemySpawn {
     pub patrol: Vec<Vec3>,
 }
 
-/// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers
-/// and two shooters, far enough from the start that none notices the hero there.
+/// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers and
+/// two shooters, with three of UYA's grunts in the open east of it, far enough from the
+/// start that none notices the hero there.
 pub fn enemy_spawns() -> Vec<EnemySpawn> {
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
     let spawn = |name: &str, kind, position: Vec3, yaw: f32, patrol: Vec<Vec3>| EnemySpawn {
@@ -863,7 +864,26 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             90.0,
             vec![at(40.0, 20.0), at(40.0, 12.0)],
         ),
+        // In the open east of the arena, where their wander keeps clear of its cover and of
+        // the floor's edge at z 40.
+        grunt("grunt 1", at(48.0, 18.0), 90.0),
+        grunt("grunt 2", at(54.0, 24.0), 90.0),
+        grunt("grunt 3", at(48.0, 30.0), 90.0),
     ]
+}
+
+/// One of UYA's grunts (`crate::enemy::grunt`) at `home`. It wanders anywhere up to 6 u
+/// from home rather than along a patrol; the four points 6 u round it stand for that area
+/// in the layout's checks.
+fn grunt(name: &str, home: Vec3, yaw: f32) -> EnemySpawn {
+    let around = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z];
+    EnemySpawn {
+        name: name.into(),
+        kind: EnemyKind::Grunt,
+        position: home,
+        yaw: yaw.to_radians(),
+        patrol: around.iter().map(|way| home + *way * 6.0).collect(),
+    }
 }
 
 #[cfg(test)]

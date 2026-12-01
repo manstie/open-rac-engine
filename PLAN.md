@@ -11,6 +11,7 @@ The source of truth for **scope, decisions, status and next steps**.
   - [effects.md](docs/research/effects.md): particles, effect textures, beams, lights
     and the guns' effects (P3.18).
   - [coop.md](docs/research/coop.md): Deadlocked's two-player campaign (RE.10).
+  - [enemies.md](docs/research/enemies.md): UYA's enemies, class by class (RE.11).
   - [moby-format.md](docs/research/moby-format.md): moby skeletons, animation and meshes
     (P3.7).
   - [gameplay-format.md](docs/research/gameplay-format.md): levels' gameplay files (P3.10).
@@ -70,7 +71,10 @@ plugins for game mash-ups, with a demo app around it.
    agents' arms' pitch while walking). P1.10 has what is left in its task.
 5. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
    CI and the public API's documentation. Then DL's other six guns (P1.9).
-6. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
+6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
+   its own AI (P1.22), and their models, shots and animations imported from the disc
+   (P3.20). Veldin's class 5821 comes first.
+7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
 ---
@@ -370,6 +374,28 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - A co-op savestate won't leave its pause menu while port 2 is empty. Each DL level's
     build moves globals as well as code; `tools/ghidra/match-function.py` carries
     addresses across builds.
+- [~] **RE.11** **UYA's enemies** (`enemies.md`; addresses in
+  `re/SCUS-97353/symbols.toml`). Feeds P1.22 and P3.20. Per enemy class, read in its update
+  function (`class_update_table`, from a savestate in its level): its states and what moves
+  it between them, its senses (sight, hearing, leash), movement and turning, each attack
+  and its shot (speed, arc, homing, damage, knockback), hit points and how it takes hits
+  (hit reactions, stuns, the guns' mods: shock, freeze, morph, infect), death, drops (bolts,
+  nanotech, XP), and the animation, sound and effect each state calls. Check them against
+  traces as RE.3 did.
+  - Order: Veldin's first, then level by level. A level's classes are listed from a
+    savestate's moby array (`enemies.md`, "How they were found"); the disc's moby lists
+    would need UYA's in `Gameplay` (P3.10 reads DL's only).
+  - Done: the shared enemy code (states, animation, timers, the walker, targets, hits
+    and reactions, the death list), and class 5821, Veldin's grunt: its set-up,
+    sub-modes, states, swing, drop from a dropship, hit reactions and death, with its
+    numbers on Veldin. Enough for P1.22 to build it.
+  - Not done for the grunt: where its sounds and effects are cued (not in its update),
+    the path code (0x455E98 and others), the health block's slow loss, and a trace.
+  - Next step: a trace of Veldin's two grunts near the start of `uyantsc-veldin-play.p2s`
+    chasing and swinging at the hero (a Haiku capture: their position, yaw, +0x20,
+    +0x43 and frame each frame), to check the walker's speeds and the swing's frames 6
+    to 10; then their sounds (the class's sound table, `moby-format.md`), then class
+    5860.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -755,6 +781,38 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - The RE.6 tolerances pass.
   - No game data is used.
 
+- [~] **P1.22** **UYA's enemies in the demo** (`rac_demo/src/enemy/`), each class with
+  its own AI as RE.11 reads it, in the way P1.5 copies the hero's controller. The rules
+  are our code, the numbers go in RON per class, and the code comments name the game
+  functions they come from. The kit stays ISO-free, so without a disc each enemy runs the
+  same AI under a placeholder look (`enemy::looks`), and with a disc it wears the class's
+  own (P3.20).
+  - Each class is a brain on the step P1.11 already has, with its own states and attacks.
+    Hits, health, mods and drops go through `rac_combat` and `drops.rs`. Each class's
+    shots are kit shots with their effects in `effects.ron`, and its sounds are cued by
+    event (P1.13).
+  - Determinism and co-op as for everything else in the simulation: a `SimId` per enemy
+    and per shot, state registered with `RollbackApp`, and the nearest player's
+    `Authority` under state sync (P1.21).
+  - Placed in the demo's arena by a roster in RON. Once UYA's classes cover melee and
+    ranged attacks, P1.11's charger and shooter go (one of each).
+  - Tests on synthetic data per class (`rac_demo/tests/enemies.rs`), plus a sync test with
+    enemies in play.
+  - Done: class 5821, Veldin's grunt (`enemy/grunt.rs`, `EnemyKind::Grunt`, its numbers
+    in `enemies.ron`'s `grunt`): calm, alerted, fighting and reacting; its wander round
+    home, the chase on the game's walker, the swing's hit on its frames, the hop back and
+    taunt, a hit's grade and flight, its death; synced by state sync with its mind
+    (`WireEnemy::grunt`). Three stand in the open east of the arena (x 48–54, z 18–30),
+    clear of its cover and the floor's edge. Tests: `rac_demo/tests/grunt.rs`.
+  - Not done for the grunt: where its swing's ball is (its model's point 1, a
+    placeholder ahead of it), its reaction sequences below a kill (10, a placeholder),
+    its XP and drops (placeholders); the group's alert on a death, triggers, hiding until
+    spawned and the dropship's drop, paths and jump links, and its sounds.
+  - Not checked: the take `kitdemo-arena-grunts.orin` (`docs/re-setup.md`) replayed from
+    the start; its path was measured from other spawn points. Next step: replay it
+    (`kitdemo-arena-replay.sh grunts 60`) and watch the grunts notice, chase, swing and
+    hop back, then fix what differs from the tests.
+
 ### Phase 2: Disc layer
 
 What the demo's imports and the reverse engineering need. Crates: `rac_iso`,
@@ -861,6 +919,23 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     "Test Weapon In VR Arena", the game's even wrapping of a short last line
     (0x40EE10), the count and confirm questions in the game's words (not read), and the
     HW3D bones' poses (no vendor part has one).
+- [~] **P3.20** **The enemies' looks from the disc**, UYA's (`openrac/src/enemy_models.rs`,
+  for P1.22). For each enemy class in the roster, read from its level's WAD: the moby's
+  mesh, textures, skeleton and sequences (P3.7), its shots' classes, and its sound bank
+  and effect textures (P3.13, P3.18). Hand them to the kit as kit types, as
+  `shot_models.rs` and `hero_anims` do. Nothing read is stored.
+  - Each class keeps its own skeleton, not the hero's. The rig (`rac_rig`) wears only the
+    hero's skeleton, so it either takes any moby skeleton or the enemies share the shots'
+    skinned path. Decide when the first class is imported.
+  - Which clip plays when comes from the class's code (RE.11) through the brain's state,
+    as the hero's rig follows `rac_rig/src/play.rs`.
+  - Done: class 5821 from Veldin's core (`openrac/src/enemy_models.rs`, the same from
+    UYA NTSC-U and R&C3 PAL in `rac3_pal_gives_what_uya_ntsc_gives`), given to the kit
+    as an `EnemyModel` on its own `MobySkeleton`; the kit plays the sequence the brain
+    plays, at the size it drew (`enemy::looks::play_enemy_rigs`). Without a disc the
+    grunt wears the charger's shapes. Seen on Xvfb: textured, skinned and animated, feet
+    on the ground.
+  - Not done: its shots (the grunt has none), sounds, and the next class (5860, RE.11).
 
 ### Phase 7: Release
 

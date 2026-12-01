@@ -1,0 +1,839 @@
+//! UYA's class 5821, Veldin's grunt (PLAN.md P1.22; `docs/research/enemies.md`, "Class
+//! 5821"), as its update (`grunt_update`, 0x34FC70) runs it: what it notices (its
+//! sub-modes) and what it does (its states), on the game's walker, with its numbers from
+//! `assets/enemies.ron`.
+//!
+//! Left out for now, as the demo has no level scripts or paths: waiting for a trigger,
+//! hiding until spawned and the dropship's drop, the alert of a group when one of it dies,
+//! the run to a rally point, the paths and jump links (it runs straight at its prey), and
+//! watching a decoy. The game's shared code is followed where it is read: the target search
+//! (`enemy_find_target`), the hit's grade (`enemy_take_hit`) and its flight
+//! (`enemy_react_update`).
+
+use bevy::math::ops;
+use bevy::prelude::*;
+use rac_sim::SimRng;
+use serde::{Deserialize, Serialize};
+
+use super::brain::{
+    self, EnemyMotion, EnemyState, EnemyStrike, HeroStrike, Outcome, Surroundings, TICK, angle_off,
+    between, facing, flat, wrap, yaw_of,
+};
+use super::def::{EnemyDef, HeroHit};
+
+/// The grunt's numbers. Speeds are the game's per frame × 60, accelerations × 3600.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Grunt {
+    /// How far from home it looks for prey: calm (pvar +0x2D4), and otherwise (+0x2DC).
+    pub calm_sight: f32,
+    pub sight: f32,
+    /// How far above or below it the prey may be (`grunt_pre_update`'s 10).
+    pub sight_height: f32,
+    /// It looks every this many ticks (`enemy_find_target`'s 8).
+    pub search_every: u32,
+    /// Calm, it waits this long with prey in sight before it chases (pvar +0x2E6).
+    pub notice_ticks: (u32, u32),
+    /// Fighting with no prey, it gives up with a chance of one in this a tick.
+    pub give_up_one_in: u32,
+    /// Then it stays alert, looking with the wider sight, for this long.
+    pub alerted_ticks: (u32, u32),
+    /// After a hit's reaction with no prey, it stands alert for this long.
+    pub hit_alert_ticks: (u32, u32),
+    pub wander: Wander,
+    /// The walker while it chases, runs or hops.
+    pub chase: Walker,
+    pub swing: Swing,
+    pub hop: Hop,
+    /// After the hop it taunts one time in this many.
+    pub taunt_one_in: u32,
+    pub react: React,
+    /// Its size, at random, against its class's (`grunt_init`).
+    pub size: (f32, f32),
+    pub sequences: Sequences,
+}
+
+/// The game's walker (`walker_set_params`, `walker_steer`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Walker {
+    /// u/s², gathering speed and braking to stop at its point.
+    pub accel: f32,
+    pub speed: f32,
+    /// °/s² and °/s of its turn.
+    pub turn_accel_degrees: f32,
+    pub turn_degrees: f32,
+    /// It moves only once facing its way within this (+0x30).
+    pub facing_degrees: f32,
+    /// It stops this far short of its point (+0x34).
+    pub arrive: f32,
+}
+
+/// Walking round home while calm (state 4).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Wander {
+    /// Each point it walks to is this far from home, a random way.
+    pub near: f32,
+    pub far: f32,
+    /// This near its point it picks another.
+    pub arrived: f32,
+    /// How long it wanders before it stands.
+    pub ticks: (u32, u32),
+    pub walker: Walker,
+    /// Its body turns to the point by this, and it walks the way it faces.
+    pub body_turn_accel_degrees: f32,
+    pub body_turn_degrees: f32,
+}
+
+/// The swing (state 10).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Swing {
+    /// It swings with its prey this near across the ground, within `face_degrees` of its
+    /// facing.
+    pub range: f32,
+    pub face_degrees: f32,
+    /// The ticks of the swing's sequence, after its blend, through which its ball hits.
+    pub hit_ticks: (u32, u32),
+    /// The ball: its radius, and where it is from the feet [placeholder: the game puts it
+    /// on the model's point 1, not read].
+    pub radius: f32,
+    pub ahead: f32,
+    pub height: f32,
+    pub hit: HeroHit,
+}
+
+/// The hop back after the swing (state 0xC).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Hop {
+    /// The ticks of the hop's sequence it moves through.
+    pub ticks: (u32, u32),
+    /// u/s back.
+    pub back_speed: f32,
+    /// How high it hops [the game's height curve is approximated by a jump].
+    pub height: f32,
+}
+
+/// A hit's reaction (`enemy_take_hit`, `enemy_react`, `enemy_react_update`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct React {
+    /// Shares of its most health: a hit of at least `big` is grade 3, of at least `small`
+    /// grade 2, else a flinch (grade 1).
+    pub small: f32,
+    pub big: f32,
+    /// u/s of launch across and up for a kill (grade 4); grade 2 takes half, grade 3 three
+    /// quarters, a flinch none.
+    pub across: f32,
+    pub up: f32,
+    /// u/s² while it rises and as it falls.
+    pub rise_gravity: f32,
+    pub fall_gravity: f32,
+    /// In the air its speed across eases towards `drift` by `drift_ease` u/s², and to 0
+    /// on the ground.
+    pub drift: f32,
+    pub drift_ease: f32,
+}
+
+/// Its class's sequences, and each one's length in ticks (class 0x16BD in Veldin's core).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Sequences {
+    pub stand: u8,
+    pub idle: [u8; 2],
+    pub walk: u8,
+    pub run: u8,
+    pub land: u8,
+    pub hop: u8,
+    pub die: [u8; 2],
+    pub taunt: u8,
+    /// A hit below a kill [placeholder: the class's own reaction table isn't read].
+    pub hit: u8,
+    pub swing: u8,
+    pub ticks: [u32; 13],
+}
+
+impl Sequences {
+    fn length(&self, sequence: u8) -> u32 {
+        self.ticks
+            .get(usize::from(sequence))
+            .copied()
+            .unwrap_or(60)
+            .max(1)
+    }
+}
+
+/// What it does (its +0x20), by the game's numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GruntState {
+    /// 2: holds still until its sequence ends.
+    Stand,
+    /// 4: walks round home.
+    Wander,
+    /// 8: runs at its prey.
+    Chase,
+    /// 10.
+    Swing,
+    /// 0xC: hops back.
+    Hop,
+    /// 0xD.
+    Taunt,
+    /// 0x10: a hit's reaction.
+    React,
+    /// Killed: its death's flight, then the demo's respawn.
+    Dead,
+}
+
+/// What it has noticed (its +0x95).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GruntMode {
+    /// 1.
+    Calm,
+    /// 2: looks with the wider sight until its alert runs out.
+    Alerted,
+    /// 3.
+    Fighting,
+    /// 4: reacting to a hit.
+    Reacting,
+}
+
+/// The grunt's own state beside the shared [`EnemyMotion`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GruntMind {
+    pub state: GruntState,
+    pub mode: GruntMode,
+    /// Ticks in the state, and in the mode.
+    pub state_ticks: u32,
+    pub mode_ticks: u32,
+    /// Its size against its class's.
+    pub size: f32,
+    pub death_sequence: u8,
+    /// Which tick of `search_every` it looks on, and its ticks alive.
+    pub search_phase: u32,
+    pub age: u32,
+    /// The calm wait before chasing, the alert left, and the wander left.
+    pub notice: u32,
+    pub alert: u32,
+    pub wander_left: u32,
+    /// The point it wanders to.
+    pub point: [f32; 3],
+    /// Where it last saw its prey.
+    pub last_seen: [f32; 3],
+    /// The walker's speed along its way, u/s, and its turn, radians/s.
+    pub speed: f32,
+    pub turn: f32,
+    /// The sequence it plays, ticks into it, the blend's ticks left and how many it has
+    /// started, so its looks start a sequence again when it is played again.
+    pub sequence: u8,
+    pub sequence_ticks: u32,
+    pub blend_left: u32,
+    pub plays: u32,
+    /// The hit's grade it reacts to, and the last hit's push (u/s).
+    pub grade: u8,
+    pub push: [f32; 3],
+    /// Off the ground in a hit's flight.
+    pub flying: bool,
+}
+
+impl GruntMind {
+    /// Set up as `grunt_init` does, wandering.
+    pub fn new(rules: &Grunt, enemy: &EnemyMotion, rng: &mut SimRng) -> Self {
+        let size = rng.range_f32(rules.size.0, rules.size.1);
+        let death_sequence = rules.sequences.die[rng.below(2) as usize];
+        let mut mind = Self {
+            state: GruntState::Wander,
+            mode: GruntMode::Calm,
+            state_ticks: 0,
+            mode_ticks: 0,
+            size,
+            death_sequence,
+            search_phase: rng.below(rules.search_every.max(1)),
+            age: 0,
+            notice: 0,
+            alert: 0,
+            wander_left: 0,
+            point: enemy.home.to_array(),
+            last_seen: enemy.home.to_array(),
+            speed: 0.0,
+            turn: 0.0,
+            sequence: rules.sequences.walk,
+            sequence_ticks: 0,
+            blend_left: 0,
+            plays: 0,
+            grade: 0,
+            push: [0.0; 3],
+            flying: false,
+        };
+        mind.enter_mode(GruntMode::Calm);
+        mind
+    }
+
+    /// The shared state its looks and the others read.
+    pub fn shared_state(&self) -> EnemyState {
+        match self.state {
+            GruntState::Stand => EnemyState::Idle,
+            GruntState::Wander => EnemyState::Patrol,
+            GruntState::Chase | GruntState::Hop | GruntState::Taunt => EnemyState::Aggro,
+            GruntState::Swing => EnemyState::Attack,
+            GruntState::React => EnemyState::Hurt,
+            GruntState::Dead => EnemyState::Dead,
+        }
+    }
+
+    fn enter(&mut self, state: GruntState) {
+        self.state = state;
+        self.state_ticks = 0;
+    }
+
+    fn enter_mode(&mut self, mode: GruntMode) {
+        self.mode = mode;
+        self.mode_ticks = 0;
+    }
+
+    /// Plays `sequence` from its start after a blend of `blend` ticks
+    /// (`moby_anim_blend`), unless it already plays it and `again` is false.
+    fn play(&mut self, sequence: u8, blend: u32, again: bool) {
+        if self.sequence == sequence && !again {
+            return;
+        }
+        self.sequence = sequence;
+        self.sequence_ticks = 0;
+        self.blend_left = blend;
+        self.plays += 1;
+    }
+
+    /// Ticks into the sequence, once its blend is done.
+    fn ticks_in_sequence(&self) -> Option<u32> {
+        (self.blend_left == 0).then_some(self.sequence_ticks)
+    }
+}
+
+/// A hit of `damage` pushing it at `push` (u/s), graded against its most health.
+pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f32, push: Vec3) {
+    let Some(mind) = enemy.grunt.as_mut() else {
+        return;
+    };
+    if mind.state == GruntState::Dead {
+        return;
+    }
+    mind.push = push.to_array();
+    let most = def.hitpoints.max(f32::EPSILON);
+    let grade = if damage >= most * rules.react.big {
+        3
+    } else if damage >= most * rules.react.small {
+        2
+    } else {
+        1
+    };
+    // A lesser hit doesn't cut into a reaction still in the air (`enemy_take_hit`).
+    if mind.mode == GruntMode::Reacting && mind.flying && grade <= mind.grade {
+        return;
+    }
+    react(enemy, rules, grade);
+}
+
+/// Its health ran out: the death's sequence and flight, from the last hit's push.
+pub fn killed(enemy: &mut EnemyMotion, rules: &Grunt) {
+    if enemy.grunt.is_none() {
+        return;
+    }
+    react(enemy, rules, 4);
+}
+
+/// Made calm by a gun's affliction (infected, or a duck).
+pub fn calm(enemy: &mut EnemyMotion, rules: &Grunt) {
+    if let Some(mind) = enemy.grunt.as_mut()
+        && mind.state != GruntState::Dead
+    {
+        mind.enter_mode(GruntMode::Calm);
+        mind.enter(GruntState::Wander);
+        mind.play(rules.sequences.walk, 10, false);
+    }
+}
+
+fn react(enemy: &mut EnemyMotion, rules: &Grunt, grade: u8) {
+    let yaw = enemy.yaw;
+    let Some(mind) = enemy.grunt.as_mut() else {
+        return;
+    };
+    let push = Vec3::from_array(mind.push);
+    // The push's way across, or back from its facing without one (`enemy_take_hit`).
+    let away = flat(push).try_normalize().unwrap_or(-facing(yaw));
+    let share = match grade {
+        2 => 0.5,
+        3 => 0.75,
+        4 => 1.0,
+        _ => 0.0,
+    };
+    if share > 0.0 {
+        let across = away * rules.react.across * share;
+        enemy.velocity = Vec3::new(across.x, rules.react.up * share, across.z);
+        enemy.yaw = yaw_of(-away);
+        mind.flying = true;
+        mind.speed = across.length();
+    }
+    mind.grade = grade;
+    let sequence = if grade == 4 {
+        mind.death_sequence
+    } else {
+        rules.sequences.hit
+    };
+    mind.play(sequence, 3, true);
+    if grade == 4 {
+        mind.enter(GruntState::Dead);
+        enemy.state = EnemyState::Dead;
+        enemy.ticks = 0;
+    } else {
+        mind.enter(GruntState::React);
+        mind.enter_mode(GruntMode::Reacting);
+    }
+}
+
+/// One tick of a grunt.
+pub fn step(
+    enemy: &mut EnemyMotion,
+    def: &EnemyDef,
+    rules: &Grunt,
+    around: &Surroundings,
+    rng: &mut SimRng,
+) -> Outcome {
+    let mut outcome = Outcome::default();
+    enemy.infected = enemy.infected.saturating_sub(1);
+    let mut mind = match enemy.grunt.take() {
+        Some(mind) => mind,
+        None => GruntMind::new(rules, enemy, rng),
+    };
+
+    if mind.state == GruntState::Dead {
+        if enemy.ticks == def.death_ticks {
+            outcome.vanished = true;
+        }
+        if enemy.ticks >= def.death_ticks + def.respawn_ticks {
+            brain::respawn(enemy);
+            outcome.respawned = true;
+            return outcome;
+        }
+        if enemy.ticks < def.death_ticks {
+            fly(enemy, &mut mind, def, rules, around);
+        }
+        tick_sequence(&mut mind, rules);
+        enemy.ticks += 1;
+        enemy.grunt = Some(mind);
+        return outcome;
+    }
+
+    if (mind.age + mind.search_phase).is_multiple_of(rules.search_every.max(1)) {
+        search(enemy, &mind, def, rules, around);
+    }
+    let prey = brain::prey(enemy, around);
+    if let Some(prey) = prey {
+        mind.last_seen = prey.feet.to_array();
+    }
+    notice(enemy, &mut mind, rules, prey.is_some(), rng);
+    let state = mind.state;
+    act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+
+    if mind.state == GruntState::React {
+        fly(enemy, &mut mind, def, rules, around);
+    } else {
+        brain::travel(enemy, def, None, around);
+    }
+    tick_sequence(&mut mind, rules);
+    if mind.state == state {
+        mind.state_ticks += 1;
+    }
+    mind.mode_ticks += 1;
+    mind.age += 1;
+    mind.alert = mind.alert.saturating_sub(1);
+
+    let shared = mind.shared_state();
+    if shared != enemy.state {
+        enemy.state = shared;
+        enemy.ticks = 0;
+    } else {
+        enemy.ticks += 1;
+    }
+    enemy.grunt = Some(mind);
+    if enemy.position.y < enemy.home.y - brain::LOST_BELOW {
+        brain::respawn(enemy);
+        outcome.respawned = true;
+    }
+    outcome
+}
+
+/// `enemy_find_target`: the best living prey within its sight of home, by distance plus
+/// distance × the angle off its facing. Infected, it looks for the enemies that aren't;
+/// a duck looks for nothing.
+fn search(
+    enemy: &mut EnemyMotion,
+    mind: &GruntMind,
+    def: &EnemyDef,
+    rules: &Grunt,
+    around: &Surroundings,
+) {
+    let sight = if mind.mode == GruntMode::Calm {
+        rules.calm_sight
+    } else {
+        rules.sight
+    };
+    let eye = enemy.position + Vec3::Y * (def.height * 0.8);
+    let in_reach = |feet: Vec3| {
+        flat(feet - enemy.home).length() <= sight
+            && (feet.y - enemy.position.y).abs() <= rules.sight_height
+    };
+    let score = |at: Vec3| {
+        let distance = at.distance(eye);
+        distance + distance * angle_off(enemy.yaw, flat(at - eye))
+    };
+    enemy.target = None;
+    enemy.foe = None;
+    if enemy.duck {
+        return;
+    }
+    if enemy.infected > 0 {
+        enemy.foe = around
+            .enemies
+            .iter()
+            .filter(|other| other.entity != around.me && other.alive && !other.infected)
+            .filter(|other| in_reach(other.position))
+            .map(|other| (score(other.centre()), other.entity))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, entity)| entity);
+        return;
+    }
+    enemy.target = around
+        .heroes
+        .iter()
+        .filter(|hero| hero.alive && in_reach(hero.position))
+        .map(|hero| (score(around.hero_shape.centre(hero.position)), hero.player))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, player)| player);
+}
+
+/// The sub-mode's rules: when it starts chasing and when it gives up.
+fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, rng: &mut SimRng) {
+    match mind.mode {
+        GruntMode::Calm => {
+            if mind.mode_ticks == 0 {
+                mind.notice = between(rng, rules.notice_ticks);
+            }
+            if prey && !enemy.is_tame() {
+                if mind.notice == 0 {
+                    chase(mind, rules, 10);
+                } else {
+                    mind.notice -= 1;
+                }
+            }
+        }
+        GruntMode::Alerted => {
+            if prey {
+                chase(mind, rules, 10);
+            } else if mind.alert == 0 {
+                mind.enter_mode(GruntMode::Calm);
+            }
+        }
+        GruntMode::Fighting => {
+            if !prey && rng.below(rules.give_up_one_in.max(1)) == 0 {
+                mind.enter_mode(GruntMode::Alerted);
+                mind.alert = between(rng, rules.alerted_ticks);
+                mind.enter(GruntState::Wander);
+                mind.play(rules.sequences.walk, 10, false);
+            }
+        }
+        GruntMode::Reacting => {}
+    }
+}
+
+fn chase(mind: &mut GruntMind, rules: &Grunt, blend: u32) {
+    mind.enter_mode(GruntMode::Fighting);
+    mind.enter(GruntState::Chase);
+    mind.play(rules.sequences.run, blend, false);
+}
+
+/// The state's rules, setting its velocity across the ground for [`brain::travel`].
+#[allow(clippy::too_many_arguments)]
+fn act(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    def: &EnemyDef,
+    rules: &Grunt,
+    around: &Surroundings,
+    rng: &mut SimRng,
+    outcome: &mut Outcome,
+) {
+    let ended = sequence_ends(mind, rules);
+    match mind.state {
+        GruntState::Stand => {
+            brake(enemy, mind, &rules.chase);
+            if ended {
+                wander(mind, rules);
+            }
+        }
+        GruntState::Wander => {
+            if mind.state_ticks == 0 {
+                mind.wander_left = between(rng, rules.wander.ticks);
+                mind.point = wander_point(enemy, rules, rng).to_array();
+            }
+            let mut point = Vec3::from_array(mind.point);
+            if flat(point - enemy.position).length() < rules.wander.arrived {
+                point = wander_point(enemy, rules, rng);
+                mind.point = point.to_array();
+            }
+            let wander = &rules.wander;
+            let goal = yaw_of(flat(point - enemy.position));
+            turn(
+                enemy,
+                mind,
+                goal,
+                wander.body_turn_accel_degrees,
+                wander.body_turn_degrees,
+            );
+            let yaw = enemy.yaw;
+            walk(enemy, mind, &wander.walker, yaw, point);
+            mind.wander_left = mind.wander_left.saturating_sub(1);
+            if mind.wander_left == 0 {
+                mind.enter(GruntState::Stand);
+                let idle = rules.sequences.idle[rng.below(2) as usize];
+                mind.play(idle, 10, false);
+            }
+        }
+        GruntState::Chase => {
+            let walker = &rules.chase;
+            let prey = brain::prey(enemy, around);
+            let to = prey.map_or(Vec3::from_array(mind.last_seen), |prey| prey.feet);
+            let way = flat(to - enemy.position);
+            let goal = if way.length() > 1e-4 {
+                yaw_of(way)
+            } else {
+                enemy.yaw
+            };
+            turn(
+                enemy,
+                mind,
+                goal,
+                walker.turn_accel_degrees,
+                walker.turn_degrees,
+            );
+            walk(enemy, mind, walker, goal, to);
+            let swing = &rules.swing;
+            if let Some(prey) = prey {
+                let near = flat(prey.feet - enemy.position).length() < swing.range;
+                let facing = angle_off(enemy.yaw, way) < swing.face_degrees.to_radians();
+                // A foe it touches it swings at whichever way it faces.
+                let touching = prey.foe
+                    && around
+                        .enemies
+                        .iter()
+                        .find(|other| Some(other.entity) == enemy.foe)
+                        .is_some_and(|other| {
+                            other.distance(enemy.position + Vec3::Y * 0.6)
+                                < def.radius.min(0.6) + 0.6
+                        });
+                if (near && facing) || touching {
+                    mind.enter(GruntState::Swing);
+                    mind.play(rules.sequences.swing, 10, true);
+                    enemy.hit_players = 0;
+                    enemy.hit_foe = false;
+                }
+            }
+        }
+        GruntState::Swing => {
+            brake(enemy, mind, &rules.chase);
+            if let Some(ticks) = mind.ticks_in_sequence()
+                && (rules.swing.hit_ticks.0..=rules.swing.hit_ticks.1).contains(&ticks)
+            {
+                strike(enemy, rules, around, outcome);
+            }
+            if ended {
+                mind.enter(GruntState::Hop);
+                mind.play(rules.sequences.hop, 4, true);
+            }
+        }
+        GruntState::Hop => {
+            let hop = &rules.hop;
+            match mind.ticks_in_sequence() {
+                Some(ticks) if (hop.ticks.0..=hop.ticks.1).contains(&ticks) => {
+                    let back = -enemy.facing() * hop.back_speed;
+                    enemy.velocity = Vec3::new(back.x, enemy.velocity.y, back.z);
+                    mind.speed = 0.0;
+                    if ticks == hop.ticks.0 && enemy.on_ground {
+                        enemy.velocity.y = ops::sqrt(2.0 * around.gravity * hop.height);
+                        enemy.on_ground = false;
+                    }
+                }
+                _ => brake(enemy, mind, &rules.chase),
+            }
+            if ended {
+                if rng.below(rules.taunt_one_in.max(1)) == 0 {
+                    mind.enter(GruntState::Taunt);
+                    mind.play(rules.sequences.taunt, 8, true);
+                } else {
+                    chase(mind, rules, 6);
+                }
+            }
+        }
+        GruntState::Taunt => {
+            brake(enemy, mind, &rules.chase);
+            if ended {
+                chase(mind, rules, 6);
+            }
+        }
+        GruntState::React => {
+            if ended && !mind.flying {
+                let prey = brain::prey(enemy, around).is_some();
+                if prey {
+                    chase(mind, rules, 10);
+                } else {
+                    mind.enter_mode(GruntMode::Alerted);
+                    mind.alert = between(rng, rules.hit_alert_ticks);
+                    mind.enter(GruntState::Stand);
+                    mind.play(rules.sequences.stand, 10, true);
+                }
+            }
+        }
+        GruntState::Dead => {}
+    }
+}
+
+fn wander(mind: &mut GruntMind, rules: &Grunt) {
+    mind.enter(GruntState::Wander);
+    mind.play(rules.sequences.walk, 10, false);
+}
+
+/// A point `near`–`far` from home, a random way (state 4's first tick).
+fn wander_point(enemy: &EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> Vec3 {
+    let yaw = rng.range_f32(0.0, std::f32::consts::TAU);
+    let far = rng.range_f32(rules.wander.near, rules.wander.far);
+    enemy.home + facing(yaw) * far
+}
+
+/// Turns its body towards `goal`, speeding up and easing to a stop (`angle_approach`).
+fn turn(enemy: &mut EnemyMotion, mind: &mut GruntMind, goal: f32, accel: f32, top: f32) {
+    let accel = accel.to_radians();
+    let top = top.to_radians();
+    let left = wrap(goal - enemy.yaw);
+    let wanted = left.signum() * top.min(ops::sqrt(2.0 * accel * left.abs()));
+    mind.turn += (wanted - mind.turn).clamp(-accel * TICK, accel * TICK);
+    let by = mind.turn * TICK;
+    if by.abs() >= left.abs() {
+        enemy.yaw = goal;
+        mind.turn = 0.0;
+    } else {
+        enemy.yaw = wrap(enemy.yaw + by);
+    }
+}
+
+/// The walker's step towards `to` along `way` (`walker_steer`): it moves only once facing
+/// `way` within its tolerance, at a speed it gathers by its acceleration and holds under
+/// what stops it its `arrive` short of the point.
+fn walk(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker, way: f32, to: Vec3) {
+    let facing_way = wrap(way - enemy.yaw).abs() <= walker.facing_degrees.to_radians();
+    let left = (flat(to - enemy.position).length() - walker.arrive).max(0.0);
+    let wanted = if facing_way {
+        walker.speed.min(ops::sqrt(2.0 * walker.accel * left))
+    } else {
+        0.0
+    };
+    mind.speed += (wanted - mind.speed).clamp(-walker.accel * TICK, walker.accel * TICK);
+    let across = facing(way) * mind.speed;
+    enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);
+}
+
+/// Stands, braking by the walker's acceleration (`walker_hold`).
+fn brake(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker) {
+    mind.speed = (mind.speed - walker.accel * TICK).max(0.0);
+    let across = flat(enemy.velocity).normalize_or_zero() * mind.speed;
+    enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);
+    mind.turn = 0.0;
+}
+
+/// The swing's ball: each hero, or its foe, once a swing.
+fn strike(enemy: &mut EnemyMotion, rules: &Grunt, around: &Surroundings, outcome: &mut Outcome) {
+    let swing = &rules.swing;
+    let ball = enemy.position + enemy.facing() * swing.ahead + Vec3::Y * swing.height;
+    let knockback = enemy.facing() * swing.hit.knockback + Vec3::Y * swing.hit.lift;
+    if enemy.infected > 0 || enemy.foe.is_some() {
+        if let Some(foe) = enemy.foe
+            && !enemy.hit_foe
+            && around
+                .enemies
+                .iter()
+                .find(|other| other.entity == foe && other.alive)
+                .is_some_and(|other| other.distance(ball) <= swing.radius)
+        {
+            enemy.hit_foe = true;
+            outcome.foe_hits.push(EnemyStrike {
+                target: foe,
+                by: around.me,
+                damage: swing.hit.damage as f32,
+                push: knockback,
+            });
+        }
+        if enemy.infected > 0 {
+            return;
+        }
+    }
+    for hero in around.heroes.iter().filter(|hero| hero.alive) {
+        let bit = 1u32 << (hero.player % 32);
+        if enemy.hit_players & bit != 0
+            || around.hero_shape.distance(hero.position, ball) > swing.radius
+        {
+            continue;
+        }
+        enemy.hit_players |= bit;
+        outcome.hits.push(HeroStrike {
+            player: hero.player,
+            damage: swing.hit.damage,
+            knockback,
+        });
+    }
+}
+
+/// A hit's flight (`enemy_react_update`): its own gravity rising and falling, its speed
+/// across easing to its drift in the air and to a stop on the ground.
+fn fly(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    def: &EnemyDef,
+    rules: &Grunt,
+    around: &Surroundings,
+) {
+    let react = &rules.react;
+    let across = flat(enemy.velocity);
+    let toward = if enemy.on_ground && !mind.flying {
+        0.0
+    } else {
+        react.drift.min(mind.speed)
+    };
+    mind.speed = if mind.speed > toward {
+        (mind.speed - react.drift_ease * TICK).max(toward)
+    } else {
+        mind.speed
+    };
+    let across = across.normalize_or_zero() * mind.speed;
+    let gravity = if enemy.velocity.y > 0.0 {
+        react.rise_gravity
+    } else {
+        react.fall_gravity
+    };
+    // `travel` takes the demo's gravity off; this leaves the game's.
+    let vy = enemy.velocity.y + (around.gravity - gravity) * TICK;
+    enemy.velocity = Vec3::new(across.x, vy, across.z);
+    let was_flying = mind.flying;
+    brain::travel(enemy, def, None, around);
+    if was_flying && enemy.on_ground && enemy.velocity.y <= 0.0 {
+        mind.flying = false;
+    }
+}
+
+/// Moves its sequence on a tick: a blend holds it at its start until done.
+fn tick_sequence(mind: &mut GruntMind, rules: &Grunt) {
+    if mind.blend_left > 0 {
+        mind.blend_left -= 1;
+        return;
+    }
+    mind.sequence_ticks += 1;
+    if mind.sequence_ticks >= rules.sequences.length(mind.sequence) {
+        mind.sequence_ticks = 0;
+    }
+}
+
+/// Whether the sequence comes round this tick (the moby's +0x60 & 2).
+fn sequence_ends(mind: &GruntMind, rules: &Grunt) -> bool {
+    mind.blend_left == 0 && mind.sequence_ticks + 1 >= rules.sequences.length(mind.sequence)
+}

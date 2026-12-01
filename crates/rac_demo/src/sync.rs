@@ -14,7 +14,7 @@ use rac_hero::{Health, Hero, HeroBody, controller::HeroState};
 use rac_sync::{Authority, Avatar, SyncApp, SyncPatch, SyncPlugin, SyncSession};
 use serde::{Deserialize, Serialize};
 
-use crate::enemy::{Enemy, EnemyBody, brain::EnemyState};
+use crate::enemy::{Enemy, EnemyBody, brain::EnemyState, grunt::GruntMind};
 
 pub(crate) fn plugin(app: &mut App) {
     if !app.is_plugin_added::<SyncPlugin>() {
@@ -86,6 +86,8 @@ struct WireEnemy {
     ticks: u32,
     target: Option<u8>,
     on_ground: bool,
+    /// A UYA class's own state, for those that follow one.
+    grunt: Option<GruntMind>,
 }
 
 impl From<&EnemyBody> for WireEnemy {
@@ -99,6 +101,7 @@ impl From<&EnemyBody> for WireEnemy {
             ticks: motion.ticks,
             target: motion.target.and_then(|player| u8::try_from(player).ok()),
             on_ground: motion.on_ground,
+            grunt: motion.grunt.clone(),
         }
     }
 }
@@ -113,6 +116,7 @@ impl SyncPatch<EnemyBody> for WireEnemy {
         motion.ticks = self.ticks;
         motion.target = self.target.map(usize::from);
         motion.on_ground = self.on_ground;
+        motion.grunt = self.grunt;
     }
 }
 

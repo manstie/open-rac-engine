@@ -15,6 +15,7 @@
 
 pub mod brain;
 pub mod def;
+pub mod grunt;
 mod looks;
 pub mod shot;
 
@@ -27,7 +28,7 @@ use rac_combat::{
 use rac_hero::{AimTarget, CollisionScene, Hero, HeroBody, HeroState, HeroTuning, HurtHero};
 use rac_sim::{
     PreviousSimTransform, RetireExt, RollbackApp, SimId, SimMessageReader, SimRng, SimSet,
-    SimTransform,
+    SimTransform, not_resimulating,
 };
 
 use crate::DemoEntity;
@@ -37,7 +38,7 @@ use brain::{EnemyMotion, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundin
 use def::{Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::EnemyLooks;
+pub use looks::{EnemyLooks, EnemyModel, EnemyModels};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +77,7 @@ pub struct EnemyPlugin;
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Bestiary>()
+            .init_resource::<EnemyModels>()
             .init_resource::<FoeHits>()
             .roll_back_component::<EnemyBody>()
             .roll_back_component::<EnemyShot>()
@@ -89,6 +91,12 @@ impl Plugin for EnemyPlugin {
                     .before(SimSet::Hero),
             )
             .add_systems(FixedUpdate, fade_bursts.in_set(SimSet::Particles))
+            .add_systems(
+                FixedUpdate,
+                looks::play_enemy_rigs
+                    .in_set(SimSet::Particles)
+                    .run_if(not_resimulating),
+            )
             .add_systems(
                 Update,
                 (looks::dress, looks::pose_enemies, looks::shrink_bursts)
@@ -198,7 +206,8 @@ fn run_enemies(
 
     for hit in struck.read() {
         if let Some(&i) = order.get(&hit.target) {
-            brain::struck(&mut enemies[i].3.0, hit.player, hit.push);
+            let def = bestiary.get(enemies[i].2.kind);
+            brain::struck(&mut enemies[i].3.0, def, hit.player, hit.damage, hit.push);
         }
     }
     // Killed by another enemy, or by a hero below.
@@ -207,11 +216,12 @@ fn run_enemies(
         let Some(&i) = order.get(&hit.target) else {
             continue;
         };
-        let (_, _, _, body, hitpoints, ..) = &mut enemies[i];
+        let (_, _, enemy, body, hitpoints, ..) = &mut enemies[i];
         if !body.0.is_alive() || hitpoints.current <= 0.0 {
             continue;
         }
-        brain::struck_by(&mut body.0, hit.by, hit.push);
+        let def = bestiary.get(enemy.kind);
+        brain::struck_by(&mut body.0, def, hit.by, hit.damage, hit.push);
         hitpoints.current = (hitpoints.current - hit.damage).max(0.0);
         if hitpoints.current <= 0.0 {
             fallen.push((i, None));
@@ -223,7 +233,8 @@ fn run_enemies(
         let Some(&i) = order.get(&afflict.target) else {
             continue;
         };
-        brain::afflict(&mut enemies[i].3.0, afflict.affliction);
+        let def = bestiary.get(enemies[i].2.kind);
+        brain::afflict(&mut enemies[i].3.0, def, afflict.affliction);
         if afflict.affliction == Affliction::Frozen {
             frozen.push(i);
         }
@@ -238,7 +249,7 @@ fn run_enemies(
     }));
     for (i, killer) in fallen {
         let (entity, _, enemy, body, ..) = &mut enemies[i];
-        if !brain::killed(&mut body.0) {
+        if !brain::killed(&mut body.0, bestiary.get(enemy.kind)) {
             continue;
         }
         // Out of reach of the wrench, guns and lock-on until it comes back.

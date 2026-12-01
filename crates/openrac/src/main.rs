@@ -14,6 +14,7 @@
 mod camera;
 mod coop;
 mod discs;
+mod enemy_models;
 mod flow;
 mod fx_textures;
 mod gun_models;
@@ -275,6 +276,7 @@ fn main() -> Result<AppExit> {
         .insert_resource(shot_models::DiscShots(read.shots))
         .insert_resource(shot_models::DiscEffectModels(read.effect_models))
         .insert_resource(shot_models::DiscRopeModels(read.rope_models))
+        .insert_resource(enemy_models::DiscEnemies(read.enemies))
         .insert_resource(read.effect_textures)
         .insert_resource(read.screen_parts)
         .insert_resource(read.vendor_art)
@@ -287,6 +289,7 @@ fn main() -> Result<AppExit> {
                 shot_models::register_disc_shots,
                 shot_models::register_disc_effect_models,
                 shot_models::register_disc_rope_models,
+                enemy_models::register_disc_enemies,
             ),
         )
         // After the HUD has painted its placeholders.
@@ -346,6 +349,7 @@ struct FromDisc {
     shots: Vec<shot_models::DiscShot>,
     effect_models: Vec<shot_models::DiscEffectModel>,
     rope_models: Vec<shot_models::DiscEffectModel>,
+    enemies: Vec<enemy_models::DiscEnemy>,
     effect_textures: fx_textures::DiscEffectTextures,
     gun_sounds: Option<gun_sounds::DiscGunSounds>,
     /// The vendor's frame; empty for the demo's own.
@@ -521,6 +525,19 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
             ),
         }
     }
+    let mut enemies = Vec::new();
+    for (enemy, (kind, class)) in enemy_models::import(&core)
+        .into_iter()
+        .zip(enemy_models::UYA_ENEMY_CLASSES)
+    {
+        match enemy {
+            Ok(enemy) => enemies.push(enemy),
+            Err(error) => warn!(
+                "couldn't read the {kind:?}'s class {class:#x} from {}: {error}",
+                path.display()
+            ),
+        }
+    }
     FromDisc {
         animations,
         models,
@@ -528,6 +545,7 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         shots,
         effect_models,
         rope_models,
+        enemies,
         effect_textures,
         gun_sounds,
         screen_parts,
@@ -674,6 +692,8 @@ mod disc_tests {
             shot_models::UYA_EFFECT_CLASSES.len()
         );
         assert_eq!(ntsc.rope_models.len(), shot_models::UYA_ROPE_CLASSES.len());
+        assert_eq!(ntsc.enemies.len(), enemy_models::UYA_ENEMY_CLASSES.len());
+        assert!(ntsc.enemies == pal.enemies, "the enemies' models differ");
         assert!(!ntsc.effect_textures.effects.is_empty());
         // Not `assert_eq!`: a difference would print every vertex of both.
         assert!(ntsc.animations == pal.animations, "the animations differ");

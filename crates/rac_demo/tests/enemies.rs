@@ -306,7 +306,7 @@ fn a_hit_cuts_off_its_attack_and_turns_it_on_the_attacker() {
         tick(&mut enemy, def, &heroes, &world, &mut rng);
     }
     assert_eq!(enemy.target, Some(0));
-    brain::struck(&mut enemy, 1, Vec3::new(0.0, 0.0, -4.0));
+    brain::struck(&mut enemy, def, 1, 1.0, Vec3::new(0.0, 0.0, -4.0));
     assert_eq!(enemy.state, EnemyState::Hurt);
     assert_eq!(enemy.target, Some(1));
     let start = enemy.position;
@@ -333,9 +333,9 @@ fn killed_it_lies_dead_then_vanishes_then_comes_back_at_home() {
     let home = Vec3::new(2.0, 0.0, 1.0);
     let mut enemy = EnemyMotion::new(home, 1.0, Vec::new());
     enemy.position = Vec3::new(5.0, 0.0, 5.0);
-    assert!(brain::killed(&mut enemy));
-    assert!(!brain::killed(&mut enemy));
-    brain::struck(&mut enemy, 0, Vec3::X);
+    assert!(brain::killed(&mut enemy, def));
+    assert!(!brain::killed(&mut enemy, def));
+    brain::struck(&mut enemy, def, 0, 1.0, Vec3::X);
     assert_eq!(enemy.state, EnemyState::Dead);
     let mut vanished = None;
     let mut respawned = None;
@@ -504,7 +504,7 @@ fn an_infected_charger_leaves_the_hero_for_another_enemy_until_its_infection_end
     tick(&mut enemy, def, &heroes, &world, &mut rng);
     assert_eq!(enemy.target, Some(0));
 
-    brain::afflict(&mut enemy, Affliction::Infected { ticks: 400 });
+    brain::afflict(&mut enemy, def, Affliction::Infected { ticks: 400 });
     let other = other_at(def, Vec3::new(0.0, 0.0, -6.0), false);
     let mut struck = Vec::new();
     for t in 0..399 {
@@ -544,7 +544,7 @@ fn an_enemy_an_infected_one_hits_fights_back_until_the_infection_ends() {
     let world = open();
     let mut rng = SimRng::default();
     let mut enemy = standing();
-    brain::struck_by(&mut enemy, OTHER, Vec3::new(0.0, 0.0, 3.0));
+    brain::struck_by(&mut enemy, def, OTHER, 1.0, Vec3::new(0.0, 0.0, 3.0));
     assert_eq!(enemy.foe, Some(OTHER));
     assert_eq!(enemy.state, EnemyState::Hurt);
 
@@ -569,8 +569,8 @@ fn an_enemy_an_infected_one_hits_fights_back_until_the_infection_ends() {
 
     // A tame enemy only reels.
     let mut tame = standing();
-    brain::afflict(&mut tame, Affliction::Infected { ticks: 60 });
-    brain::struck_by(&mut tame, OTHER, Vec3::ZERO);
+    brain::afflict(&mut tame, def, Affliction::Infected { ticks: 60 });
+    brain::struck_by(&mut tame, def, OTHER, 1.0, Vec3::ZERO);
     assert_eq!((tame.foe, tame.state), (None, EnemyState::Hurt));
 }
 
@@ -581,7 +581,7 @@ fn an_infected_shooters_shots_are_fired_at_its_foe() {
     let world = open();
     let mut rng = SimRng::default();
     let mut enemy = standing();
-    brain::afflict(&mut enemy, Affliction::Infected { ticks: 600 });
+    brain::afflict(&mut enemy, def, Affliction::Infected { ticks: 600 });
     let heroes = [hero(0, 0.0, -3.0)];
     let other = other_at(&bestiary.charger, Vec3::new(0.0, 0.0, -9.0), false);
     let shots: Vec<_> = (0..300)

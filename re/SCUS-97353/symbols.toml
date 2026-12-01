@@ -6376,3 +6376,153 @@ address = 0x001A4D00
 kind = "data"
 confidence = "high"
 note = "Hero+0x140, written by hero_move_step (0x4ED0AC-0x4ED11C) after the hero's own move: the intended velocity's direction at the length of its part along the motion he got (at least 0). The crouch's entry (state 4 in hero_change_state) starts the speed at its length across, at most 0.11667; verified on three crouches in the UYA NTSC traces."
+
+# Veldin's grunt (class 5821, 0x16BD) and the shared enemy code it uses (PLAN RE.11;
+# docs/research/enemies.md). Read in Ghidra from Veldin's image, 2026-11-30.
+
+[[symbol]]
+name = "grunt_update"
+address = 0x0034FC70
+kind = "function"
+confidence = "high"
+note = "Class 0x16BD's update (the moby's +0x64): its sub-mode rules (+0x95: waiting, calm, alerted, fighting, a gun's effect, hidden, watching), then its state's (+0x20: stand, wander, chase, swing, hop, taunt, thrown, land, ...). enemies.md, 'Class 5821'."
+
+[[symbol]]
+name = "grunt_pre_update"
+address = 0x00351E18
+kind = "function"
+confidence = "medium"
+note = "Runs grunt_init on the first frame; nothing outside 2-1021 u; the health block and death; the target search every 8th frame with pvar +0x2D4 (calm) or +0x2DC as the range."
+
+[[symbol]]
+name = "grunt_init"
+address = 0x00352328
+kind = "function"
+confidence = "high"
+note = "A grunt's set-up: size 1.25-1.5 x the class's, home where it stands, the walker (0.00333, 0.0667, 0.00349, 0.105), health 1 if none, and the start: hidden (state 0x12), waiting (1), wandering (4) or standing (2)."
+
+[[symbol]]
+name = "grunt_post_update"
+address = 0x00352AA8
+kind = "function"
+confidence = "medium"
+note = "Ticks pvar timers +0x2E0 and +0x2E4, counts the frames in the state, runs the ground and gravity step (0x44EB78)."
+
+[[symbol]]
+name = "grunt_on_death"
+address = 0x00352978
+kind = "function"
+confidence = "medium"
+note = "moby_killed unless pvar +0x47C; on levels 4, 0xC and 0x12 counts kills toward an event (0x456960)."
+
+[[symbol]]
+name = "grunt_alert_group"
+address = 0x00352B58
+kind = "function"
+confidence = "medium"
+note = "On a death: every grunt of the moby's group (+0x21) gets pvar +0x2E8 = 1 (alerted), every 0x16E4 or 0x16E5 pvar +0x2F8 = 1."
+
+[[symbol]]
+name = "grunt_drop_out"
+address = 0x00352F40
+kind = "function"
+confidence = "medium"
+note = "(yaw, moby, point): places it, launches it at 0.133 u/frame forward and 0.1 +- 0.03 up at 0.75 of its size, state 0x13 (thrown), sub-mode 6."
+
+[[symbol]]
+name = "grunt_remove"
+address = 0x00352C58
+kind = "function"
+confidence = "medium"
+note = "The death list's callback: frees it (moby_remove), hides it for a respawn (state 0x12, sub-mode 7) with pvar +0x47C, or hands it to its spawner (class 0x19E1)."
+
+[[symbol]]
+name = "grunt_sees_decoy"
+address = 0x00353280
+kind = "function"
+confidence = "medium"
+note = "True when the moby given is class 0x173B, within 5 u and in its sequence 0x12: the grunt turns to watch it (states 0x15-0x17)."
+
+[[symbol]]
+name = "moby_state_first"
+address = 0x00452EC8
+kind = "function"
+confidence = "high"
+note = "True on a state's first frame (sets +0xBE & 1)."
+
+[[symbol]]
+name = "moby_sub_first"
+address = 0x00452EF0
+kind = "function"
+confidence = "high"
+note = "True on a sub-mode's first frame (sets +0xBE & 2)."
+
+[[symbol]]
+name = "rand_below"
+address = 0x00440848
+kind = "function"
+confidence = "high"
+note = "(n): a random int 0 to n-1, from 0x13D3E0 as rand_int."
+
+[[symbol]]
+name = "ball_damage_at_point"
+address = 0x00443790
+kind = "function"
+confidence = "medium"
+note = "(radius, damage, push, moby, point, ...): ball_damage_pushed centred on the moby's model point (moby_point_position). The grunt's swing: 0.5, pvar +0x44, 0.75, point 1."
+
+[[symbol]]
+name = "enemy_health_update"
+address = 0x0044F5E8
+kind = "function"
+confidence = "low"
+note = "(moby, health block, 0): each frame for an enemy's health block (grunt pvar +0x30): sparks as it falls, a slow loss after 300 frames of some state; not read through."
+
+[[symbol]]
+name = "enemy_effects_update"
+address = 0x00451078
+kind = "function"
+confidence = "low"
+note = "(moby, block): a gun's effect on an enemy (grunt pvar +0x160), kinds 1-4 each run by its own function; returns 1 to die, 2 when it ends."
+
+[[symbol]]
+name = "death_list_add"
+address = 0x003154D8
+kind = "function"
+confidence = "medium"
+note = "(moby, kind, callback): stops it and adds it to the shared death list (0x271BC0, up to 64), which runs the death effect and then the callback (moby_remove when none)."
+
+[[symbol]]
+name = "walker_hold"
+address = 0x00457708
+kind = "function"
+confidence = "high"
+note = "(yaw, moby): walker_step toward its own place, so it stands and turns to the yaw."
+
+[[symbol]]
+name = "walker_push"
+address = 0x00457728
+kind = "function"
+confidence = "medium"
+note = "(moby, velocity): moves the walker by a given velocity a frame instead of toward a point."
+
+[[symbol]]
+name = "walker_steer"
+address = 0x004577D0
+kind = "function"
+confidence = "medium"
+note = "The walker's steering: turns (angle_approach with its turn acceleration and top turn), moves only once facing within +0x30, its speed held under sqrt(2 x distance x acceleration) so it stops at the point, gravity +0x2C."
+
+[[symbol]]
+name = "enemy_react"
+address = 0x004503F8
+kind = "function"
+confidence = "medium"
+note = "(moby, reaction block, push, grade, sequence or -1): starts a hit reaction: the block's state (+0x10) and sub-mode (+0x48), the grade's sequence, and a launch of (push across x +0x1C, push up x +0x20), halved for grade 2, x0.75 for 3, x1.5 for 5."
+
+[[symbol]]
+name = "enemy_react_update"
+address = 0x00451430
+kind = "function"
+confidence = "low"
+note = "A hit reaction's flight a frame: rise slowed by block +0x24, fall by +0x28, speed across eased by +0x2C, the sequence timed to the landing, a short slide; returns 1 to die, 2 when over. Read to 0x4518A0."

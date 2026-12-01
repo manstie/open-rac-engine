@@ -36,7 +36,10 @@ use rac_sim::{SimMessageReader, SimSet, SimTick, SimTransform, not_resimulating}
 
 pub use drops::PickupLooks;
 pub use enemy::def::{Bestiary, EnemyKind};
-pub use enemy::{Enemy, EnemyBody, EnemyLooks, EnemyPlugin, EnemyShot, FoeHits, enemy_bundle};
+pub use enemy::{
+    Enemy, EnemyBody, EnemyLooks, EnemyModel, EnemyModels, EnemyPlugin, EnemyShot, FoeHits,
+    enemy_bundle,
+};
 pub use guns::{DemoGunLevel, ShotModel, ShotModels, ShotSkeleton, demo_arsenal};
 pub use hud::{HudLayout, HudPlugin, PlayerHud, spawn_hud};
 pub use level::{

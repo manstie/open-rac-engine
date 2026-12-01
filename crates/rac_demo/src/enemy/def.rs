@@ -4,6 +4,8 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+pub use super::grunt::Grunt;
+
 /// The bundled definitions.
 pub const ENEMIES_RON: &str = include_str!("../../assets/enemies.ron");
 
@@ -14,6 +16,8 @@ pub enum EnemyKind {
     Charger,
     /// Keeps its distance and shoots.
     Shooter,
+    /// UYA's class 5821, Veldin's grunt ([`super::grunt`]).
+    Grunt,
 }
 
 /// Every archetype's definition.
@@ -23,6 +27,7 @@ pub struct Bestiary {
     pub gravity: f32,
     pub charger: EnemyDef,
     pub shooter: EnemyDef,
+    pub grunt: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +43,7 @@ impl Bestiary {
         match kind {
             EnemyKind::Charger => &self.charger,
             EnemyKind::Shooter => &self.shooter,
+            EnemyKind::Grunt => &self.grunt,
         }
     }
 }
@@ -103,6 +109,9 @@ pub enum Attack {
     Lunge(Lunge),
     /// Keeps its distance, aims and fires: the ranged shooter.
     Shoot(Shoot),
+    /// A UYA class's whole behaviour, its own code's: the grunt. Of the definition's other
+    /// numbers it reads its body, health, XP, death and drops, not `senses` or `moves`.
+    Grunt(Grunt),
 }
 
 /// An attack's wind-up, its strike (a lunge or the shots) and its recovery, back to back.
@@ -188,6 +197,7 @@ mod tests {
         let bestiary = Bestiary::default();
         assert!(matches!(bestiary.charger.attack, Attack::Lunge(_)));
         assert!(matches!(bestiary.shooter.attack, Attack::Shoot(_)));
+        assert!(matches!(bestiary.grunt.attack, Attack::Grunt(_)));
     }
 
     #[test]

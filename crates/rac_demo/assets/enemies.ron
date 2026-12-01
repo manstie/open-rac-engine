@@ -86,4 +86,83 @@
         respawn_ticks: 600,
         drops: (bolts: (3, 5), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1),
     ),
+    // UYA's class 5821, Veldin's grunt (docs/research/enemies.md, "Class 5821"), by its
+    // code [code]: the game's numbers a frame × 60, a frame² × 3600. Its own rules are in
+    // `attack`; `senses`, `moves` and `hurt_ticks` are the archetypes' and unread here.
+    grunt: (
+        // Its mesh is 0.83 u tall at its class's scale, drawn 1.25–1.5 times that.
+        radius: 0.5,
+        height: 1.15,
+        hitpoints: 1.0, // pvar +0x30 on Veldin
+        kill_xp: 30, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 1.5, run_speed: 4.0, accel: 12.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2D4
+            sight: 32.0, // +0x2DC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 40),
+            give_up_one_in: 30,
+            alerted_ticks: (780, 900),
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 2.0,
+                far: 6.0,
+                arrived: 0.75,
+                ticks: (300, 530),
+                // walker_set_params(0.00153, 0.025, 0.00126, 0.105)
+                walker: (accel: 5.5, speed: 1.5, turn_accel_degrees: 260.0, turn_degrees: 360.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00126, 0.0291)
+                body_turn_accel_degrees: 260.0,
+                body_turn_degrees: 100.0,
+            ),
+            // walker_set_params(0.00333, 0.0667, 0.00698, 0.209)
+            chase: (accel: 12.0, speed: 4.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (
+                range: 1.0,
+                face_degrees: 25.0,
+                // Frames 6 to 10 of sequence 12, two ticks a frame.
+                hit_ticks: (12, 20),
+                radius: 0.5,
+                ahead: 0.6, // [placeholder: its point 1]
+                height: 0.8, // [placeholder]
+                // The hero takes at most 7 u/s from a hit (hero-controller.md, "Getting hit").
+                hit: (damage: 1, knockback: 7.0, lift: 3.0), // pvar +0x44; the push [placeholder]
+            ),
+            // Frames 2 to 18 of sequence 6, back at 0.0844 u a frame.
+            hop: (ticks: (4, 36), back_speed: 5.06, height: 1.0),
+            taunt_one_in: 10,
+            // The reaction block, pvar +0x160.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0, // +0x1C, 0.25 u a frame
+                up: 1.0, // +0x20, 0.0167
+                rise_gravity: 25.0, // +0x24, 0.00694
+                fall_gravity: 35.0, // +0x28, 0.00972
+                drift: 2.0, // 0.0333
+                drift_ease: 2.0, // +0x2C, 0.000556
+            ),
+            size: (1.25, 1.5),
+            // Class 0x16BD's 13 sequences and their ticks (openrac-tool moby --sequences).
+            sequences: (
+                stand: 0,
+                idle: (1, 2),
+                walk: 3,
+                run: 4,
+                land: 5,
+                hop: 6,
+                die: (7, 8),
+                taunt: 9,
+                hit: 10, // [placeholder]
+                swing: 12,
+                ticks: (82, 184, 180, 72, 72, 60, 62, 60, 60, 60, 60, 20, 40),
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 63, // its death's 3-tick blend and 60-tick sequence
+        respawn_ticks: 600, // the demo's: Veldin's grunts don't come back
+        drops: (bolts: (3, 5), bolt_value: 5, nanotech_chance: 0.25, nanotech: 1), // [placeholder]
+    ),
 )

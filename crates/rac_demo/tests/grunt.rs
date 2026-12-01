@@ -1,0 +1,253 @@
+//! UYA's class 5821, Veldin's grunt (PLAN.md P1.22; `docs/research/enemies.md`), driven
+//! through the pure step on synthetic ground: its wander, its notice and chase at the
+//! game's speeds, the swing's timing, the hop back, a hit's grade and the death's flight.
+
+use bevy::prelude::*;
+use rac_demo::Bestiary;
+use rac_demo::enemy::brain::{self, EnemyMotion, EnemyState, HeroShape, HeroView, Surroundings};
+use rac_demo::enemy::def::{Attack, EnemyDef, Grunt};
+use rac_demo::enemy::grunt::{GruntMode, GruntState};
+use rac_hero::{BodyPlacement, Collider, ParryWorld};
+use rac_sim::SimRng;
+
+const SHAPE: HeroShape = HeroShape {
+    radius: 0.45,
+    bottom: 0.5,
+    top: 1.05,
+};
+const ME: Entity = Entity::from_raw_u32(1).unwrap();
+
+fn open() -> ParryWorld {
+    ParryWorld::new(&[BodyPlacement::fixed(
+        Collider::Cuboid {
+            half_extents: Vec3::new(80.0, 0.5, 80.0),
+        },
+        Vec3::new(0.0, -0.5, 0.0),
+        Quat::IDENTITY,
+    )])
+}
+
+fn hero(x: f32, z: f32) -> HeroView {
+    HeroView {
+        player: 0,
+        position: Vec3::new(x, 0.0, z),
+        alive: true,
+    }
+}
+
+fn grunt() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().grunt;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the grunt follows its class's rules");
+    };
+    (def, rules)
+}
+
+fn tick(
+    enemy: &mut EnemyMotion,
+    def: &EnemyDef,
+    heroes: &[HeroView],
+    world: &ParryWorld,
+    rng: &mut SimRng,
+) -> brain::Outcome {
+    let around = Surroundings {
+        heroes,
+        hero_shape: SHAPE,
+        me: ME,
+        enemies: &[],
+        gravity: 30.0,
+        world,
+    };
+    brain::step(enemy, def, &around, rng)
+}
+
+fn state(enemy: &EnemyMotion) -> GruntState {
+    enemy.grunt.as_ref().unwrap().state
+}
+
+#[test]
+fn alone_it_wanders_near_home_at_a_walk_then_stands_in_an_idle() {
+    let (def, rules) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let mut fastest: f32 = 0.0;
+    let mut stood = None;
+    for t in 0..700 {
+        let before = enemy.position;
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+        fastest = fastest.max(before.distance(enemy.position) * 60.0);
+        assert!(enemy.position.length() < rules.wander.far + 1.0, "{t}");
+        if state(&enemy) == GruntState::Stand {
+            stood = Some(t);
+            break;
+        }
+    }
+    let stood = stood.expect("it stands after its wander");
+    assert!((300..=531).contains(&stood), "{stood}");
+    assert!(fastest <= rules.wander.walker.speed + 0.01, "{fastest}");
+    assert!(fastest > 1.0, "{fastest}");
+    let mind = enemy.grunt.as_ref().unwrap();
+    assert!(rules.sequences.idle.contains(&mind.sequence));
+    assert_eq!(enemy.state, EnemyState::Idle);
+}
+
+#[test]
+fn calm_it_sees_only_within_its_calm_sight_of_home_and_waits_before_chasing() {
+    let (def, rules) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let far = [hero(0.0, -(rules.calm_sight + 2.0))];
+    for _ in 0..200 {
+        tick(&mut enemy, &def, &far, &world, &mut rng);
+        assert_eq!(enemy.grunt.as_ref().unwrap().mode, GruntMode::Calm);
+    }
+    let near = [hero(0.0, -10.0)];
+    let mut chased = None;
+    for t in 0..80 {
+        tick(&mut enemy, &def, &near, &world, &mut rng);
+        if state(&enemy) == GruntState::Chase {
+            chased = Some(t);
+            break;
+        }
+    }
+    // A search every 8 ticks, then 0–40 ticks of noticing.
+    let chased = chased.expect("it chases");
+    assert!(chased <= 8 + 41, "{chased}");
+    assert_eq!(enemy.state, EnemyState::Aggro);
+    assert_eq!(enemy.target, Some(0));
+}
+
+#[test]
+fn it_runs_at_the_game_speed_swings_once_on_its_frames_and_hops_back() {
+    let (def, rules) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -12.0)];
+    let mut fastest: f32 = 0.0;
+    let mut swung = None;
+    for t in 0..600 {
+        let before = enemy.position;
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        fastest = fastest.max(before.distance(enemy.position) * 60.0);
+        if state(&enemy) == GruntState::Swing {
+            swung = Some(t);
+            break;
+        }
+    }
+    swung.expect("it reaches the hero and swings");
+    assert!(fastest <= rules.chase.speed + 0.01, "{fastest}");
+    assert!(fastest > 3.5, "{fastest}");
+    assert!(
+        enemy.position.distance(heroes[0].position) < rules.swing.range + 0.05,
+        "{}",
+        enemy.position
+    );
+
+    // The swing's blend, then its hit through ticks 12 to 20 of its sequence.
+    let mut hits = Vec::new();
+    let mut t = 1;
+    while state(&enemy) == GruntState::Swing {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        if !outcome.hits.is_empty() {
+            hits.push(t);
+        }
+        t += 1;
+        assert!(t < 200);
+    }
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    let blend = 10;
+    assert!(
+        (blend + rules.swing.hit_ticks.0..=blend + rules.swing.hit_ticks.1 + 1).contains(&hits[0]),
+        "{hits:?}"
+    );
+    assert_eq!(state(&enemy), GruntState::Hop);
+
+    // It hops back, away from the hero, and off the ground.
+    let start = enemy.position.distance(heroes[0].position);
+    let mut highest: f32 = 0.0;
+    while state(&enemy) == GruntState::Hop {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        highest = highest.max(enemy.position.y);
+    }
+    let gone = enemy.position.distance(heroes[0].position) - start;
+    assert!(gone > 1.0, "{gone}");
+    assert!((0.5..1.2).contains(&highest), "{highest}");
+    assert!(matches!(
+        state(&enemy),
+        GruntState::Chase | GruntState::Taunt
+    ));
+}
+
+#[test]
+fn a_kill_throws_it_away_from_the_push_in_a_death_sequence_and_it_comes_back() {
+    let (def, rules) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    tick(&mut enemy, &def, &[], &world, &mut rng);
+    brain::struck(&mut enemy, &def, 0, 1.0, Vec3::new(4.0, 0.0, 0.0));
+    assert!(brain::killed(&mut enemy, &def));
+    let mind = enemy.grunt.as_ref().unwrap();
+    assert!(rules.sequences.die.contains(&mind.sequence));
+    assert_eq!(
+        (mind.state, enemy.state),
+        (GruntState::Dead, EnemyState::Dead)
+    );
+    assert!((enemy.velocity.x - rules.react.across).abs() < 1e-4);
+    let mut vanished = false;
+    let mut respawned = false;
+    for _ in 0..def.death_ticks + def.respawn_ticks + 2 {
+        let outcome = tick(&mut enemy, &def, &[], &world, &mut rng);
+        vanished |= outcome.vanished;
+        if outcome.respawned {
+            respawned = true;
+            break;
+        }
+        if !vanished {
+            assert!(enemy.position.x > 0.0);
+        }
+    }
+    assert!(vanished && respawned);
+    assert_eq!(enemy.position, Vec3::ZERO);
+    assert!(enemy.grunt.is_none(), "set up again on its next tick");
+}
+
+#[test]
+fn a_light_hit_is_a_flinch_without_a_launch_and_it_turns_on_the_hitter() {
+    let (def, rules) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    tick(&mut enemy, &def, &[], &world, &mut rng);
+    // Under 0.2 of its most health.
+    brain::struck(&mut enemy, &def, 0, 0.1, Vec3::new(5.0, 0.0, 0.0));
+    let mind = enemy.grunt.as_ref().unwrap();
+    assert_eq!((mind.state, mind.grade), (GruntState::React, 1));
+    assert_eq!(enemy.target, Some(0));
+    let heroes = [hero(0.0, -5.0)];
+    let mut chased = false;
+    for _ in 0..rules.sequences.ticks[usize::from(rules.sequences.hit)] + 10 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        chased |= state(&enemy) == GruntState::Chase;
+    }
+    assert!(chased);
+}
+
+#[test]
+fn two_runs_from_the_same_seed_are_the_same() {
+    let (def, _) = grunt();
+    let world = open();
+    let heroes = [hero(3.0, -9.0)];
+    let run = || {
+        let mut rng = SimRng::default();
+        let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+        for _ in 0..900 {
+            tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        }
+        enemy
+    };
+    assert_eq!(run(), run());
+}

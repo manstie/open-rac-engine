@@ -28,6 +28,7 @@ use std::f32::consts::{PI, TAU};
 use rac_combat::Affliction;
 
 use super::def::{Attack, EnemyDef, HeroHit, Shoot};
+use super::grunt;
 use super::shot::ShotMotion;
 
 /// Seconds per tick.
@@ -45,7 +46,7 @@ const ARRIVED: f32 = 0.5;
 /// u/s of push apart for each u it overlaps another body.
 const CROWD_PUSH: f32 = 8.0;
 /// Falling this far below home puts it back there.
-const LOST_BELOW: f32 = 20.0;
+pub(super) const LOST_BELOW: f32 = 20.0;
 /// The charger stops running at this share of its lunge's range, so it doesn't run into
 /// the hero while turning to him.
 const CLOSE_ENOUGH: f32 = 0.75;
@@ -108,6 +109,8 @@ pub struct EnemyMotion {
     pub infected: u32,
     /// The Qwack-O-Ray made it a duck.
     pub duck: bool,
+    /// A UYA class's own state, for the enemies that follow one ([`super::grunt`]).
+    pub grunt: Option<super::grunt::GruntMind>,
 }
 
 impl EnemyMotion {
@@ -135,6 +138,7 @@ impl EnemyMotion {
             on_ground: true,
             infected: 0,
             duck: false,
+            grunt: None,
         }
     }
 
@@ -308,9 +312,9 @@ pub struct Outcome {
     pub respawned: bool,
 }
 
-/// A hit from `player`, pushing it at `push` (u/s): it reels and, unless it is tame, turns
-/// on him.
-pub fn struck(enemy: &mut EnemyMotion, player: usize, push: Vec3) {
+/// A hit of `damage` from `player`, pushing it at `push` (u/s): it reels and, unless it
+/// is tame, turns on him.
+pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, player: usize, damage: f32, push: Vec3) {
     if !enemy.is_alive() {
         return;
     }
@@ -319,11 +323,11 @@ pub fn struck(enemy: &mut EnemyMotion, player: usize, push: Vec3) {
         enemy.foe = None;
         enemy.calm = 0;
     }
-    reel(enemy, push);
+    reel(enemy, def, damage, push);
 }
 
-/// A hit from the enemy `by`: it reels and, unless it is tame, fights that one.
-pub fn struck_by(enemy: &mut EnemyMotion, by: Entity, push: Vec3) {
+/// A hit of `damage` from the enemy `by`: it reels and, unless it is tame, fights that one.
+pub fn struck_by(enemy: &mut EnemyMotion, def: &EnemyDef, by: Entity, damage: f32, push: Vec3) {
     if !enemy.is_alive() {
         return;
     }
@@ -331,10 +335,14 @@ pub fn struck_by(enemy: &mut EnemyMotion, by: Entity, push: Vec3) {
         enemy.foe = Some(by);
         enemy.calm = 0;
     }
-    reel(enemy, push);
+    reel(enemy, def, damage, push);
 }
 
-fn reel(enemy: &mut EnemyMotion, push: Vec3) {
+fn reel(enemy: &mut EnemyMotion, def: &EnemyDef, damage: f32, push: Vec3) {
+    if let Attack::Grunt(rules) = &def.attack {
+        grunt::struck(enemy, def, rules, damage, push);
+        return;
+    }
     enemy.velocity = Vec3::new(push.x, enemy.velocity.y, push.z);
     enemy.enter(EnemyState::Hurt);
 }
@@ -342,7 +350,7 @@ fn reel(enemy: &mut EnemyMotion, push: Vec3) {
 /// A gun's affliction: infected for a while or a duck, it drops the hero or enemy it was
 /// after.
 /// Swallowed or sucked in, it is killed as by any other hit.
-pub fn afflict(enemy: &mut EnemyMotion, affliction: Affliction) {
+pub fn afflict(enemy: &mut EnemyMotion, def: &EnemyDef, affliction: Affliction) {
     if !enemy.is_alive() {
         return;
     }
@@ -353,6 +361,10 @@ pub fn afflict(enemy: &mut EnemyMotion, affliction: Affliction) {
     }
     enemy.target = None;
     enemy.foe = None;
+    if let Attack::Grunt(rules) = &def.attack {
+        grunt::calm(enemy, rules);
+        return;
+    }
     if matches!(enemy.state, EnemyState::Aggro | EnemyState::Attack) {
         enemy.enter(EnemyState::Patrol);
     }
@@ -360,13 +372,16 @@ pub fn afflict(enemy: &mut EnemyMotion, affliction: Affliction) {
 
 /// Its hit points ran out: it dies where it stands, keeping the last hit's push. Returns
 /// whether it was alive.
-pub fn killed(enemy: &mut EnemyMotion) -> bool {
+pub fn killed(enemy: &mut EnemyMotion, def: &EnemyDef) -> bool {
     if !enemy.is_alive() {
         return false;
     }
     enemy.target = None;
     enemy.foe = None;
     enemy.enter(EnemyState::Dead);
+    if let Attack::Grunt(rules) = &def.attack {
+        grunt::killed(enemy, rules);
+    }
     true
 }
 
@@ -379,6 +394,12 @@ pub fn phases(def: &EnemyDef) -> (u32, u32, u32) {
             shoot.shot_every.max(1) * shoot.shots.saturating_sub(1) + 1,
             shoot.recover_ticks,
         ),
+        // Its swing's blend, then the sequence to its hit and through it.
+        Attack::Grunt(grunt) => {
+            let (from, to) = grunt.swing.hit_ticks;
+            let length = grunt.sequences.ticks[usize::from(grunt.sequences.swing) % 13];
+            (10 + from, to + 1 - from, length.saturating_sub(to + 1))
+        }
     }
 }
 
@@ -389,6 +410,9 @@ pub fn step(
     around: &Surroundings,
     rng: &mut SimRng,
 ) -> Outcome {
+    if let Attack::Grunt(rules) = &def.attack {
+        return grunt::step(enemy, def, rules, around, rng);
+    }
     let mut outcome = Outcome::default();
     enemy.cooldown = enemy.cooldown.saturating_sub(1);
     enemy.calm = enemy.calm.saturating_sub(1);
@@ -495,6 +519,8 @@ fn aggro(
         return Some(Vec3::ZERO);
     }
     match def.attack {
+        // Never here: a grunt runs its own step.
+        Attack::Grunt(_) => Some(Vec3::ZERO),
         Attack::Lunge(lunge) => {
             turn_toward(enemy, yaw_of(to), def);
             let off = angle_off(enemy.yaw, to);
@@ -563,6 +589,7 @@ fn attack(
     }
     if ticks < wind_up + strike {
         match def.attack {
+            Attack::Grunt(_) => return Some(Vec3::ZERO),
             Attack::Lunge(lunge) => {
                 let facing = enemy.facing();
                 enemy.velocity = facing * lunge.lunge_speed + Vec3::Y * enemy.velocity.y;
@@ -612,6 +639,7 @@ fn attack(
     enemy.cooldown = match def.attack {
         Attack::Lunge(lunge) => lunge.cooldown_ticks,
         Attack::Shoot(shoot) => between(rng, shoot.cooldown_ticks),
+        Attack::Grunt(_) => 0,
     };
     enemy.enter(EnemyState::Aggro);
     Some(Vec3::ZERO)
@@ -655,7 +683,7 @@ fn give_up(enemy: &mut EnemyMotion, def: &EnemyDef) {
     enemy.enter(EnemyState::Patrol);
 }
 
-fn respawn(enemy: &mut EnemyMotion) {
+pub(super) fn respawn(enemy: &mut EnemyMotion) {
     let patrol = std::mem::take(&mut enemy.patrol);
     *enemy = EnemyMotion::new(enemy.home, enemy.home_yaw, patrol);
 }
@@ -671,13 +699,13 @@ fn target<'a>(enemy: &EnemyMotion, around: &'a Surroundings) -> Option<&'a HeroV
 
 /// What it is after: its foe while it has one, else its hero.
 #[derive(Debug, Clone, Copy)]
-struct Prey {
-    feet: Vec3,
-    centre: Vec3,
-    foe: bool,
+pub(super) struct Prey {
+    pub feet: Vec3,
+    pub centre: Vec3,
+    pub foe: bool,
 }
 
-fn prey(enemy: &EnemyMotion, around: &Surroundings) -> Option<Prey> {
+pub(super) fn prey(enemy: &EnemyMotion, around: &Surroundings) -> Option<Prey> {
     if let Some(foe) = foe(enemy, around) {
         return Some(Prey {
             feet: foe.position,
@@ -769,7 +797,12 @@ fn turn_toward(enemy: &mut EnemyMotion, yaw: f32, def: &EnemyDef) {
 
 /// Moves it by its velocity, eased towards `wish`: across the ground with a sphere swept
 /// above its steps, sliding along walls, then down onto the ground or falling.
-fn travel(enemy: &mut EnemyMotion, def: &EnemyDef, wish: Option<Vec3>, around: &Surroundings) {
+pub(super) fn travel(
+    enemy: &mut EnemyMotion,
+    def: &EnemyDef,
+    wish: Option<Vec3>,
+    around: &Surroundings,
+) {
     let mut across = flat(enemy.velocity);
     if let Some(wish) = wish {
         across += (wish - across).clamp_length_max(def.moves.accel * TICK);
@@ -861,11 +894,11 @@ pub(crate) fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0.0, v.z)
 }
 
-fn facing(yaw: f32) -> Vec3 {
+pub(super) fn facing(yaw: f32) -> Vec3 {
     Vec3::new(-ops::sin(yaw), 0.0, -ops::cos(yaw))
 }
 
-fn yaw_of(direction: Vec3) -> f32 {
+pub(super) fn yaw_of(direction: Vec3) -> f32 {
     ops::atan2(-direction.x, -direction.z)
 }
 
@@ -875,7 +908,7 @@ fn right_of(facing: Vec3) -> Vec3 {
 }
 
 /// How far `direction` is from the facing `yaw`, 0 to π; 0 for no direction.
-fn angle_off(yaw: f32, direction: Vec3) -> f32 {
+pub(super) fn angle_off(yaw: f32, direction: Vec3) -> f32 {
     if direction.length_squared() < 1e-8 {
         return 0.0;
     }
@@ -883,7 +916,7 @@ fn angle_off(yaw: f32, direction: Vec3) -> f32 {
 }
 
 /// `angle` brought into −π..π.
-fn wrap(angle: f32) -> f32 {
+pub(super) fn wrap(angle: f32) -> f32 {
     (angle + PI).rem_euclid(TAU) - PI
 }
 

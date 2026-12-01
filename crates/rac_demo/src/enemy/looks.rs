@@ -1,10 +1,18 @@
 //! How the enemies and their shots look: placeholder shapes made in code (their drops are
-//! shown with every pickup, in `crate::drops`).
+//! shown with every pickup, in `crate::drops`), or a UYA class's own model where the app
+//! gives one ([`EnemyModels`]).
 //! Each enemy's parts lean and sink with what it is doing, and the parts that give its
-//! attack away light up through the wind-up.
+//! attack away light up through the wind-up. A class's model plays the sequence its
+//! brain plays instead.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use bevy::camera::visibility::DynamicSkinnedMeshBounds;
+use bevy::mesh::skinning::SkinnedMesh;
 use bevy::prelude::*;
 use rac_combat::HitReaction;
+use rac_rig::{MobySkeleton, SequencePlayer};
 use std::f32::consts::FRAC_PI_2;
 
 use super::brain::{AttackPhase, EnemyMotion, EnemyState, phases};
@@ -140,9 +148,33 @@ impl EnemyLooks {
     }
 }
 
+/// A UYA class's model for a kind of enemy, read by the app from the user's disc: its
+/// skinned parts on the class's skeleton, with the class's sequences.
+#[derive(Debug, Clone)]
+pub struct EnemyModel {
+    pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    pub moby: Arc<MobySkeleton>,
+}
+
+/// The classes' models by kind; a kind without one wears the demo's shapes.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct EnemyModels(pub HashMap<EnemyKind, EnemyModel>);
+
+/// How an enemy in its class's model plays the class's sequences.
+#[derive(Component, Debug, Clone)]
+pub(crate) struct EnemyRig {
+    moby: Arc<MobySkeleton>,
+    origin: Entity,
+    joints: Vec<Entity>,
+    player: SequencePlayer,
+    /// The brain's count of sequences started when this last followed it.
+    plays: Option<u32>,
+}
+
 /// Gives new enemies, shots and bursts their looks.
 pub(crate) fn dress(
     looks: Res<EnemyLooks>,
+    models: Option<Res<EnemyModels>>,
     enemies: Query<(Entity, &Enemy), Added<Enemy>>,
     shots: Query<Entity, Added<EnemyShot>>,
     bursts: Query<Entity, Added<ShotBurst>>,
@@ -150,6 +182,33 @@ pub(crate) fn dress(
 ) {
     for (owner, enemy) in &enemies {
         commands.entity(owner).insert(Visibility::default());
+        if let Some(model) = models.as_ref().and_then(|models| models.0.get(&enemy.kind)) {
+            let origin = commands
+                .spawn((Transform::default(), Visibility::default(), ChildOf(owner)))
+                .id();
+            let joints = model.moby.spawn_joints(&mut commands, origin);
+            for (mesh, material) in &model.parts {
+                commands.spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::default(),
+                    SkinnedMesh {
+                        inverse_bindposes: model.moby.inverse_bindposes.clone(),
+                        joints: joints.clone(),
+                    },
+                    DynamicSkinnedMeshBounds,
+                    ChildOf(origin),
+                ));
+            }
+            commands.entity(owner).insert(EnemyRig {
+                moby: model.moby.clone(),
+                origin,
+                joints,
+                player: SequencePlayer::new(0),
+                plays: None,
+            });
+            continue;
+        }
         let pose = commands
             .spawn((
                 EnemyPose { owner },
@@ -159,7 +218,7 @@ pub(crate) fn dress(
             ))
             .id();
         let parts = match enemy.kind {
-            EnemyKind::Charger => &looks.charger,
+            EnemyKind::Charger | EnemyKind::Grunt => &looks.charger,
             EnemyKind::Shooter => &looks.shooter,
         };
         for part in parts {
@@ -267,6 +326,10 @@ fn lean(def: &EnemyDef, enemy: &EnemyMotion) -> (f32, f32) {
                     (0.2 * (1.0 - since as f32 / every as f32), 0.0)
                 }
                 (Attack::Shoot(_), _) => (0.0, 0.0),
+                // Leans into its swing's hit, then back.
+                (Attack::Grunt(_), Some(AttackPhase::WindUp)) => (0.25 * share(wind_up), 0.0),
+                (Attack::Grunt(_), Some(AttackPhase::Strike)) => (-0.35, 0.0),
+                (Attack::Grunt(_), _) => (0.0, 0.0),
             }
         }
         _ => (0.0, 0.0),
@@ -277,5 +340,44 @@ fn lean(def: &EnemyDef, enemy: &EnemyMotion) -> (f32, f32) {
 pub(crate) fn shrink_bursts(mut bursts: Query<(&ShotBurst, &mut Transform)>) {
     for (burst, mut transform) in &mut bursts {
         transform.scale = Vec3::splat(burst.ticks_left as f32 / BURST_TICKS as f32);
+    }
+}
+
+/// Plays each enemy's class sequences as its brain does, a tick, and sizes it as its brain
+/// drew it.
+pub(crate) fn play_enemy_rigs(
+    mut enemies: Query<(&EnemyBody, &mut EnemyRig)>,
+    mut joints: Query<&mut Transform>,
+) {
+    for (body, mut rig) in &mut enemies {
+        let rig = &mut *rig;
+        let clips = &rig.moby.clips;
+        let mut size = 1.0;
+        if let Some(mind) = &body.0.grunt {
+            if rig.plays != Some(mind.plays) {
+                // Started this tick: its blend has run a tick of its length.
+                let blend = if rig.plays.is_some() {
+                    mind.blend_left as f32 + 1.0
+                } else {
+                    0.0
+                };
+                rig.player.play(clips, mind.sequence, blend);
+                rig.plays = Some(mind.plays);
+            }
+            size = mind.size;
+        }
+        if body.0.duck {
+            size = 0.0;
+        }
+        rig.player.tick(clips);
+        let pose = rig.player.pose(clips);
+        for (joint, &entity) in rig.joints.iter().enumerate() {
+            if let Ok(mut transform) = joints.get_mut(entity) {
+                *transform = rig.moby.local(pose.as_ref(), joint);
+            }
+        }
+        if let Ok(mut transform) = joints.get_mut(rig.origin) {
+            transform.scale = Vec3::splat(size);
+        }
     }
 }
