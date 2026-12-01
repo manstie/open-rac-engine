@@ -157,12 +157,115 @@
                 taunt: 9,
                 hit: 10, // [placeholder]
                 swing: 12,
-                ticks: (82, 184, 180, 72, 72, 60, 62, 60, 60, 60, 60, 20, 40),
+                ticks: [82, 184, 180, 72, 72, 60, 62, 60, 60, 60, 60, 20, 40],
             ),
         )),
         hurt_ticks: 0,
         death_ticks: 63, // its death's 3-tick blend and 60-tick sequence
         respawn_ticks: 600, // the demo's: Veldin's grunts don't come back
         drops: (bolts: (3, 5), bolt_value: 5, nanotech_chance: 0.25, nanotech: 1), // [placeholder]
+    ),
+    // UYA's class 5860, Veldin's gunner (docs/research/enemies.md, "Class 5860"), by its code
+    // [code], on the grunt's rules with its own: the lunge, the step back, no taunt, and its
+    // gun. Numbers as the grunt's: a frame × 60, a frame² × 3600.
+    gunner: (
+        // Its mesh is 1.61 u tall at its class's scale (0.208), drawn at that.
+        radius: 0.55,
+        height: 1.6,
+        hitpoints: 3.0, // pvar +0x30 on Veldin
+        kill_xp: 40, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 1.5, run_speed: 5.0, accel: 8.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2E4
+            sight: 32.0, // +0x2EC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 40),
+            give_up_one_in: 1, // at once
+            alerted_ticks: (780, 900),
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 2.0,
+                far: 6.0,
+                arrived: 0.75,
+                ticks: (300, 530),
+                // walker_set_params(0.0025, 0.025, 0.00126, 0.105)
+                walker: (accel: 9.0, speed: 1.5, turn_accel_degrees: 260.0, turn_degrees: 360.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00126, 0.0291)
+                body_turn_accel_degrees: 260.0,
+                body_turn_degrees: 100.0,
+            ),
+            // walker_set_params(0.00222, 0.0833, 0.00698, 0.209)
+            chase: (accel: 8.0, speed: 5.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // The lunge, state 0x10: sequence 3's 10 frames last 27 ticks.
+            swing: (
+                range: 2.5,
+                face_degrees: 20.0,
+                // Past frame 2, to the end.
+                hit_ticks: (6, 26),
+                radius: 0.75,
+                ahead: 0.6, // [placeholder: its point 0]
+                height: 0.8, // [placeholder]
+                hit: (damage: 1, knockback: 7.0, lift: 3.0), // a constant 1; the push [placeholder]
+                // Frames 2 to 10 forward at 0.125 u a frame, sprung 0.5 u up.
+                lunge: Some((ticks: (5, 26), speed: 7.5, height: 0.5)),
+            ),
+            // State 0x12, sequence 4 (26 frames in 60 ticks): back at 0.143 u a frame to frame
+            // 7, the hop at frame 10.
+            step_back: Some((sequence: 4, ticks: 16, speed: 8.57, until: 23)),
+            // State 0x14: frames 4 to 18 of sequence 6 (28 in 60 ticks), back at 0.0714 u a
+            // frame, sprung 0.75 u up.
+            hop: (ticks: (9, 39), back_speed: 4.29, height: 0.75),
+            taunt_one_in: 0,
+            gun: Some((
+                range: 7.0,
+                face_degrees: 20.0,
+                aim: 15,
+                aim_rate: 0.6,
+                // walker_set_params(0.139, 0.05, 0.00126, 0.105) while it aims.
+                turn_accel_degrees: 260.0,
+                turn_degrees: 360.0,
+                // Frame 1 of sequence 16's 7 in 18 ticks.
+                fire: 16,
+                fire_tick: 3,
+                fire_rate: 0.5,
+                lower: 17,
+                muzzle_height: 1.0, // [placeholder: the gun's point 0]
+                muzzle_ahead: 0.6, // [placeholder]
+                // Class 0x1B3C: 0.333 u a frame for 20 frames, pvar +0x44's damage.
+                shot: (speed: 20.0, radius: 0.2, life_ticks: 20, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+            )),
+            // The reaction block, pvar +0x160: the grunt's numbers.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 2.0,
+                drift_ease: 2.0,
+            ),
+            size: (1.0, 1.0),
+            // Class 0x16E4's 20 sequences and their ticks (openrac-tool moby --sequences).
+            sequences: (
+                stand: 5,
+                idle: (11, 11), // state 6's look round
+                walk: 18,
+                run: 19,
+                land: 19,
+                hop: 6,
+                die: (0, 1),
+                taunt: 9, // unused
+                hit: 0, // the reaction block's +0x11 [the class's own table not read]
+                swing: 3,
+                ticks: [60, 60, 80, 27, 60, 78, 60, 80, 50, 80, 70, 184, 92, 180, 78, 32, 18, 44, 80, 72],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 63,
+        respawn_ticks: 600,
+        drops: (bolts: (4, 6), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
 )

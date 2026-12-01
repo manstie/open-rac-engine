@@ -3,6 +3,10 @@
 //! sub-modes) and what it does (its states), on the game's walker, with its numbers from
 //! `assets/enemies.ron`.
 //!
+//! Its kin follow the same code with rules of their own: class 5860, Veldin's gunner
+//! (`gunner_update`, 0x353358; "Class 5860"), lunges where the grunt swings, steps back
+//! before its hop, never taunts, and with its gun aims and fires from close range.
+//!
 //! Left out for now, as the demo has no level scripts or paths: waiting for a trigger,
 //! hiding until spawned and the dropship's drop, the alert of a group when one of it dies,
 //! the run to a rally point, the paths and jump links (it runs straight at its prey), and
@@ -19,9 +23,11 @@ use super::brain::{
     self, EnemyMotion, EnemyState, EnemyStrike, HeroStrike, Outcome, Surroundings, TICK, angle_off,
     between, facing, flat, wrap, yaw_of,
 };
-use super::def::{EnemyDef, HeroHit};
+use super::def::{EnemyDef, HeroHit, ShotDef};
+use super::shot::ShotMotion;
 
-/// The grunt's numbers. Speeds are the game's per frame × 60, accelerations × 3600.
+/// The grunt's numbers, or its kin's. Speeds are the game's per frame × 60, accelerations
+/// × 3600.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Grunt {
     /// How far from home it looks for prey: calm (pvar +0x2D4), and otherwise (+0x2DC).
@@ -33,7 +39,8 @@ pub struct Grunt {
     pub search_every: u32,
     /// Calm, it waits this long with prey in sight before it chases (pvar +0x2E6).
     pub notice_ticks: (u32, u32),
-    /// Fighting with no prey, it gives up with a chance of one in this a tick.
+    /// Fighting with no prey, it gives up with a chance of one in this a tick (the
+    /// gunner's 1: at once).
     pub give_up_one_in: u32,
     /// Then it stays alert, looking with the wider sight, for this long.
     pub alerted_ticks: (u32, u32),
@@ -43,9 +50,15 @@ pub struct Grunt {
     /// The walker while it chases, runs or hops.
     pub chase: Walker,
     pub swing: Swing,
+    /// Between the swing and the hop, a step back (the gunner's state 0x12).
+    #[serde(default)]
+    pub step_back: Option<StepBack>,
     pub hop: Hop,
-    /// After the hop it taunts one time in this many.
+    /// After the hop it taunts one time in this many; 0 never.
     pub taunt_one_in: u32,
+    /// Its gun, aimed and fired from close range (the gunner's states 0xC to 0xE).
+    #[serde(default)]
+    pub gun: Option<Gun>,
     pub react: React,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
@@ -98,6 +111,55 @@ pub struct Swing {
     pub ahead: f32,
     pub height: f32,
     pub hit: HeroHit,
+    /// It moves through the swing: the gunner's lunge.
+    #[serde(default)]
+    pub lunge: Option<Leap>,
+}
+
+/// A move through some of a sequence's ticks (after its blend): along its facing at
+/// `speed` u/s (back where negative), springing `height` u up at its start [the game's
+/// height curve is approximated by a jump].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Leap {
+    pub ticks: (u32, u32),
+    pub speed: f32,
+    pub height: f32,
+}
+
+/// The gunner's step back after its lunge (state 0x12).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct StepBack {
+    pub sequence: u8,
+    /// Back at `speed` u/s through the sequence's first `ticks`; at tick `until`, the hop.
+    pub ticks: u32,
+    pub speed: f32,
+    pub until: u32,
+}
+
+/// The gunner's gun: aimed (state 0xC), fired (0xD) and lowered (0xE).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Gun {
+    /// It aims with its prey this near across the ground, within `face_degrees` of its
+    /// facing; this overrides the swing.
+    pub range: f32,
+    pub face_degrees: f32,
+    /// Raising it, turning to the prey by its own walker's turn (°/s², °/s), its sequence
+    /// at `aim_rate` speed.
+    pub aim: u8,
+    pub aim_rate: f32,
+    pub turn_accel_degrees: f32,
+    pub turn_degrees: f32,
+    /// Firing: one shot `fire_tick` ticks into the sequence, which then slows to
+    /// `fire_rate`.
+    pub fire: u8,
+    pub fire_tick: u32,
+    pub fire_rate: f32,
+    pub lower: u8,
+    /// Where the shot leaves, from its feet [placeholder: the game's is the gun's point
+    /// 0, on the gunner's point 1].
+    pub muzzle_height: f32,
+    pub muzzle_ahead: f32,
+    pub shot: ShotDef,
 }
 
 /// The hop back after the swing (state 0xC).
@@ -145,16 +207,54 @@ pub struct Sequences {
     /// A hit below a kill [placeholder: the class's own reaction table isn't read].
     pub hit: u8,
     pub swing: u8,
-    pub ticks: [u32; 13],
+    /// Each sequence's ticks, by number; one missing lasts 60.
+    #[serde(with = "sequence_ticks")]
+    pub ticks: [u32; MAX_SEQUENCES],
+}
+
+/// The most sequences a class's rules give lengths for.
+pub const MAX_SEQUENCES: usize = 24;
+
+/// The lengths as a list of up to [`MAX_SEQUENCES`].
+mod sequence_ticks {
+    use super::MAX_SEQUENCES;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(
+        ticks: &[u32; MAX_SEQUENCES],
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        let used = ticks
+            .iter()
+            .rposition(|&t| t != 0)
+            .map_or(0, |last| last + 1);
+        ticks[..used].serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<[u32; MAX_SEQUENCES], D::Error> {
+        let list = Vec::<u32>::deserialize(from)?;
+        if list.len() > MAX_SEQUENCES {
+            return Err(D::Error::custom(format!(
+                "{} sequences' ticks, more than {MAX_SEQUENCES}",
+                list.len()
+            )));
+        }
+        let mut ticks = [0; MAX_SEQUENCES];
+        ticks[..list.len()].copy_from_slice(&list);
+        Ok(ticks)
+    }
 }
 
 impl Sequences {
-    fn length(&self, sequence: u8) -> u32 {
+    /// Sequence `sequence`'s ticks at speed 1.
+    pub fn length(&self, sequence: u8) -> u32 {
         self.ticks
             .get(usize::from(sequence))
             .copied()
+            .filter(|&ticks| ticks != 0)
             .unwrap_or(60)
-            .max(1)
     }
 }
 
@@ -167,10 +267,16 @@ pub enum GruntState {
     Wander,
     /// 8: runs at its prey.
     Chase,
-    /// 10.
+    /// 10; the gunner's lunge, 0x10.
     Swing,
-    /// 0xC: hops back.
+    /// The gunner's 0x12.
+    StepBack,
+    /// 0xC: hops back; the gunner's 0x14.
     Hop,
+    /// The gunner's 0xC, 0xD and 0xE: raising its gun, firing, lowering it.
+    Aim,
+    Fire,
+    Lower,
     /// 0xD.
     Taunt,
     /// 0x10: a hit's reaction.
@@ -188,7 +294,7 @@ pub enum GruntMode {
     Alerted,
     /// 3.
     Fighting,
-    /// 4: reacting to a hit.
+    /// 4 (the gunner's 7): reacting to a hit.
     Reacting,
 }
 
@@ -223,6 +329,12 @@ pub struct GruntMind {
     pub sequence_ticks: u32,
     pub blend_left: u32,
     pub plays: u32,
+    /// The sequence's speed (the moby's +0x48), and the part of a tick it has run beyond
+    /// `sequence_ticks`.
+    pub rate: f32,
+    pub part: f32,
+    /// Its gun has fired this time.
+    pub fired: bool,
     /// The hit's grade it reacts to, and the last hit's push (u/s).
     pub grade: u8,
     pub push: [f32; 3],
@@ -255,6 +367,9 @@ impl GruntMind {
             sequence_ticks: 0,
             blend_left: 0,
             plays: 0,
+            rate: 1.0,
+            part: 0.0,
+            fired: false,
             grade: 0,
             push: [0.0; 3],
             flying: false,
@@ -268,8 +383,12 @@ impl GruntMind {
         match self.state {
             GruntState::Stand => EnemyState::Idle,
             GruntState::Wander => EnemyState::Patrol,
-            GruntState::Chase | GruntState::Hop | GruntState::Taunt => EnemyState::Aggro,
-            GruntState::Swing => EnemyState::Attack,
+            GruntState::Chase | GruntState::StepBack | GruntState::Hop | GruntState::Taunt => {
+                EnemyState::Aggro
+            }
+            GruntState::Swing | GruntState::Aim | GruntState::Fire | GruntState::Lower => {
+                EnemyState::Attack
+            }
             GruntState::React => EnemyState::Hurt,
             GruntState::Dead => EnemyState::Dead,
         }
@@ -293,6 +412,8 @@ impl GruntMind {
         }
         self.sequence = sequence;
         self.sequence_ticks = 0;
+        self.part = 0.0;
+        self.rate = 1.0;
         self.blend_left = blend;
         self.plays += 1;
     }
@@ -630,36 +751,66 @@ fn act(
                     enemy.hit_players = 0;
                     enemy.hit_foe = false;
                 }
+                // The gunner checks its gun after, so on Veldin, armed, it never lunges from
+                // the chase (`gunner_update`, state 0xB).
+                if let Some(gun) = &rules.gun
+                    && flat(prey.feet - enemy.position).length() < gun.range
+                    && angle_off(enemy.yaw, way) < gun.face_degrees.to_radians()
+                {
+                    mind.enter(GruntState::Aim);
+                    mind.play(gun.aim, 10, true);
+                    mind.rate = gun.aim_rate;
+                }
             }
         }
         GruntState::Swing => {
-            brake(enemy, mind, &rules.chase);
+            let leap = rules.swing.lunge;
+            if !leap.is_some_and(|leap| self::leap(enemy, mind, leap, around.gravity)) {
+                brake(enemy, mind, &rules.chase);
+            }
             if let Some(ticks) = mind.ticks_in_sequence()
                 && (rules.swing.hit_ticks.0..=rules.swing.hit_ticks.1).contains(&ticks)
             {
                 strike(enemy, rules, around, outcome);
             }
             if ended {
-                mind.enter(GruntState::Hop);
-                mind.play(rules.sequences.hop, 4, true);
+                if let Some(step) = &rules.step_back {
+                    mind.enter(GruntState::StepBack);
+                    mind.play(step.sequence, 0, true);
+                } else {
+                    hop(mind, rules);
+                }
+            }
+        }
+        GruntState::StepBack => {
+            let Some(step) = rules.step_back else {
+                hop(mind, rules);
+                return;
+            };
+            let ticks = mind.ticks_in_sequence();
+            if ticks.is_some_and(|ticks| ticks < step.ticks) {
+                let back = -enemy.facing() * step.speed;
+                enemy.velocity = Vec3::new(back.x, enemy.velocity.y, back.z);
+                mind.speed = 0.0;
+            } else {
+                brake(enemy, mind, &rules.chase);
+            }
+            if ticks.is_some_and(|ticks| ticks >= step.until) || ended {
+                hop(mind, rules);
             }
         }
         GruntState::Hop => {
             let hop = &rules.hop;
-            match mind.ticks_in_sequence() {
-                Some(ticks) if (hop.ticks.0..=hop.ticks.1).contains(&ticks) => {
-                    let back = -enemy.facing() * hop.back_speed;
-                    enemy.velocity = Vec3::new(back.x, enemy.velocity.y, back.z);
-                    mind.speed = 0.0;
-                    if ticks == hop.ticks.0 && enemy.on_ground {
-                        enemy.velocity.y = ops::sqrt(2.0 * around.gravity * hop.height);
-                        enemy.on_ground = false;
-                    }
-                }
-                _ => brake(enemy, mind, &rules.chase),
+            let leap = Leap {
+                ticks: hop.ticks,
+                speed: -hop.back_speed,
+                height: hop.height,
+            };
+            if !self::leap(enemy, mind, leap, around.gravity) {
+                brake(enemy, mind, &rules.chase);
             }
             if ended {
-                if rng.below(rules.taunt_one_in.max(1)) == 0 {
+                if rules.taunt_one_in > 0 && rng.below(rules.taunt_one_in) == 0 {
                     mind.enter(GruntState::Taunt);
                     mind.play(rules.sequences.taunt, 8, true);
                 } else {
@@ -671,6 +822,49 @@ fn act(
             brake(enemy, mind, &rules.chase);
             if ended {
                 chase(mind, rules, 6);
+            }
+        }
+        GruntState::Aim => {
+            let Some(gun) = rules.gun else {
+                chase(mind, rules, 10);
+                return;
+            };
+            brake(enemy, mind, &rules.chase);
+            if let Some(prey) = brain::prey(enemy, around) {
+                let way = flat(prey.centre - enemy.position);
+                if way.length() > 1e-4 {
+                    let (accel, top) = (gun.turn_accel_degrees, gun.turn_degrees);
+                    turn(enemy, mind, yaw_of(way), accel, top);
+                }
+            }
+            if ended {
+                mind.enter(GruntState::Fire);
+                mind.play(gun.fire, 4, true);
+                mind.fired = false;
+            }
+        }
+        GruntState::Fire => {
+            let Some(gun) = rules.gun else {
+                chase(mind, rules, 10);
+                return;
+            };
+            brake(enemy, mind, &rules.chase);
+            if !mind.fired && mind.ticks_in_sequence() == Some(gun.fire_tick) {
+                outcome.shots.push(fire(enemy, &gun, around));
+                mind.fired = true;
+                mind.rate = gun.fire_rate;
+            }
+            if ended {
+                mind.enter(GruntState::Lower);
+                mind.play(gun.lower, 10, true);
+                // Nothing sets the sequence's speed back before the chase.
+                mind.rate = gun.fire_rate;
+            }
+        }
+        GruntState::Lower => {
+            brake(enemy, mind, &rules.chase);
+            if ended {
+                chase(mind, rules, 10);
             }
         }
         GruntState::React => {
@@ -688,6 +882,42 @@ fn act(
         }
         GruntState::Dead => {}
     }
+}
+
+fn hop(mind: &mut GruntMind, rules: &Grunt) {
+    mind.enter(GruntState::Hop);
+    mind.play(rules.sequences.hop, 4, true);
+}
+
+/// A move through some of its sequence's ticks, along its facing; false outside them.
+fn leap(enemy: &mut EnemyMotion, mind: &mut GruntMind, leap: Leap, gravity: f32) -> bool {
+    let Some(ticks) = mind.ticks_in_sequence() else {
+        return false;
+    };
+    if !(leap.ticks.0..=leap.ticks.1).contains(&ticks) {
+        return false;
+    }
+    let along = enemy.facing() * leap.speed;
+    enemy.velocity = Vec3::new(along.x, enemy.velocity.y, along.z);
+    mind.speed = 0.0;
+    if ticks == leap.ticks.0 && enemy.on_ground && leap.height > 0.0 {
+        enemy.velocity.y = ops::sqrt(2.0 * gravity * leap.height);
+        enemy.on_ground = false;
+    }
+    true
+}
+
+/// The gun's shot at its prey's middle, or straight ahead with none
+/// (`enemy_blaster_shot_spawn`). One at a foe passes the heroes.
+fn fire(enemy: &EnemyMotion, gun: &Gun, around: &Surroundings) -> ShotMotion {
+    let from = enemy.position + Vec3::Y * gun.muzzle_height + enemy.facing() * gun.muzzle_ahead;
+    let prey = brain::prey(enemy, around);
+    let direction = prey
+        .and_then(|prey| (prey.centre - from).try_normalize())
+        .unwrap_or(enemy.facing());
+    let mut shot = ShotMotion::new(from, direction * gun.shot.speed, &gun.shot);
+    shot.turned = prey.is_some_and(|prey| prey.foe).then_some(around.me);
+    shot
 }
 
 fn wander(mind: &mut GruntMind, rules: &Grunt) {
@@ -821,19 +1051,25 @@ fn fly(
     }
 }
 
-/// Moves its sequence on a tick: a blend holds it at its start until done.
+/// Moves its sequence on a tick at its rate: a blend holds it at its start until done.
 fn tick_sequence(mind: &mut GruntMind, rules: &Grunt) {
     if mind.blend_left > 0 {
         mind.blend_left -= 1;
         return;
     }
-    mind.sequence_ticks += 1;
-    if mind.sequence_ticks >= rules.sequences.length(mind.sequence) {
-        mind.sequence_ticks = 0;
+    mind.part += mind.rate;
+    while mind.part >= 1.0 {
+        mind.part -= 1.0;
+        mind.sequence_ticks += 1;
+        if mind.sequence_ticks >= rules.sequences.length(mind.sequence) {
+            mind.sequence_ticks = 0;
+        }
     }
 }
 
 /// Whether the sequence comes round this tick (the moby's +0x60 & 2).
 fn sequence_ends(mind: &GruntMind, rules: &Grunt) -> bool {
-    mind.blend_left == 0 && mind.sequence_ticks + 1 >= rules.sequences.length(mind.sequence)
+    mind.blend_left == 0
+        && mind.part + mind.rate >= 1.0
+        && mind.sequence_ticks + 1 >= rules.sequences.length(mind.sequence)
 }

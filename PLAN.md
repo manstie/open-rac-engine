@@ -395,6 +395,9 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     +0x43 and frame each frame), to check the walker's speeds and the swing's frames 6
     to 10; then their sounds (the class's sound table, `moby-format.md`), then class
     5860.
+  - Done: class 5860, Veldin's gunner (`enemies.md`, "Class 5860"): the grunt's kin with
+    a gun on its point 1 (class 0x1AA2) that it aims and fires at 5–7 u, its shot (class
+    0x1B3C, 20 u/s for 20 frames), its lunge, step back and hop, and its numbers.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -810,14 +813,23 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     taunt, a hit's grade and flight, its death; synced by state sync with its mind
     (`WireEnemy::grunt`). Three stand in the open east of the arena (x 48–54, z 18–30),
     clear of its cover and the floor's edge. Tests: `rac_demo/tests/grunt.rs`.
+  - Done: class 5860, Veldin's gunner (`EnemyKind::Gunner`, `enemies.ron`'s `gunner`), on
+    the grunt's brain with rules of its own: its lunge (`swing.lunge`), step back
+    (`step_back`), no taunt, giving up at once, and its gun (`gun`): aimed at 0.6 speed
+    within 7 u, one shot of 20 u/s for 20 ticks, lowered at the fire's 0.5. Two stand
+    behind the grunts (x 60). Seen on Xvfb with the disc (`kitdemo-arena-grunts.orin`, from
+    the start): grunts and gunners notice the hero, close in and fight.
   - Not done for the grunt: where its swing's ball is (its model's point 1, a
     placeholder ahead of it), its reaction sequences below a kill (10, a placeholder),
     its XP and drops (placeholders); the group's alert on a death, triggers, hiding until
     spawned and the dropship's drop, paths and jump links, and its sounds.
-  - Not checked: the take `kitdemo-arena-grunts.orin` (`docs/re-setup.md`) replayed from
-    the start; its path was measured from other spawn points. Next step: replay it
-    (`kitdemo-arena-replay.sh grunts 60`) and watch the grunts notice, chase, swing and
-    hop back, then fix what differs from the tests.
+  - Not done for the gunner: its muzzle and lunge ball on its model's points
+    (placeholders ahead of it), its shot's look (class 0x1B3C's trails and glows; it wears
+    the shooter's ball), what its shot does on a hit (push placeholders), the class's
+    hit reactions below a kill (sequence 0 from its block), the group alert, the drop-in,
+    paths, and its sounds.
+  - Next step: the next of Veldin's classes (6306, update 0x39F150, RE.11), or the
+    gunner's shot's look from the disc (P3.20).
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
@@ -968,7 +980,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     plays, at the size it drew (`enemy::looks::play_enemy_rigs`). Without a disc the
     grunt wears the charger's shapes. Seen on Xvfb: textured, skinned and animated, feet
     on the ground.
-  - Not done: its shots (the grunt has none), sounds, and the next class (5860, RE.11).
+  - Not done: the gunner's shot (class 0x1B3C), sounds, and the next classes (RE.11).
+  - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
+    point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
+    rate. The same from both discs. Seen on Xvfb.
 
 ### Phase 7: Release
 

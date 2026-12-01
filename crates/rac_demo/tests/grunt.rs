@@ -251,3 +251,111 @@ fn two_runs_from_the_same_seed_are_the_same() {
     };
     assert_eq!(run(), run());
 }
+
+fn gunner() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().gunner;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the gunner follows its class's rules");
+    };
+    (def, rules)
+}
+
+#[test]
+fn the_gunner_closes_in_aims_slowly_and_fires_one_shot_at_its_speed() {
+    let (def, rules) = gunner();
+    let gun = rules.gun.expect("the gunner has its gun");
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -14.0)];
+    let mut aimed = None;
+    for t in 0..600 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        if state(&enemy) == GruntState::Aim {
+            aimed = Some(t);
+            break;
+        }
+    }
+    aimed.expect("it closes in and aims");
+    let near = enemy.position.distance(heroes[0].position);
+    assert!(near < gun.range + 0.1 && near > rules.swing.range, "{near}");
+
+    // The aim's sequence at 0.6 speed, its blend, then the fire's to its shot.
+    let mut shots = Vec::new();
+    let mut aim_ticks = 0;
+    let mut t = 0;
+    while !matches!(state(&enemy), GruntState::Chase) {
+        if state(&enemy) == GruntState::Aim {
+            aim_ticks += 1;
+        }
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        shots.extend(outcome.shots.iter().map(|shot| (t, *shot)));
+        t += 1;
+        assert!(t < 600, "{:?}", state(&enemy));
+    }
+    let aim_length = rules.sequences.length(gun.aim) as f32 / gun.aim_rate;
+    assert!(
+        (aim_ticks as f32 - (10.0 + aim_length)).abs() <= 2.0,
+        "{aim_ticks} against {aim_length}"
+    );
+    assert_eq!(shots.len(), 1, "one shot a volley");
+    let (_, shot) = shots[0];
+    assert!((shot.velocity.length() - gun.shot.speed).abs() < 1e-3);
+    assert_eq!(shot.ticks_left, gun.shot.life_ticks);
+    let to_hero = (heroes[0].position - shot.position).normalize();
+    assert!(shot.velocity.normalize().dot(to_hero) > 0.95);
+    // The shot reaches about as far as it fires from.
+    let reach = gun.shot.speed * gun.shot.life_ticks as f32 / 60.0;
+    assert!(reach > near - 1.0, "{reach} for {near}");
+}
+
+#[test]
+fn without_its_gun_the_gunner_lunges_steps_back_and_hops_back() {
+    let (mut def, mut rules) = gunner();
+    rules.gun = None;
+    def.attack = Attack::Grunt(rules);
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -10.0)];
+    let mut lunged = false;
+    for _ in 0..600 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        if state(&enemy) == GruntState::Swing {
+            lunged = true;
+            break;
+        }
+    }
+    assert!(lunged, "it closes in and lunges");
+    let start = enemy.position.distance(heroes[0].position);
+    assert!(start < rules.swing.range + 0.1, "{start}");
+    let mut hits = 0;
+    let mut nearest = start;
+    let mut seen = Vec::new();
+    for _ in 0..400 {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        hits += outcome.hits.len();
+        nearest = nearest.min(enemy.position.distance(heroes[0].position));
+        if seen.last() != Some(&state(&enemy)) {
+            seen.push(state(&enemy));
+        }
+        if state(&enemy) == GruntState::Chase {
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            GruntState::Swing,
+            GruntState::StepBack,
+            GruntState::Hop,
+            GruntState::Chase
+        ]
+    );
+    assert_eq!(hits, 1, "the lunge hits once");
+    assert!(
+        nearest < start - 0.5,
+        "it lunges forward: {nearest} from {start}"
+    );
+    assert!(enemy.position.distance(heroes[0].position) > nearest + 1.0);
+}

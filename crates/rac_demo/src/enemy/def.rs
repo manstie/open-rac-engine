@@ -18,6 +18,8 @@ pub enum EnemyKind {
     Shooter,
     /// UYA's class 5821, Veldin's grunt ([`super::grunt`]).
     Grunt,
+    /// UYA's class 5860, Veldin's gunner: the grunt's kin with a gun ([`super::grunt`]).
+    Gunner,
 }
 
 /// Every archetype's definition.
@@ -28,6 +30,7 @@ pub struct Bestiary {
     pub charger: EnemyDef,
     pub shooter: EnemyDef,
     pub grunt: EnemyDef,
+    pub gunner: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +47,7 @@ impl Bestiary {
             EnemyKind::Charger => &self.charger,
             EnemyKind::Shooter => &self.shooter,
             EnemyKind::Grunt => &self.grunt,
+            EnemyKind::Gunner => &self.gunner,
         }
     }
 }
@@ -104,13 +108,18 @@ pub struct Moves {
 
 /// How it attacks, which is what sets the archetypes apart.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "read once per kind from the bestiary; a box would cost Copy"
+)]
 pub enum Attack {
     /// Runs at the hero, rears back and lunges: the melee charger.
     Lunge(Lunge),
     /// Keeps its distance, aims and fires: the ranged shooter.
     Shoot(Shoot),
-    /// A UYA class's whole behaviour, its own code's: the grunt. Of the definition's other
-    /// numbers it reads its body, health, XP, death and drops, not `senses` or `moves`.
+    /// A UYA class's whole behaviour, its own code's: the grunt and its kin, the gunner. Of
+    /// the definition's other numbers it reads its body, health, XP, death and drops, not
+    /// `senses` or `moves`.
     Grunt(Grunt),
 }
 
@@ -198,6 +207,10 @@ mod tests {
         assert!(matches!(bestiary.charger.attack, Attack::Lunge(_)));
         assert!(matches!(bestiary.shooter.attack, Attack::Shoot(_)));
         assert!(matches!(bestiary.grunt.attack, Attack::Grunt(_)));
+        assert!(matches!(
+            bestiary.gunner.attack,
+            Attack::Grunt(Grunt { gun: Some(_), .. })
+        ));
     }
 
     #[test]

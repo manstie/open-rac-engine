@@ -39,7 +39,7 @@ pub use drops::PickupLooks;
 pub use enemy::def::{Bestiary, EnemyKind};
 pub use enemy::{
     Enemy, EnemyBody, EnemyLooks, EnemyModel, EnemyModels, EnemyPlugin, EnemyShot, FoeHits,
-    enemy_bundle,
+    HeldModel, enemy_bundle,
 };
 pub use guns::{DemoGunLevel, ShotModel, ShotModels, ShotSkeleton, demo_arsenal};
 pub use hud::{HudLayout, HudPlugin, PlayerHud, spawn_hud};

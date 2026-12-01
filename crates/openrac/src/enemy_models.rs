@@ -8,18 +8,23 @@ use std::sync::Arc;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use rac_demo::enemy::def::EnemyKind;
-use rac_demo::{EnemyModel, EnemyModels};
+use rac_demo::{EnemyModel, EnemyModels, HeldModel};
 use rac_formats::level::Core;
 use rac_formats::moby::PacketKind;
 use rac_rig::{MobySkeleton, Surface};
 
 use crate::hero_anims::{binds, part_clips};
 use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material};
-use crate::shot_models::DiscSkeleton;
+use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, and the class in Veldin's core
 /// (`docs/research/enemies.md`).
-pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] = &[(EnemyKind::Grunt, 0x16BD)];
+pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] =
+    &[(EnemyKind::Grunt, 0x16BD), (EnemyKind::Gunner, 0x16E4)];
+
+/// What a kind holds: another class's model on one of its model's points (Veldin's
+/// gunner's gun, class 0x1AA2 on its point 1, `gunner_init`).
+const HELD: &[(EnemyKind, usize, u32)] = &[(EnemyKind::Gunner, 1, 0x1AA2)];
 
 /// An enemy's model read from the disc, waiting for its materials.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +33,15 @@ pub struct DiscEnemy {
     pub surfaces: Vec<Surface>,
     pub paints: Vec<ImportPaint>,
     pub skeleton: DiscSkeleton,
+    pub held: Vec<DiscHeld>,
+}
+
+/// A class's model held on a joint of the enemy's, at rest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiscHeld {
+    pub joint: usize,
+    pub surfaces: Vec<Surface>,
+    pub paints: Vec<ImportPaint>,
 }
 
 /// Enemy models read from the disc.
@@ -58,10 +72,24 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         usize::from,
     );
     let (surfaces, paints) = builder.finish();
+    let mut held = Vec::new();
+    for &(_, point, class) in HELD.iter().filter(|(of, ..)| *of == kind) {
+        // A class without the point holds nothing there.
+        let Some(joint) = moby.points.get(point).copied().flatten() else {
+            continue;
+        };
+        let (surfaces, paints) = read_class(core, class, 1.0)?;
+        held.push(DiscHeld {
+            joint,
+            surfaces,
+            paints,
+        });
+    }
     Ok(DiscEnemy {
         kind,
         surfaces,
         paints,
+        held,
         skeleton: DiscSkeleton {
             parents: moby.joints.iter().map(|joint| joint.parent).collect(),
             binds: binds(&moby),
@@ -94,6 +122,22 @@ pub fn register_disc_enemies(
                 (meshes.add(surface.skinned_mesh()), materials.add(paint))
             })
             .collect();
+        let held = enemy
+            .held
+            .into_iter()
+            .map(|held| HeldModel {
+                joint: held.joint,
+                parts: held
+                    .surfaces
+                    .iter()
+                    .zip(held.paints)
+                    .map(|(surface, paint)| {
+                        let paint = material(paint, &mut images);
+                        (meshes.add(plain_mesh(surface)), materials.add(paint))
+                    })
+                    .collect(),
+            })
+            .collect();
         let skeleton = enemy.skeleton;
         let moby = MobySkeleton::new(
             skeleton.parents,
@@ -107,6 +151,7 @@ pub fn register_disc_enemies(
             EnemyModel {
                 parts,
                 moby: Arc::new(moby),
+                held,
             },
         );
     }

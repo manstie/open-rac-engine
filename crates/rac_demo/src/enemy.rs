@@ -38,7 +38,7 @@ use brain::{EnemyMotion, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundin
 use def::{Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::{EnemyLooks, EnemyModel, EnemyModels};
+pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]

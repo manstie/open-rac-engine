@@ -6527,6 +6527,136 @@ kind = "function"
 confidence = "low"
 note = "A hit reaction's flight a frame: rise slowed by block +0x24, fall by +0x28, speed across eased by +0x2C, the sequence timed to the landing, a short slide; returns 1 to die, 2 when over. Read to 0x4518A0."
 
+# Veldin's gunner (class 5860, 0x16E4), its shot (0x1B3C) and the walker functions it uses
+# (PLAN RE.11; docs/research/enemies.md, "Class 5860"). Read in Ghidra from Veldin's image,
+# 2026-12-01.
+
+[[symbol]]
+name = "gunner_update"
+address = 0x00353358
+kind = "function"
+confidence = "high"
+note = "Class 0x16E4's update: its sub-modes (+0x95: waiting, calm, alerted, fighting, reacting 7) then its states (+0x20: wander 7, look 6, chase 0xB, aim 0xC, fire 0xD, lower 0xE, lunge 0x10, step back 0x12, hop 0x14, dropped 0x19). docs/research/enemies.md, "Class 5860"."
+
+[[symbol]]
+name = "gunner_pre_update"
+address = 0x00355210
+kind = "function"
+confidence = "high"
+note = "Runs gunner_init in state 0; its gun onto point 1 (0x44CB08); health and enemy_take_hit, a hit alerting its group; the target search from home with pvar +0x2E4 (calm) or +0x2EC."
+
+[[symbol]]
+name = "gunner_init"
+address = 0x003554D8
+kind = "function"
+confidence = "high"
+note = "Set-up: home +0x320, the walker (0.00222, 0.0833, 0.00349, 0.105), the reaction block (state 0x1B, sub-mode 7, death sequence 0 or 1), its gun of class 0x1AA2 on Veldin, and how it starts."
+
+[[symbol]]
+name = "gunner_post_update"
+address = 0x00355A58
+kind = "function"
+confidence = "medium"
+note = "Timers +0x2F0 and +0x2F4, frames in the state, the ground step (0x44EB78), and the gun's glint (0x356020) through 0x402498."
+
+[[symbol]]
+name = "gunner_on_death"
+address = 0x00355A00
+kind = "function"
+confidence = "high"
+note = "Frees its gun, then moby_killed."
+
+[[symbol]]
+name = "gunner_alert_group"
+address = 0x00355AE0
+kind = "function"
+confidence = "high"
+note = "Each moby of its group (+0x21): its own class and 0x16E5 get pvar +0x2F8, the grunts (0x16BD) +0x2E8."
+
+[[symbol]]
+name = "gunner_remove"
+address = 0x00355948
+kind = "function"
+confidence = "medium"
+note = "Frees its gun, then frees it or hands it to its spawner (class 0x19E1's table)."
+
+[[symbol]]
+name = "gunner_drop_out"
+address = 0x00355E18
+kind = "function"
+confidence = "medium"
+note = "Placed at a point with a yaw, at 0.75 of its size, into state 0x19, sub-mode 4."
+
+[[symbol]]
+name = "gunner_gun_glint"
+address = 0x00356020
+kind = "function"
+confidence = "low"
+note = "A lens flare (0.4, 0.3) at the gun's point 0 while the camera looks down its barrel."
+
+[[symbol]]
+name = "enemy_blaster_shot_spawn"
+address = 0x003CBFB8
+kind = "function"
+confidence = "high"
+note = "(damage, owner, from, velocity, ?, lifetime or -1 for 20): a moby of class 0x1B3C with four trails (0x467DA8) and three glows (0x46D570). The gunner's shot."
+
+[[symbol]]
+name = "enemy_blaster_shot_update"
+address = 0x003CBEB8
+kind = "function"
+confidence = "high"
+note = "Class 0x1B3C's update: moves by its velocity (pvar +0xB0), tests what it passed (0x3CC220), bursts (0x3CC4F0) when its lifetime (+0xD0) runs out."
+
+[[symbol]]
+name = "moby_hold_on_point"
+address = 0x0044CB08
+kind = "function"
+confidence = "medium"
+note = "(holder, held, point, flips): puts the held moby at the holder's model point's matrix (0x437600), its axes negated by the flips' bits."
+
+[[symbol]]
+name = "moby_point_matrix"
+address = 0x00437600
+kind = "function"
+confidence = "low"
+note = "(moby, point, out): the model point's posed matrix, as moby_point_position gives its origin."
+
+[[symbol]]
+name = "walker_hold_here"
+address = 0x004576E8
+kind = "function"
+confidence = "medium"
+note = "walker_step to its own place at its own yaw: stands."
+
+[[symbol]]
+name = "walker_face"
+address = 0x00458A08
+kind = "function"
+confidence = "medium"
+note = "Turns the moby toward a yaw by the walker's turn numbers (angle_approach)."
+
+[[symbol]]
+name = "walker_path_step"
+address = 0x004574A0
+kind = "function"
+confidence = "low"
+note = "walker_step toward a point with the yaw offset by an angle, weaving when the walker's +0xDC is set."
+
+[[symbol]]
+name = "walker_drop"
+address = 0x00458F98
+kind = "function"
+confidence = "low"
+note = "A fall or jump between keyframes of the current sequence, timing the animation's speed to the landing; 1 when the sequence ends."
+
+[[symbol]]
+name = "path_valid"
+address = 0x00458AE0
+kind = "function"
+confidence = "low"
+note = "Whether path number n exists (table 0x21F740) and, through 0x458B30, follows it."
+
 # The Hypershot (PLAN P1.23, docs/research/hero-controller.md, "The Hypershot"), read in
 # Veldin's build and, for the targets' update, the Phoenix's, 2026-11-30.
 

@@ -397,7 +397,7 @@ pub fn phases(def: &EnemyDef) -> (u32, u32, u32) {
         // Its swing's blend, then the sequence to its hit and through it.
         Attack::Grunt(grunt) => {
             let (from, to) = grunt.swing.hit_ticks;
-            let length = grunt.sequences.ticks[usize::from(grunt.sequences.swing) % 13];
+            let length = grunt.sequences.length(grunt.sequences.swing);
             (10 + from, to + 1 - from, length.saturating_sub(to + 1))
         }
     }

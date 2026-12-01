@@ -149,11 +149,20 @@ impl EnemyLooks {
 }
 
 /// A UYA class's model for a kind of enemy, read by the app from the user's disc: its
-/// skinned parts on the class's skeleton, with the class's sequences.
+/// skinned parts on the class's skeleton, with the class's sequences, and what it holds.
 #[derive(Debug, Clone)]
 pub struct EnemyModel {
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
     pub moby: Arc<MobySkeleton>,
+    pub held: Vec<HeldModel>,
+}
+
+/// Another class's model held on one of its joints, in the joint's axes, as the gunner's
+/// gun on its point 1 (`moby_hold_on_point`).
+#[derive(Debug, Clone)]
+pub struct HeldModel {
+    pub joint: usize,
+    pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
 }
 
 /// The classes' models by kind; a kind without one wears the demo's shapes.
@@ -200,6 +209,19 @@ pub(crate) fn dress(
                     ChildOf(origin),
                 ));
             }
+            for held in &model.held {
+                let Some(&joint) = joints.get(held.joint) else {
+                    continue;
+                };
+                for (mesh, material) in &held.parts {
+                    commands.spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(material.clone()),
+                        Transform::default(),
+                        ChildOf(joint),
+                    ));
+                }
+            }
             commands.entity(owner).insert(EnemyRig {
                 moby: model.moby.clone(),
                 origin,
@@ -219,7 +241,7 @@ pub(crate) fn dress(
             .id();
         let parts = match enemy.kind {
             EnemyKind::Charger | EnemyKind::Grunt => &looks.charger,
-            EnemyKind::Shooter => &looks.shooter,
+            EnemyKind::Shooter | EnemyKind::Gunner => &looks.shooter,
         };
         for part in parts {
             commands.spawn((
@@ -364,6 +386,7 @@ pub(crate) fn play_enemy_rigs(
                 rig.player.play(clips, mind.sequence, blend);
                 rig.plays = Some(mind.plays);
             }
+            rig.player.set_speed(mind.rate);
             size = mind.size;
         }
         if body.0.duck {

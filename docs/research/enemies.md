@@ -36,12 +36,12 @@ per-second values beside them where the kit will want them.
   | +0xF8 | yaw |
 
 - **Veldin's classes with an update** (counts in the image; [data]). Which are enemies
-  isn't read beyond 5821:
+  isn't read beyond 5821 and 5860:
 
   | Class | Count | Update | Note |
   |---|---|---|---|
   | 5821 (0x16BD) | 58 | 0x34FC70 | the grunt, below |
-  | 5860 (0x16E4) | 12 | 0x353358 | the grunt's death alerts 0x16E4 and 0x16E5 (pvar +0x2F8) |
+  | 5860 (0x16E4) | 12 | 0x353358 | the gunner, below; the grunt's death alerts it (pvar +0x2F8) |
   | 6306 (0x18A2) | 18 | 0x39F150 | |
   | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296) |
   | 7693 (0x1E0D) | 11 | 0x3DFEB8 | |
@@ -224,3 +224,134 @@ differ only in these blocks' numbers.
   sequences or the shared functions).
 - A trace to check the walker's numbers and the swing's timing in play: `uyantsc-veldin-
   play.p2s` has two grunts near the start (`docs/re-setup.md`, the ledge and death rows).
+
+## Class 5860, Veldin's gunner [code, data, UYA NTSC, 2026-12-01]
+
+The grunt's armed kin: the same engine pieces (sub-modes, walker, target search, hit
+reactions) with a gun it fires at close range, and a lunge where the grunt swings. Its
+functions: `gunner_update` (0x353358), `gunner_pre_update` (0x355210), `gunner_init`
+(0x3554D8), `gunner_post_update` (0x355A58), `gunner_on_death` (0x355A00),
+`gunner_alert_group` (0x355AE0), `gunner_drop_out` (0x355E18), `gunner_remove` (0x355948,
+through 0x3559E0 from the death list), `gunner_gun_glint` (0x356020). Its shot is class
+0x1B3C (`enemy_blaster_shot_spawn` 0x3CBFB8, `enemy_blaster_shot_update` 0x3CBEB8). The
+names are ours.
+
+### Numbers on Veldin [data]
+
+Twelve in the image, all with the same pvars (records 0x460 bytes apart): eight in a row at
+z 326.9, dead or not yet dropped (state 0xFD), and four in state 3, waiting for their
+trigger moby (pvar +0x344, class-500 moby numbers 0x1F2 and 0x1F3).
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 3.0 | health; +0x34 the same as a half |
+| +0x44 | 1 | damage of a shot (byte); the lunge's damage is a constant 1 |
+| +0x2E4 | 16 u | sight while calm (sub-modes 1 and 4) |
+| +0x2EC | 32 u | sight otherwise |
+| +0x2E0, +0x2E8 | −1 (one has 0x1A and 0x18) | what the target search takes for those ranges (not read) |
+| +0x320 | where it stands | home: the centre of its search and wander |
+
+Its size is its class's (scale 0.208), not drawn at random; half are mirrored (+0x34
+0x8000 at random).
+
+### Set-up (`gunner_init`, on its first frame in state 0)
+
+- Home (+0x320) and a second point (+0x300) where it stands; an angle of up to 20° either
+  way (+0x318) that its path to a target is offset by.
+- The walker: acceleration 0.00222 u/frame² (8 u/s²), top speed 0.0833 u/frame (5 u/s),
+  turn acceleration 0.00349 rad/frame², top turn 0.105 rad/frame (360°/s); facing
+  tolerance 20° (+0xA0), arrival 0.5 u (+0xA4).
+- The reaction block (pvar +0x160) as the grunt's (launch 0.25 u/frame across and 0.0167
+  up, rise slowed 0.00694 and fall 0.00972 a frame², the drift's ease 0.000556; grades at
+  0.2 and 0.75 of its most health), its state 0x1B and sub-mode 7. Its death sequence is
+  0 or 1 at random (block +0x16), its flight timed to frames 10–19 or 11–17.
+- On Veldin (level 1, or 0x60) it gets its gun: a moby of class 0x1AA2 (pvar +0x360), which
+  each frame takes the matrix of the gunner's model point 1 (0x44CB08, `moby_hold_on_point`).
+  Off Veldin it has no gun, and fights only with the lunge.
+- How it starts: under a spawner (pvar +0x250 > 0), class 0x19E1's code takes it over; for
+  a dropship (+0x350), hidden in state 0x18; with no trigger (+0x344 = −1), wandering
+  (state 7, sub-mode 1, sequence 0x12 from a random keyframe); else waiting (state 3,
+  sequence 5).
+
+### Each frame
+
+1. `gunner_pre_update`: the first frame runs `gunner_init`. Its gun follows point 1. The
+   health block is updated and `enemy_take_hit` run; a hit alerts its group
+   (`gunner_alert_group`: its class and 0x16E5 get +0x2F8, the grunts +0x2E8). An
+   instant kill (+0x5E) goes straight to its death.
+2. Every 8th frame the target search, from home, height window 10 u: the calm sight in
+   sub-modes 1 and 4, the other otherwise.
+3. The sub-mode's rules, then the state's.
+4. `gunner_post_update`: timers +0x2F0 and +0x2F4, frames in the state, the ground and
+   gravity step (0x44EB78, 2.5), and, with a gun, its glint (a lens flare of 0.4 by 0.3 at
+   its point 0 while the camera looks down its barrel).
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 waiting | When its trigger moby is triggered: wander (state 7, sub-mode 1). Alerted by its group first (+0x2F8): dropped in (`gunner_drop_out`: placed with a yaw, at 0.75 of its size and growing back by 1 a frame, state 0x19) |
+| 1 calm | On entering, a delay of 0–40 frames (+0x2F6). With a target once it is out: **chase** (state 0xB, sub-mode 3, sequence 0x13, blend 10), or follow the path in +0x348 first (state 0xA). Alerted with no target: sub-mode 2 for 480–600 frames |
+| 2 alerted | A target: chase. The alert out: calm |
+| 3 fighting | Without a target, at once (after the sub-mode's first frame): wander alerted (state 7, sub-mode 2, sequence 0x12) for 780–900 frames |
+| 7 reacting | The reaction's flight; when over, chase or stand alerted (state 9, sub-mode 2) for 580–600 frames; dead, or 120 frames in with no health: its death |
+
+### States (+0x20)
+
+States 2, 3, 9 and 0xF have no rules: it stands while the sub-mode decides.
+
+| State | Does | Ends |
+|---|---|---|
+| 7 wander | as the grunt's: a point 2–6 u from home, a new one within 0.75 u, its body turning at most 0.0291 rad/frame (100°/s), on the slow walker (0.0025 u/frame², 9 u/s²; 0.025 u/frame, 1.5 u/s; turn 0.00126 rad/frame², top 0.105) | after 300–530 frames: state 6, sequence 0xB |
+| 6 look | holds | at the end: wander |
+| 8 | the grunt's state 5: a curve of 3–4 u after a turn of 60–80° | a target within 110°, or the hero fast: chase |
+| 0xA | follows the path in +0x348 on the fast walker | within 5 u of the target: aim; the path's end: chase |
+| 0xB **chase** | toward the target (a path offset by +0x318, as the grunt's) on the fast walker: 0.00222 u/frame² (8 u/s²), 0.0833 u/frame (5 u/s), turn 0.00698 rad/frame², top 0.209 (720°/s) | in order, each overriding the last: within 2.5 u and 20° of facing, the **lunge** (state 0x10, sequence 3, blend 10); with its gun, within 7 u and 20°, **aim** (state 0xC, sequence 0xF, blend 10), so on Veldin the lunge never starts from here; more than 5 u above or below, the jump links (state 0x17) |
+| 0xC aim | turns to face the target (walker 0.139 u/frame², turn 0.00126, top 0.105), its sequence at 0.6 speed | at the end: fire (state 0xD, sequence 0x10, blend 4) |
+| 0xD **fire** | holds; when sequence 0x10 reaches frame 1, one shot (below), sound 8, and the sequence slows to 0.5 | at the end, with a shot fired: lower (state 0xE, sequence 0x11, blend 10) |
+| 0xE lower | holds | at the end: chase |
+| 0x10 **lunge** | from frame 2 to 10 of sequence 3, forward at 0.125 u/frame (7.5 u/s) along its facing, its height sprung toward 0.5 u over where it started; past frame 2 a 0.75 u ball at its point 0 hits for 1, push 0.75 (0x443790) | at the end: state 0x12, sequence 4 |
+| 0x12 step back | to frame 7, back at 0.143 u/frame (8.6 u/s), held to the ground | at frame 10: hop (state 0x14, sequence 6 from keyframe 1, blend 4) |
+| 0x14 (and 1) hop | from frame 4 to 18 back at 0.0714 u/frame (4.3 u/s), its height sprung toward 0.75 u over its start to frame 12, then to the ground | at the end: chase |
+| 0x11 | a dash along its facing at 0.0833 u/frame, slowing by 0.004 a frame from frame 15 | then state 0x13. Entered from outside (not found) |
+| 0x13, 0x15, 0x16 | hold, then chase or (0x16) the curve | |
+| 0x17 | the jump links, as the grunt's 0xF | |
+| 0x19 dropped | falls (0x458F98) and grows to its size | landed: chase |
+
+A frame is 2–3 ticks of a sequence: sequence 3's 10 frames last 27 ticks, sequence 0x10's 7
+frames 18 (`openrac-tool moby --sequences`).
+
+### The shot (class 0x1B3C)
+
+`enemy_blaster_shot_spawn` (0x3CBFB8; damage, owner, from, velocity, −, lifetime) makes a
+moby of class 0x1B3C at the gun's point 0 with four trail effects and three glows (0x467DA8,
+0x46D570). Aimed at the hero, its velocity is toward his middle (0x1A4CB0) at 0.333
+u/frame (20 u/s); at anything else it is the whole way there, in one frame. Each frame
+(`enemy_blaster_shot_update`) it moves by its velocity, tests what it passed (0x3CC220),
+and after 20 frames (0x1DF0E8) bursts (0x3CC4F0). So it reaches about 6.7 u, a little
+past the 5–7 u it fires from.
+
+### Death
+
+`gunner_on_death`: its gun is freed, then `moby_killed` (XP and bolts). The death list's
+callback frees it, or hands it back to its spawner.
+
+### Sequences (class 0x16E4, 20)
+
+| Sequence | Ticks | Use |
+|---|---|---|
+| 0, 1 | 60, 60 | death (block +0x16, at random); 0 also the block's reaction below a kill (+0x11) |
+| 3 | 27 | lunge |
+| 4 | 60 | step back |
+| 5 | 78 | waiting |
+| 6 | 60 | hop back |
+| 0xB | 184 | look round |
+| 0xF, 0x10, 0x11 | 32, 18, 44 | aim, fire, lower |
+| 0x12, 0x13 | 80, 72 | walk, run |
+
+### Not read yet
+
+- The class's own reaction table (0x450D80) for hits below a kill, the trail and glow
+  effects of the shot and what it does on hitting (0x3CC220, 0x3CC4F0), the drop's fall
+  (0x458F98), states 0x11 and 0x17, the path code, and the 0x16E5 class its group alert
+  names.
