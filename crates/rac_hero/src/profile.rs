@@ -1842,10 +1842,62 @@ impl HeroProfile {
         Self::from_ron(DL_RON).expect("the bundled DL profile parses")
     }
 
-    /// Deadlocked's numbers with UYA's options: what the hero plays by with a DL disc
-    /// (PLAN.md D7). [`HeroProfile::dl`] keeps DL's own options, as its code has them.
+    /// Deadlocked's numbers with UYA's options and UYA's animation frames: what the hero
+    /// plays by with a DL disc (PLAN.md D7). [`HeroProfile::dl`] keeps DL's own, as its
+    /// code has them.
     pub fn dl_numbers() -> Self {
-        Self::dl().with_options_of(&Self::uya())
+        let uya = Self::uya();
+        Self::dl()
+            .with_options_of(&uya)
+            .with_animation_frames_of(&uya)
+    }
+
+    /// This profile with `other`'s animation frames: the numbers the game times by the
+    /// frames of the hero's animations, which go by those the rig plays (UYA's, the only
+    /// ones read). They are the melee's (every attack's timing, lunge and swing, the jump
+    /// attack's and the thrown wrench's animation rules, and the waits that follow the
+    /// animations), the ledge's grab, shimmy and climb, the hit's turn to a fall, and how
+    /// long the death plays. What its hits do (damage and knockback) stays this profile's.
+    pub fn with_animation_frames_of(mut self, other: &Self) -> Self {
+        let (to, from) = (&mut self.ledge, &other.ledge);
+        to.double_jump_after_tick = from.double_jump_after_tick;
+        to.grab_ticks = from.grab_ticks;
+        to.shimmy_steps = from.shimmy_steps.clone();
+        to.shimmy_step_scale = from.shimmy_step_scale;
+        to.shimmy_blend_ticks = from.shimmy_blend_ticks;
+        to.shimmy_frames_per_tick = from.shimmy_frames_per_tick;
+        to.shimmy_cycle_frames = from.shimmy_cycle_frames;
+        to.climb_forward_from_tick = from.climb_forward_from_tick;
+        to.climb_forward_until_tick = from.climb_forward_until_tick;
+        to.climb_forward_stop_tick = from.climb_forward_stop_tick;
+        to.climb_turn_after_tick = from.climb_turn_after_tick;
+        self.hit.fall_after_tick = other.hit.fall_after_tick;
+        self.death.ticks = other.death.ticks;
+        self.death.fall_out.ticks = other.death.fall_out.ticks;
+        let own = std::mem::replace(&mut self.melee, other.melee.clone());
+        let hits = |to: &mut AttackProfile, from: &AttackProfile| {
+            to.damage = from.damage;
+            to.knockback = from.knockback;
+        };
+        let melee = &mut self.melee;
+        for (to, from) in melee.combo.iter_mut().zip(&own.combo) {
+            hits(to, from);
+        }
+        for (to, from) in melee.grind.swings.iter_mut().zip(&own.grind.swings) {
+            hits(to, from);
+        }
+        hits(&mut melee.jump_attack, &own.jump_attack);
+        hits(&mut melee.throw, &own.throw);
+        melee.jump.slam_damage = own.jump.slam_damage;
+        melee.jump.slam_knockback = own.jump.slam_knockback;
+        melee.thrown.damage = own.thrown.damage;
+        melee.thrown.knockback_out = own.thrown.knockback_out;
+        melee.thrown.knockback_back = own.thrown.knockback_back;
+        melee.grind.ball_damage = own.grind.ball_damage;
+        melee.grind.ball_knockback = own.grind.ball_knockback;
+        melee.clank.damage = own.clank.damage;
+        melee.clank.knockback = own.clank.knockback;
+        self
     }
 
     /// This profile's numbers with `other`'s options: the fields that choose how a move
@@ -2106,6 +2158,43 @@ mod tests {
                 "{option}"
             );
         }
+    }
+
+    #[test]
+    fn deadlockeds_numbers_move_by_uyas_frames_and_hit_by_deadlockeds() {
+        let (uya, dl, played) = (
+            HeroProfile::uya(),
+            HeroProfile::dl(),
+            HeroProfile::dl_numbers(),
+        );
+        assert_eq!(played.ledge.grab_ticks, uya.ledge.grab_ticks);
+        assert_eq!(
+            played.ledge.shimmy_cycle_frames,
+            uya.ledge.shimmy_cycle_frames
+        );
+        assert_eq!(played.ledge.climb_forward_from_tick, 5);
+        assert_eq!(played.hit.fall_after_tick, uya.hit.fall_after_tick);
+        assert_eq!(played.death.ticks, uya.death.ticks);
+        // DL's own numbers stay where they aren't the animations' frames.
+        assert_eq!(played.ledge.no_grab_ticks_lost, dl.ledge.no_grab_ticks_lost);
+        assert_eq!(
+            played.ledge.climb.pushoff_ticks,
+            dl.ledge.climb.pushoff_ticks
+        );
+        assert_eq!(played.hit.safe_ticks, dl.hit.safe_ticks);
+        let melee = differences(&uya, &played)
+            .into_iter()
+            .filter(|path| path.starts_with("melee."))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            melee,
+            [
+                "melee.clank.damage",
+                "melee.jump.slam_damage",
+                "melee.jump_attack.damage"
+            ]
+        );
+        assert_eq!(played.melee.jump_attack.damage, dl.melee.jump_attack.damage);
     }
 
     #[test]

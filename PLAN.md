@@ -709,10 +709,14 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     attack with crouch held as a jump from a crouch (long or heli with Clank on his
     back, standing without: `crouch_jump_kind`). Where it is a choice, the field is an
     option: `dl.ron` keeps DL's, and the app plays DL's numbers with UYA's options
-    (`HeroProfile::dl_numbers`; `with_options_of` lists them). `hero-controller.md`,
-    "In the kit: a profile of numbers per game", has the list.
+    (`HeroProfile::dl_numbers`; `with_options_of` lists them). What the game times by
+    the hero's animations follows UYA's frames with DL's numbers too, as the rig plays
+    UYA's animations: the melee (keeping DL's damages), the ledge's grab, shimmy and
+    climb, the hit's fall and the death (`with_animation_frames_of`).
+    `hero-controller.md`, "In the kit: a profile of numbers per game", has the list.
   - DL's shimmy step (1.5 ×) relied on its lip bug, the wall eating most of each step;
-    with the lip walked out it is 0.513 ×, which keeps DL's traced 0.60 u a cycle.
+    `dl.ron` has 0.513 ×, which keeps DL's traced 0.60 u a cycle with the lip walked
+    out. The hero shimmies by UYA's animation with either disc.
   - **Rules:** UYA's moves and rules, with chained rails riding on as DL's do. Every move
     is always in the controller; the level and the hero's items decide where it can be
     used.

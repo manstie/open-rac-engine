@@ -16,7 +16,10 @@
 // The options (HeroProfile::with_options_of lists them: the stick's magnitude, the grind's
 // stance and turn round, the gun's fire turn and raise, the help measure, the fall out's
 // collision, the camera's default and free-look rules) hold DL's own here, as its code
-// has them. The hero plays DL's numbers with UYA's options (HeroProfile::dl_numbers).
+// has them. So do the numbers timed by DL's animations: the melee's, the ledge's grab,
+// shimmy and climb, the hit's fall and the death's length. The hero plays DL's numbers
+// with UYA's options and UYA's animation frames, as the rig plays UYA's animations,
+// keeping DL's damages (HeroProfile::dl_numbers, with_animation_frames_of).
 (
     name: "Deadlocked NTSC-U",
     body: (

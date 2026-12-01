@@ -1330,7 +1330,10 @@ through the hero's update, so its fields come from two frames.
   standing jump attack.
 - DL's own, tied to its attack animations' frames: `blend_creeps` off; the jump
   attack's `hover_ticks`; the throw's catch: no `hold_frame` or `catch_after_tick`, and
-  `catch_back` for the jump to frame 62.
+  `catch_back` for the jump to frame 62. `dl.ron` keeps them as DL's code has them, but
+  the hero swings by UYA's frames with either disc's numbers, as the rig plays UYA's
+  animations (`HeroProfile::with_animation_frames_of`, PLAN D7); only DL's damages stay
+  (the jump attack's, the slam's and the clank's none).
 - As UYA's whichever profile is used (PLAN D7): a press with crouch held during an
   attack throws, and a throw throws again; a jump out of an attack with crouch held is a
   jump from a crouch (a long or heli jump with Clank's heli-pack, a standing jump
@@ -3132,8 +3135,11 @@ is UYA's. Where it differs by a choice (the look stick squared or linear, the fi
 in first person, the grind's stance, the help measure, the camera's default and
 free-look rules, and a few more), the field is an option: `dl.ron` keeps DL's, and the
 hero plays UYA's with either disc's numbers (`HeroProfile::with_options_of` lists them,
-`HeroProfile::dl_numbers`). DL's attack-animation timings (`melee.blend_creeps`, the
-throw's catch frames) stay DL's numbers, as they follow its animations' frames. DL's barred glide is `Abilities::heli_pack` off, which a DL game sets; the demo
+`HeroProfile::dl_numbers`). What the game times by the hero's animations follows UYA's
+frames with either disc, as the rig plays UYA's animations: the melee (keeping DL's
+damages), the ledge's grab, shimmy and climb, the hit's turn to a fall and the death's
+length (`HeroProfile::with_animation_frames_of`). DL's barred glide is
+`Abilities::heli_pack` off, which a DL game sets; the demo
 turns every ability on (PLAN.md section 5, 2026-10-12). `dl.ron` holds DL's values from the
 table above, and UYA's where DL's code has none or isn't read yet, marked in its comments.
 A test (`deadlocked_differs_from_uya_only_where_the_games_do`) lists the fields that
