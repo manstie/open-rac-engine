@@ -1008,21 +1008,20 @@ pub fn detect_ledge(
         (normal != Vec3::ZERO).then_some(normal)
     })?;
 
-    // 5. The lip: walk from the top's hit back out over the wall until the top runs out
-    // (DL's walk never moves: `lip_walk`).
+    // 5. The lip: walk from the top's hit back out over the wall until the top runs out.
+    // (DL's probe starts and ends at one point, so its lip never moves and the hang can lie
+    // inside the wall: a bug the kit leaves out.)
     let mut lip = top;
     let mut searched = 0.0;
-    if ledge.lip_walk {
-        loop {
-            let from = lip + normal * ledge.lip_step + Vec3::Y * 0.05;
-            match world.cast_ray(from, Vec3::NEG_Y * 0.1) {
-                Some(hit) => lip = from + Vec3::NEG_Y * 0.1 * hit.fraction,
-                None => break,
-            }
-            searched += ledge.lip_step;
-            if searched >= ledge.lip_search {
-                return None;
-            }
+    loop {
+        let from = lip + normal * ledge.lip_step + Vec3::Y * 0.05;
+        match world.cast_ray(from, Vec3::NEG_Y * 0.1) {
+            Some(hit) => lip = from + Vec3::NEG_Y * 0.1 * hit.fraction,
+            None => break,
+        }
+        searched += ledge.lip_step;
+        if searched >= ledge.lip_search {
+            return None;
         }
     }
 
@@ -1604,13 +1603,7 @@ fn ground_tick(
             && hero.jump_press.within(long.press_window)
         {
             hero.jump_press.used = true;
-            let kind = if !hero.abilities.heli_pack {
-                JumpKind::Standing
-            } else if stick.magnitude > long.min_stick && hero.speed > long.min_speed {
-                JumpKind::Long
-            } else {
-                JumpKind::Heli
-            };
+            let kind = crouch_jump_kind(hero, stick, profile);
             start_jump(hero, kind, profile);
             air_tick(hero, input, stick, wish, profile);
             return;
@@ -1838,11 +1831,10 @@ fn strafe_walk(hero: &mut HeroMotion, profile: &HeroProfile) {
         }
         StrafeSide::Right => {
             hero.after_right = strafe.reverse_ticks;
-            if hero.after_left > 0 && strafe.reverse_eases {
+            // UYA's thirds; DL's divides them as integers, so 0, a bug the kit leaves out.
+            if hero.after_left > 0 {
                 let ticks = strafe.reverse_ticks as f32;
                 hero.speed *= (ticks - hero.after_left as f32) / ticks;
-            } else if hero.after_left > 0 {
-                hero.speed = 0.0;
             }
         }
         StrafeSide::Forward | StrafeSide::Back => {}
@@ -1960,6 +1952,19 @@ fn crouch_entry_speed(hero: &HeroMotion, walk: &WalkProfile) -> f32 {
     }
     let along = speed * speed / ops::sqrt(speed * speed + walk.ground_push * walk.ground_push);
     along.min(walk.crouch_entry_cap)
+}
+
+/// A jump from a crouch: with Clank's heli-pack a long jump when moving, else a heli
+/// jump; without him neither, and it is a standing jump (UYA's back-slot check).
+fn crouch_jump_kind(hero: &HeroMotion, stick: &Stick, profile: &HeroProfile) -> JumpKind {
+    let long = &profile.long_jump;
+    if !hero.abilities.heli_pack {
+        JumpKind::Standing
+    } else if stick.magnitude > long.min_stick && hero.speed > long.min_speed {
+        JumpKind::Long
+    } else {
+        JumpKind::Heli
+    }
 }
 
 fn crouch_held(input: &PlayerInput) -> bool {
@@ -2552,16 +2557,13 @@ fn try_get_on_rail(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Col
     );
     // A jump off a rail lands on the rail it follows (`follow_rail_in_air`); only past that
     // rail's end, or aimed across a gap (UYA's flag 0x1A5214, which `hero_find_rail` takes
-    // as the rail's end), does it look for another. DL's grind jump never takes one, aimed
-    // or not (0x673810 returns in state 40), so its aimed jump comes down only on its own
-    // rail.
+    // as the rail's end), does it look for another. (DL's grind jump never takes one,
+    // 0x673810 returning in state 40, presumably as no DL level needed it.)
     let may = on_ground
         || match hero.state {
             HeroState::Fall => true,
             HeroState::Jump(kind) if kind.follows_rail() => {
-                (hero.rail.is_none() || hero.jump.gap.is_some())
-                    && hero.jump.past_apex
-                    && (kind != JumpKind::Grind || profile.grind.jump_finds_rails)
+                (hero.rail.is_none() || hero.jump.gap.is_some()) && hero.jump.past_apex
             }
             HeroState::Jump(_) => hero.jump.past_apex,
             HeroState::DoubleJump | HeroState::Glide => hero.velocity.y <= 0.0,

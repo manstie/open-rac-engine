@@ -308,27 +308,24 @@ fn into_a_swing(profile: HeroProfile, then: &PlayerInput) -> HeroState {
 }
 
 #[test]
-fn deadlocked_swings_on_with_crouch_held_and_jumps_out_standing() {
-    // melee-5: R1 and Square at frame 28 chained swing 2, and R1 and X jumped as from
-    // standing; UYA throws, and jumps from a crouch.
+fn with_crouch_held_a_swing_throws_and_jumps_out_as_from_a_crouch() {
+    // melee-5: in DL, R1 and Square at frame 28 chained swing 2, and R1 and X jumped as
+    // from standing. UYA throws, and jumps from a crouch, which the hero does whichever
+    // game's numbers he has (PLAN D7): a heli jump standing still, with Clank on his back.
     let crouch_melee = input(None, &[Action::Crouch], &[Action::Melee]);
     let crouch_jump = input(None, &[Action::Crouch], &[Action::Jump]);
-    assert_eq!(
-        into_a_swing(HeroProfile::dl(), &crouch_melee),
-        HeroState::Combo(1)
-    );
-    assert_eq!(
-        into_a_swing(HeroProfile::uya(), &crouch_melee),
-        HeroState::Throw
-    );
-    assert_eq!(
-        into_a_swing(HeroProfile::dl(), &crouch_jump),
-        HeroState::Jump(JumpKind::Standing)
-    );
-    assert_ne!(
-        into_a_swing(HeroProfile::uya(), &crouch_jump),
-        HeroState::Jump(JumpKind::Standing)
-    );
+    for profile in [HeroProfile::dl(), HeroProfile::uya()] {
+        assert_eq!(
+            into_a_swing(profile.clone(), &crouch_melee),
+            HeroState::Throw
+        );
+    }
+    for profile in [HeroProfile::dl(), HeroProfile::uya()] {
+        assert_eq!(
+            into_a_swing(profile, &crouch_jump),
+            HeroState::Jump(JumpKind::Heli)
+        );
+    }
 }
 
 #[test]
@@ -472,8 +469,8 @@ fn deadlocked_throws_jump_to_the_catch_when_the_wrench_comes_back_early() {
 }
 
 #[test]
-fn deadlocked_has_no_grind_attack() {
-    // Its code is there, but the grind never starts it.
+fn with_deadlockeds_numbers_the_hero_still_attacks_on_a_rail() {
+    // DL's code is there, but its grind never starts it; the hero's does (PLAN D7).
     let rail = GrindRail::new(vec![Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.0, 2.0, -500.0)]);
     let mut rig = Rig::new(HeroProfile::dl());
     rig.world = ParryWorld::new(&[]).with_rails(vec![rail]);
@@ -483,8 +480,11 @@ fn deadlocked_has_no_grind_attack() {
     }
     assert_eq!(rig.hero.state, HeroState::Grind);
     rig.tick(&melee());
-    rig.ticks(5, &input(None, &[], &[]));
-    assert_eq!(rig.hero.state, HeroState::Grind);
+    assert!(
+        matches!(rig.hero.state, HeroState::GrindAttack(_)),
+        "{:?}",
+        rig.hero.state
+    );
 }
 
 // --- Grinding ("Deadlocked's grinding") ---------------------------------------------------
@@ -564,8 +564,9 @@ fn a_grind_jump_lands_on_its_rail_deadlocked_at_once_and_uya_a_tick_later() {
 }
 
 #[test]
-fn past_its_rails_end_only_uyas_grind_jump_lands_on_another_rail() {
-    // A rail ending at z = −30 and another from z = −32 on, too far to chain.
+fn past_its_rails_end_a_grind_jump_lands_on_another_rail() {
+    // A rail ending at z = −30 and another from z = −32 on, too far to chain. DL's grind
+    // jump never lands on another (0x673810); the hero's does, as UYA's (PLAN D7).
     let rails = || {
         vec![
             rail_along_minus_z(30.0),
@@ -575,7 +576,7 @@ fn past_its_rails_end_only_uyas_grind_jump_lands_on_another_rail() {
             ]),
         ]
     };
-    for (profile, lands) in [(HeroProfile::uya(), true), (HeroProfile::dl(), false)] {
+    for profile in [HeroProfile::uya(), HeroProfile::dl()] {
         let mut rig = grinding(profile, rails(), 0.0);
         for _ in 0..600 {
             if rig.hero.position.z < -26.0 {
@@ -591,10 +592,8 @@ fn past_its_rails_end_only_uyas_grind_jump_lands_on_another_rail() {
                 break;
             }
         }
-        assert_eq!(rig.hero.state == HeroState::Grind, lands);
-        if lands {
-            assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
-        }
+        assert_eq!(rig.hero.state, HeroState::Grind);
+        assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
     }
 }
 
@@ -648,10 +647,9 @@ fn a_gap_jumps_height_comes_down_on_its_target() {
 
 #[test]
 fn a_jump_pressed_before_a_gap_waits_for_the_take_off_and_comes_down_across_it() {
-    // Both games hold the press over to the take-off; UYA's aimed jump gets on the rail
-    // across, while DL's grind jump never takes another rail, aimed or not (0x673810).
+    // Both games hold the press over to the take-off; the aimed jump gets on the rail
+    // across, as UYA's does (DL's grind jump never takes another rail, 0x673810).
     for profile in [HeroProfile::uya(), HeroProfile::dl()] {
-        let finds_rails = profile.grind.jump_finds_rails;
         let speed = profile.grind.speed;
         let mut rig = grinding(profile, gapped_rails(), 0.0);
         // 4 u before the end: inside the window.
@@ -677,16 +675,10 @@ fn a_jump_pressed_before_a_gap_waits_for_the_take_off_and_comes_down_across_it()
             }
             rig.tick(&input(None, &[Action::Jump], &[]));
         }
-        if finds_rails {
-            assert_eq!(rig.hero.state, HeroState::Grind);
-            // Caught coming down, within reach of the rail across (0.9 u).
-            assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
-            assert!(rig.hero.position.z < -35.1, "{}", rig.hero.position);
-        } else {
-            // DL's comes down past the rail across and on into the gap.
-            assert_ne!(rig.hero.state, HeroState::Grind);
-            assert!(rig.hero.position.y < 0.0, "{}", rig.hero.position);
-        }
+        assert_eq!(rig.hero.state, HeroState::Grind);
+        // Caught coming down, within reach of the rail across (0.9 u).
+        assert_eq!(rig.hero.rail.map(|at| at.rail), Some(1));
+        assert!(rig.hero.position.z < -35.1, "{}", rig.hero.position);
     }
 }
 

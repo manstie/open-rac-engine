@@ -6,6 +6,9 @@
 // [verified] read in code and reproduced by traces, [code] read in code only,
 // [measured] from traces only, [reported] from libuya/libdl. [placeholder] means not yet
 // found in the game: a guess to be replaced.
+//
+// Its options (HeroProfile::with_options_of) are the kit's whichever disc's numbers the
+// hero has; a project reusing the kit can flip them in a profile of its own.
 (
     name: "UYA NTSC-U",
     body: (
@@ -235,7 +238,6 @@
     strafe: (
         turn: (gain: 0.042, damping: 0.25, cap: 0.319977),
         reverse_ticks: 3,
-        reverse_eases: true,
         back_degrees: 45.0, // 0x4EAA78 [code]
         flip_stick: 0.9,
         back_stick: 0.15,
@@ -356,7 +358,6 @@
         face_reach: 1.0,
         lip_step: 0.03,
         lip_search: 2.4,
-        lip_walk: true,
         hang_out: 0.5,
         hang_below: 1.43,
         grab_rising_below: 3.5, // 0.058333 u per frame
@@ -475,7 +476,6 @@
         chain: (within: 0.5, above: 0.9),
         jump_press_window: 7,
         land_ticks: 1, // the landed byte (0x1A504C) counts one more frame
-        jump_finds_rails: true,
         // A jump aimed across a gap turns him to where it comes down, while that is
         // within 90° of his facing (the grind update, 0x4F7538) [code].
         gap_turn: (gain: 0.04, damping: 0.2, cap: 0.10471976),
@@ -654,8 +654,6 @@
         combo_below_height: 0.1,
         chain_press_max: 15,
         chain_memory_ticks: 27,
-        chain_throw: true,
-        crouch_jump_out: true,
         walk_out_frame: 34.0,
         walk_out_stick: 0.9,
         end_walk_stick: 0.8,

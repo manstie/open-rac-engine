@@ -375,10 +375,10 @@ fn dl_ledge_rig() -> Rig {
 }
 
 #[test]
-fn deadlocked_hangs_against_the_wall_short_of_its_hang_point() {
-    // "Deadlocked's ledges" [verified on DL NTSC]: the lip stays where the cast hit the
-    // top, 1.05 u ahead of the feet, so the hang point is 0.55 u ahead of his axis and the
-    // wall holds him at its face. The grab hangs on its 24th tick.
+fn with_deadlockeds_numbers_he_hangs_at_the_hang_point() {
+    // DL's lip never walks out to the wall's edge, so its hang point lies inside the wall
+    // and the wall holds him at its face ("Deadlocked's ledges"); the hero's lip walks
+    // out as UYA's (PLAN D7). The grab still hangs on DL's 24th tick.
     let mut rig = dl_ledge_rig();
     rig.tick(&input(None, &[], &[Action::Jump]));
     rig.until(60, &input(None, &[Action::Jump], &[]), |hero| {
@@ -389,27 +389,20 @@ fn deadlocked_hangs_against_the_wall_short_of_its_hang_point() {
     assert_eq!(grab, 24);
     rig.ticks(60, &idle());
     let ledge = rig.hero.ledge.expect("holds a ledge");
-    assert!(
-        (ledge.lip - Vec3::new(0.0, 3.0, -2.55)).length() < 0.01,
-        "{}",
-        ledge.lip
-    );
-    assert!((ledge.hang - Vec3::new(0.0, 1.57, -2.05)).length() < 0.01);
     let position = rig.hero.position;
-    assert!((position.y - 1.57).abs() < 0.01, "{position}");
     assert!(
-        (position.z + 2.0 - 0.45).abs() < 0.02,
-        "at the face: {position}"
+        (position - ledge.hang).length() < 0.01,
+        "{position} not {}",
+        ledge.hang
     );
 }
 
 #[test]
-fn deadlocked_shimmies_along_the_wall_at_about_uyas_pace() {
-    // "Deadlocked's ledges" [verified on DL NTSC]: 1.5 × the table towards the ledge 0.2 u
-    // to the side, whose hang point is 0.55 u ahead of his axis. The wall takes the rest,
-    // so along it each step is 0.2 / |(0.2, 0.55)| of that, and the steps back pull him
-    // 0.29 u off it. The animation runs from the first tick and a cycle is 32 ticks:
-    // 0.60 u (the trace: 0.605 and 0.600).
+fn with_deadlockeds_numbers_he_shimmies_at_its_traced_pace() {
+    // "Deadlocked's ledges" [verified on DL NTSC]: 0.60 u a cycle of 32 ticks (the trace:
+    // 0.605 and 0.600). DL's code steps 1.5 × the table, most of it lost against the wall
+    // its lip bug leaves him at; with the lip walked out, `dl.ron`'s 0.513 × gives the
+    // same pace along the wall.
     let mut rig = dl_ledge_rig();
     hang(&mut rig);
     rig.ticks(50, &idle());
@@ -417,25 +410,10 @@ fn deadlocked_shimmies_along_the_wall_at_about_uyas_pace() {
     rig.tick(&left);
     assert_eq!(rig.hero.state, HeroState::LedgeShimmy(Side::Left));
     let start = rig.hero.position;
-    let along = 0.2 / 0.2f32.hypot(0.55);
-    let steps = rig.profile.ledge.shimmy_steps.clone();
-    let mut furthest_out: f32 = 0.0;
-    for tick in 1..=32 {
-        let before = rig.hero.position.x;
-        rig.tick(&left);
-        let entry = steps.get(tick / 2).copied().unwrap_or(0.0);
-        let want = -1.5 * entry * along;
-        let moved = rig.hero.position.x - before;
-        assert!(
-            (moved - want).abs() < 1e-3,
-            "tick {tick}: {moved} not {want}"
-        );
-        furthest_out = furthest_out.max(rig.hero.position.z - start.z);
-    }
+    rig.ticks(32, &left);
     assert_eq!(rig.hero.state, HeroState::LedgeShimmy(Side::Left));
     let cycle = start.x - rig.hero.position.x;
     assert!((cycle - 0.603).abs() < 0.005, "a cycle covers {cycle}");
-    assert!((furthest_out - 0.293).abs() < 0.01, "{furthest_out}");
 }
 
 #[test]
@@ -912,6 +890,16 @@ fn without_the_heli_pack_crouch_jumps_are_plain_and_nothing_glides() {
     rig.tick(&input(FORWARD, &[Action::Crouch], &[Action::Crouch]));
     rig.ticks(6, &input(FORWARD, &[Action::Crouch], &[]));
     rig.tick(&input(FORWARD, &[Action::Crouch], &[Action::Jump]));
+    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Standing));
+
+    // Out of a swing with crouch held: a standing jump too.
+    let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
+    rig.hero = rig.hero.clone().with_abilities(no_pack);
+    rig.tick(&input(None, &[], &[Action::Melee]));
+    rig.until(60, &input(None, &[], &[]), |hero| {
+        hero.attack_frame() >= 25.0
+    });
+    rig.tick(&input(None, &[Action::Crouch], &[Action::Jump]));
     assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Standing));
 
     // A double jump held all the way down never glides.

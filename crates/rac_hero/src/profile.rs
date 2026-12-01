@@ -369,10 +369,8 @@ pub struct StrafeProfile {
     pub turn: TurnSpring,
     /// Changing sides: for `reverse_ticks - 1` ticks after strafing right, strafing left
     /// stops him, and after strafing left, strafing right scales his speed by 1/3, then
-    /// 2/3 (with 3), or with `reverse_eases` off stops him too (DL, whose code divides
-    /// the thirds as integers).
+    /// 2/3 (with 3).
     pub reverse_ticks: u32,
-    pub reverse_eases: bool,
     /// The stick is back within this of straight back, tested before the sides; left,
     /// right and forward are each 45° either side.
     pub back_degrees: f32,
@@ -532,10 +530,6 @@ pub struct LedgeProfile {
     /// The lip is searched for in steps of `lip_step` out from the wall, up to `lip_search`.
     pub lip_step: f32,
     pub lip_search: f32,
-    /// Whether that search moves the lip at all. DL's never does: its probe starts and ends
-    /// at the same point, so the lip stays where the cast hit the top and the hang point
-    /// can lie inside the wall, which then holds the hero at its face.
-    pub lip_walk: bool,
     /// The hanging feet are this far out from the wall and below the lip.
     pub hang_out: f32,
     pub hang_below: f32,
@@ -672,10 +666,8 @@ pub struct GrindProfile {
     /// A jump press this recent jumps off the rail.
     pub jump_press_window: u32,
     /// A jump off a rail that comes down onto it grinds again this many ticks later (UYA
-    /// 1, DL 0). Past its rail's end, a grind jump lands on another rail only if
-    /// `jump_finds_rails` (UYA).
+    /// 1, DL 0). Past its rail's end, a grind jump can land on another rail.
     pub land_ticks: u32,
-    pub jump_finds_rails: bool,
     /// A jump aimed across a rail's gap ([`crate::RailGap`]) also turns him towards
     /// where it comes down, on this spring, while that is within 90° of his facing and
     /// the jump still follows the rail.
@@ -938,12 +930,6 @@ pub struct MeleeProfile {
     pub chain_press_max: u32,
     /// The combo goes on from where it stopped if it stopped less than this long ago.
     pub chain_memory_ticks: u32,
-    /// During an attack, a press with crouch held throws instead of swinging, and a throw
-    /// can throw again (UYA; DL always swings).
-    pub chain_throw: bool,
-    /// A jump out of an attack with crouch held is a jump from a crouch (UYA; DL's is
-    /// always a standing jump).
-    pub crouch_jump_out: bool,
     /// A combo swing or throw walks off past `walk_out_frame` with the stick past
     /// `walk_out_stick`; once over, it walks with the stick past `end_walk_stick` and
     /// otherwise idles `end_idle_frames` later.
@@ -1731,6 +1717,36 @@ impl HeroProfile {
         Self::from_ron(DL_RON).expect("the bundled DL profile parses")
     }
 
+    /// Deadlocked's numbers with UYA's options: what the hero plays by with a DL disc
+    /// (PLAN.md D7). [`HeroProfile::dl`] keeps DL's own options, as its code has them.
+    pub fn dl_numbers() -> Self {
+        Self::dl().with_options_of(&Self::uya())
+    }
+
+    /// This profile's numbers with `other`'s options: the fields that choose how a move
+    /// behaves rather than tune it, which a game's disc doesn't change (PLAN.md D7). A
+    /// project reusing the kit can flip any of them in its own profile.
+    pub fn with_options_of(mut self, other: &Self) -> Self {
+        self.stick.magnitude = other.stick.magnitude;
+        self.grind.stance_degrees = other.grind.stance_degrees;
+        self.grind.turn_round = other.grind.turn_round.clone();
+        self.gun.fire_turn = other.gun.fire_turn;
+        self.gun.fire_turn_first_person = other.gun.fire_turn_first_person;
+        self.gun.raise.reach_from_start = other.gun.raise.reach_from_start;
+        self.gun.raise.first_person_lower = other.gun.raise.first_person_lower;
+        self.hit.help = other.hit.help.clone();
+        self.death.fall_out.collides = other.death.fall_out.collides;
+        self.camera.default_setting = other.camera.default_setting;
+        let (to, from) = (&mut self.camera.free_look, &other.camera.free_look);
+        to.squared = from.squared;
+        to.hold_resets_limits = from.hold_resets_limits;
+        to.eye_on_switch = from.eye_on_switch;
+        to.jump_hold_ledge = from.jump_hold_ledge;
+        to.eye_guard_below = from.eye_guard_below;
+        to.end_sphere_radius = from.end_sphere_radius;
+        self
+    }
+
     /// A bundled profile by its short name in [`BUNDLED`].
     pub fn bundled(name: &str) -> Option<Self> {
         BUNDLED
@@ -1842,7 +1858,6 @@ mod tests {
                 "glide.speed",
                 // "Deadlocked's grinding".
                 "grind.accel",
-                "grind.jump_finds_rails",
                 "grind.land_ticks",
                 "grind.slope_max",
                 "grind.slope_rise",
@@ -1870,7 +1885,6 @@ mod tests {
                 "ledge.climb_forward_until_tick",
                 "ledge.grab_rising_below",
                 "ledge.grab_ticks",
-                "ledge.lip_walk",
                 "ledge.no_grab_ticks_lost",
                 "ledge.probe_ahead",
                 "ledge.probe_step",
@@ -1882,7 +1896,6 @@ mod tests {
                 // "Deadlocked's melee".
                 "melee.back_flip_after_tick",
                 "melee.blend_creeps",
-                "melee.chain_throw",
                 "melee.clank.damage",
                 "melee.clank.ground_frame",
                 "melee.combo[0].head_radius",
@@ -1900,10 +1913,8 @@ mod tests {
                 "melee.combo[2].head_radius",
                 "melee.combo[2].lunge[0][1]",
                 "melee.combo[2].swing",
-                "melee.crouch_jump_out",
                 "melee.double_jump_after_tick",
                 "melee.flip_after_tick",
-                "melee.grind.press_window",
                 "melee.jump.hover_rate",
                 "melee.jump.hover_ticks",
                 "melee.jump.slam_damage",
@@ -1923,11 +1934,53 @@ mod tests {
                 "stick.cut_off",
                 "strafe.back_degrees",
                 "strafe.back_stick",
-                "strafe.reverse_eases",
                 "swim.jump.air_speed",
                 "walk.speed",
             ]
         );
+    }
+
+    #[test]
+    fn deadlockeds_numbers_come_with_uyas_options() {
+        let (uya, dl, played) = (
+            HeroProfile::uya(),
+            HeroProfile::dl(),
+            HeroProfile::dl_numbers(),
+        );
+        assert_eq!(played.walk.speed, dl.walk.speed);
+        assert_eq!(
+            played.camera.free_look.squared,
+            uya.camera.free_look.squared
+        );
+        assert_eq!(played.camera.default_setting, uya.camera.default_setting);
+        assert_eq!(played.grind.turn_round, None);
+        assert!(played.hit.help.is_some());
+        // Options only: UYA's profile with its own options is unchanged.
+        assert_eq!(uya.clone().with_options_of(&uya), uya);
+        // And none of what is left between DL's numbers and UYA's is an option.
+        let left = differences(&uya, &played);
+        for option in [
+            "stick.magnitude",
+            "grind.stance_degrees",
+            "grind.turn_round",
+            "gun.fire_turn",
+            "gun.fire_turn_first_person",
+            "gun.raise.reach_from_start",
+            "gun.raise.first_person_lower",
+            "hit.help",
+            "death.fall_out.collides",
+            "camera.free_look.squared",
+            "camera.free_look.hold_resets_limits",
+            "camera.free_look.eye_on_switch",
+            "camera.free_look.jump_hold_ledge",
+            "camera.free_look.eye_guard_below",
+            "camera.free_look.end_sphere_radius",
+        ] {
+            assert!(
+                !left.iter().any(|path| path.starts_with(option)),
+                "{option}"
+            );
+        }
     }
 
     #[test]

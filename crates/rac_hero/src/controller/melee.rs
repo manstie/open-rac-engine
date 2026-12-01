@@ -12,8 +12,8 @@ use rac_input::{Action, PlayerInput};
 use std::f32::consts::FRAC_PI_2;
 
 use super::{
-    HeroMotion, HeroState, JumpKind, StrafeSide, TICK, air_tick, approach, facing, flat_length,
-    ground_tick, start_jump, turn, wrap, yaw_of,
+    HeroMotion, HeroState, JumpKind, StrafeSide, TICK, air_tick, approach, crouch_jump_kind,
+    facing, flat_length, ground_tick, start_jump, turn, wrap, yaw_of,
 };
 use crate::{
     collision::CollisionWorld,
@@ -393,8 +393,7 @@ pub(super) fn try_attack(
             let current = row(profile, attack.row);
             let blending = attack.blending(t);
             let thrown = profile.melee.thrown.again_after_tick;
-            if melee.chain_throw
-                && hero.state == HeroState::Throw
+            if hero.state == HeroState::Throw
                 && t > thrown
                 && !blending
                 && attack.frame >= current.chain_from
@@ -409,11 +408,7 @@ pub(super) fn try_attack(
                     press_window(attack.frame, current.buffer_from).clamp(1, melee.chain_press_max);
                 press
                     .within(window)
-                    .then_some(if crouch && melee.chain_throw {
-                        Next::Throw
-                    } else {
-                        Next::Combo
-                    })
+                    .then_some(if crouch { Next::Throw } else { Next::Combo })
             }
         }
         _ => None,
@@ -820,16 +815,9 @@ fn leave_attack(
     };
     if !blending && frame > current.jump_from && hero.jump_press.within(jump_window) {
         hero.jump_press.used = true;
-        let kind = if melee.crouch_jump_out && input.held(Action::Crouch) {
-            // A jump from a crouch.
-            let long = &profile.long_jump;
-            if !hero.abilities.heli_pack {
-                JumpKind::Standing
-            } else if stick.magnitude > long.min_stick && hero.speed > long.min_speed {
-                JumpKind::Long
-            } else {
-                JumpKind::Heli
-            }
+        // With crouch held it is a jump from a crouch, as UYA's (DL's is always standing).
+        let kind = if input.held(Action::Crouch) {
+            crouch_jump_kind(hero, stick, profile)
         } else {
             JumpKind::Standing
         };

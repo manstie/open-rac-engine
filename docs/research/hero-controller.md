@@ -348,8 +348,8 @@ the side-change timers at + 0x608.
   (3 − timer) / 3 in integers (`div`, then the float conversion), so by 0 where UYA's
   floats give 1/3 and 2/3. Right to left zeroes it, as UYA.
 - Not sorted in state 16; UYA clears the strafe flag in that state instead.
-- **In the kit:** `dl.ron`'s `strafe.back_degrees` (60), `back_stick` (0.05) and
-  `reverse_eases` (false).
+- **In the kit:** `dl.ron`'s `strafe.back_degrees` (60) and `back_stick` (0.05). The
+  integer thirds are a bug the kit leaves out: the hero eases by UYA's thirds (PLAN D7).
 
 ### Deadlocked's lock-on [code, DL NTSC, 2026-10-23]
 
@@ -1328,12 +1328,13 @@ through the hero's update, so its fields come from two frames.
 **In the kit:** `dl.ron`'s `melee` section has all of the above at the wrench's level 0.
 - The wrench's line is DL's own, from the traces: one standing swing each, and a
   standing jump attack.
-- Switches for the differences:
-  - `blend_creeps`, `chain_throw`, `crouch_jump_out`;
-  - the jump attack's `hover_ticks`;
-  - the throw's catch: no `hold_frame` or `catch_after_tick`, and `catch_back` for the
-    jump to frame 62;
-  - a grind attack press window of 0.
+- DL's own, tied to its attack animations' frames: `blend_creeps` off; the jump
+  attack's `hover_ticks`; the throw's catch: no `hold_frame` or `catch_after_tick`, and
+  `catch_back` for the jump to frame 62.
+- As UYA's whichever profile is used (PLAN D7): a press with crouch held during an
+  attack throws, and a throw throws again; a jump out of an attack with crouch held is a
+  jump from a crouch (a long or heli jump with Clank's heli-pack, a standing jump
+  without); the grind attack, with UYA's press window of 10.
 - Its frames and lunge limits are the code's; the tests compare them with the rows as
   "Reading the traces" says.
 
@@ -1613,12 +1614,15 @@ keyboard play on DreadZone Station at the tutorial's ledge block, whose top is 2
 - **The climb,** as above; the wall kept him from moving forward until its 8th frame.
 
 **In the kit:** `dl.ron`'s `ledge` section (`probe_ahead`, `probe_step`, `probe_tries`,
-`clear_back: 0` for no clear-lip check, `lip_walk: false`, `grab_rising_below`,
-`double_jump_after_tick`, `grab_ticks: 23`, `no_grab_ticks_lost`, `shimmy_step_scale`,
-`shimmy_blend_ticks: 0`, `shimmy_cycle_frames: 16`, the climb's forward ticks). Tested in
-`rac_hero/tests/moves.rs` (`deadlocked_finds_ledges_further_out`,
-`deadlocked_hangs_against_the_wall_short_of_its_hang_point`,
-`deadlocked_shimmies_along_the_wall_at_about_uyas_pace`,
+`clear_back: 0` for no clear-lip check, `grab_rising_below`, `double_jump_after_tick`,
+`grab_ticks: 23`, `no_grab_ticks_lost`, `shimmy_blend_ticks: 0`, `shimmy_cycle_frames:
+16`, the climb's forward ticks). The lip that never walks out is a bug the kit leaves out
+(PLAN D7): the hero's lip walks out as UYA's, so he hangs at the hang point, and
+`shimmy_step_scale` is 0.513, the part of DL's 1.5 × that went along the wall, which
+keeps DL's traced 0.60 u a cycle. Tested in `rac_hero/tests/moves.rs`
+(`deadlocked_finds_ledges_further_out`,
+`with_deadlockeds_numbers_he_hangs_at_the_hang_point`,
+`with_deadlockeds_numbers_he_shimmies_at_its_traced_pace`,
 `deadlocked_climbs_forward_from_its_first_tick`). Both games' climbs now hang still through
 the push-off and a frame more, and the kit's motor no longer drops a skin's width of every
 slide along a wall, which had cut each of DL's shimmy steps by 0.0016 u.
@@ -2013,8 +2017,8 @@ Read in `hero_update_state`, `hero_transitions`, `hero_change_state` and the rai
   getting-on rule, speed model, side-on stance, grind jump, switch jump, rail end and grind
   attack are as above. The pull onto the rail uses the game's spring (gain 0.03, damping
   0.3, up to 7 u/s). The jumps land on their own rail as above (`grind.land_ticks`: UYA
-  1, DL 0) and look for another only past its end (`grind.jump_finds_rails`, false in
-  DL), with tests in `rac_hero/tests/deadlocked.rs`. **Departure from UYA (PLAN D7):** at
+  1, DL 0) and look for another only past its end, in both profiles (DL's never does,
+  presumably as no DL level needed it; PLAN D7), with tests in `rac_hero/tests/deadlocked.rs`. **Departure from UYA (PLAN D7):** at
   a rail's end the kit's hero rides on along a rail starting there by DL's rule
   (`grind.chain`, "Deadlocked's grinding"), in both profiles; UYA's falls off and gets
   back on 8 ticks later.
@@ -2098,9 +2102,8 @@ isn't.
   end, and the window as a distance before the take-off. The held press, the height, the
   heights h and h + 0.05, the gravity swap, the turn (`grind.gap_turn`) and the landing on
   any rail are as above, in both profiles. The demo's broken rail (x = 42) has one. Tests:
-  `rac_hero/tests/deadlocked.rs`, `rac_demo/tests/greybox_moves.rs`. In `dl.ron`
-  (`jump_finds_rails: false`) the aimed jump takes no other rail, so DL's hero can't
-  cross the demo's broken rail (one of the rules P1.20 picks between). **[simplified]:**
+  `rac_hero/tests/deadlocked.rs`, `rac_demo/tests/greybox_moves.rs`. With DL's
+  numbers the aimed jump lands on the rail across too, as UYA's. **[simplified]:**
   the take-off is checked as a distance along the rail, so it comes on the tick the ride
   reaches it.
 
@@ -2176,12 +2179,15 @@ can't be played from a new game yet, so none of it is traced.
   (0.3 u), the uphill and downhill rates (15/π and 72/π per radian), the fall rate
   (2 u/s²), the floor (−2.5 u/s) and the stick's lean (gain 0.015, damping 0.3, up to
   45°) are UYA's.
-- **In the kit:** `dl.ron`'s grind has `stance_degrees: 0` and `turn_round` (the backwards
+- **In the kit:** both are options, UYA's (side-on, no turn round) whichever disc's numbers
+  the hero has (`HeroProfile::with_options_of`, PLAN D7). `dl.ron`'s grind has
+  `stance_degrees: 0` and `turn_round` (the backwards
   start past 90° and the hop past 120°); `chain` (0.5 u, 0.9 u) is in both profiles (PLAN
   D7). Its hop is
   `JumpKind::GrindTurn`, which the rig plays as the grind jump. Its speeds are DL's (14
   at 17, the slope term rising at 9 up to 14), and its jumps land back on the rail the
-  same tick and never look for another rail (`land_ticks: 0`, `jump_finds_rails: false`).
+  same tick (`land_ticks: 0`) and never look for another rail, which the hero does, as
+  UYA's (PLAN D7).
   Tested in `rac_hero/tests/deadlocked.rs`. **[simplified]:** a chained rail is ridden
   from its start, so a loop chains to itself; any rail of the grind kind can be chained
   to or got on (the flag word isn't modelled); chains are looked for at the rail's end
@@ -2944,9 +2950,15 @@ The controller is UYA's, with DL's moves added (PLAN D7); each game is a RON pro
 numbers (`crates/rac_hero/assets/uya.ron` and `dl.ron`, `HeroProfile::dl()`). No profile
 turns a move off: the crouch, its flips, the long and heli jumps, the strafe's flips, the
 wall jump, zip lines, the dive and lock-on are UYA's in both, and the level decides where
-they can be used (walls marked `Material::WallJump`, its zip lines). The rules DL's code
-has of its own are still fields in the profiles until the owner picks between them (PLAN
-§5, Open). DL's barred glide is `Abilities::heli_pack` off, which a DL game sets; the demo
+they can be used (walls marked `Material::WallJump`, its zip lines). Where DL's code
+differs by a bug (the strafe's integer thirds, the lip that never walks out) or lacks a
+move (the grind jump onto another rail, the throw mid-combo, the grind attack), the hero
+is UYA's. Where it differs by a choice (the look stick squared or linear, the fire turn
+in first person, the grind's stance, the help measure, the camera's default and
+free-look rules, and a few more), the field is an option: `dl.ron` keeps DL's, and the
+hero plays UYA's with either disc's numbers (`HeroProfile::with_options_of` lists them,
+`HeroProfile::dl_numbers`). DL's attack-animation timings (`melee.blend_creeps`, the
+throw's catch frames) stay DL's numbers, as they follow its animations' frames. DL's barred glide is `Abilities::heli_pack` off, which a DL game sets; the demo
 turns every ability on (PLAN.md section 5, 2026-10-12). `dl.ron` holds DL's values from the
 table above, and UYA's where DL's code has none or isn't read yet, marked in its comments.
 A test (`deadlocked_differs_from_uya_only_where_the_games_do`) lists the fields that

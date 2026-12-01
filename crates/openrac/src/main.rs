@@ -363,10 +363,11 @@ struct FromDisc {
 }
 
 /// The hero's numbers by the discs found: DL's with only a DL or Gladiator disc, else
-/// UYA's, the kit's default and the game the controller is built on (PLAN.md D7).
+/// UYA's, the kit's default and the game the controller is built on. The options are
+/// UYA's either way (PLAN.md D7).
 fn hero_numbers(uya_disc: bool, dl_disc: bool) -> rac_hero::HeroProfile {
     if dl_disc && !uya_disc {
-        rac_hero::HeroProfile::dl()
+        rac_hero::HeroProfile::dl_numbers()
     } else {
         rac_hero::HeroProfile::uya()
     }
@@ -656,7 +657,7 @@ mod tests {
     #[test]
     fn the_hero_takes_deadlockeds_numbers_only_from_a_dl_disc_alone() {
         use rac_hero::HeroProfile;
-        assert_eq!(hero_numbers(false, true), HeroProfile::dl());
+        assert_eq!(hero_numbers(false, true), HeroProfile::dl_numbers());
         assert_eq!(hero_numbers(true, true), HeroProfile::uya());
         assert_eq!(hero_numbers(true, false), HeroProfile::uya());
         assert_eq!(hero_numbers(false, false), HeroProfile::uya());

@@ -12,6 +12,11 @@
 // walk, the jumps and the double jump. Values marked "DL:" differ from UYA's (uya.ron).
 // Everything not marked "DL:" was read the same in DL's code (all of it by 2026-10-23),
 // unless its comment says otherwise.
+//
+// The options (HeroProfile::with_options_of lists them: the stick's magnitude, the grind's
+// stance and turn round, the gun's fire turn and raise, the help measure, the fall out's
+// collision, the camera's default and free-look rules) hold DL's own here, as its code
+// has them. The hero plays DL's numbers with UYA's options (HeroProfile::dl_numbers).
 (
     name: "Deadlocked NTSC-U",
     body: (
@@ -246,7 +251,8 @@
     strafe: (
         turn: (gain: 0.042, damping: 0.25, cap: 0.319977),
         reverse_ticks: 3,
-        reverse_eases: false, // DL: (3 - timer) / 3 in integers, so 0
+        // DL's code eases by (3 - timer) / 3 in integers, so 0, stopping him: a bug, so the
+        // hero eases as UYA's.
         back_degrees: 60.0, // DL
         // DL: 0x687430 works out the flip, then always jumps (state 7). Strafing sideways
         // and back with X gave standing jumps (dlntsc-dreadzone-moves-2) [verified]. The
@@ -388,8 +394,7 @@
         // it never hits and the lip stays where the cast hit the top, 1.05 u ahead of the
         // feet. The hang point is then 0.55 u ahead of his axis, so the wall holds him at
         // its face [code; verified on DL NTSC, 2026-10-20: lip = the cast's hit, hanging
-        // 0.49 u short of the hang point].
-        lip_walk: false,
+        // 0.49 u short of the hang point]. A bug: the hero's lip walks out as UYA's.
         hang_out: 0.5,
         hang_below: 1.43,
         grab_rising_below: 0.5, // DL: 0.5 × frame_dt, against UYA's 3.5 u/s
@@ -413,7 +418,7 @@
         shimmy_probe: 0.3,
         // The shimmy steps by its animation's table, as UYA's: towards the ledge found 0.2 u
         // to the side, 1.5 × the frame's entry long (0x3B0BA0, UYA 0.5 ×). That ledge's
-        // hang point is 0.55 u ahead of his axis (`lip_walk`), further than the wall lets
+        // hang point is 0.55 u ahead of his axis (the lip bug above), further than the wall lets
         // him come, so it takes all but 0.342 of each step: along the wall a step is
         // 0.513 × the entry, about UYA's pace. The steps
         // back pull him 0.29 u off the wall each cycle, and the next steps forward put him
@@ -422,7 +427,9 @@
         // 2026-10-20: 0.605 and 0.600 u a cycle].
         shimmy_look: 0.2,
         shimmy_steps: [0.0, 0.0, 0.025, 0.05, 0.075, 0.162, 0.162, 0.107, 0.037, 0.037, 0.037, -0.017, -0.017, -0.035, -0.035],
-        shimmy_step_scale: 1.5,
+        // DL's 1.5 × the table, of which 0.2 / |(0.2, 0.55)| goes along the wall: with the
+        // lip walked out the step goes all along it, so DL's pace is 0.513 ×.
+        shimmy_step_scale: 0.513,
         shimmy_blend_ticks: 0,
         shimmy_frames_per_tick: 0.5,
         shimmy_cycle_frames: 16.0,
@@ -528,7 +535,8 @@
         chain: (within: 0.5, above: 0.9),
         jump_press_window: 7,
         land_ticks: 0, // DL: state 39 the same frame (0x6A2978)
-        jump_finds_rails: false, // DL: never in the grind jump, aimed across a gap or not (0x673810)
+        // DL's grind jump never lands on another rail past its rail's end (0x673810); the
+        // hero's does, as UYA's.
         gap_turn: (gain: 0.04, damping: 0.2, cap: 0.10471976), // UYA's, in DL's grind update [code]
         // States 40 and 41, "Jump parameters by state" [code].
         jump: (
@@ -713,8 +721,8 @@
         combo_below_height: 0.1,
         chain_press_max: 15,
         chain_memory_ticks: 27,
-        chain_throw: false, // the crouch's mask is read and dropped [code]
-        crouch_jump_out: false, // always state 7 [code]
+        // DL's code reads the crouch's mask and drops it, so it never throws mid-combo
+        // [code]; the hero does, as UYA's.
         walk_out_frame: 34.0,
         walk_out_stick: 0.9,
         end_walk_stick: 0.8,
@@ -960,9 +968,10 @@
             again_after_tick: 30,
             jump_out_window: 8,
         ),
-        // DL keeps the grind attack's code, but nothing enters it [code]; as UYA otherwise.
+        // DL keeps the grind attack's code, but nothing enters it [code]; the hero has it,
+        // with UYA's press window, and the rest is as UYA's.
         grind: (
-            press_window: 0, // never
+            press_window: 10, // UYA's; DL's code never starts it
             jump_press_window: 5,
             swings: [
                 // Right to left across his front and out ahead along the rail.

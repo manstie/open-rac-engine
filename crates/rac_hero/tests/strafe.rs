@@ -158,19 +158,6 @@ fn going_from_left_to_right_eases_in_by_thirds() {
 }
 
 #[test]
-fn deadlocked_stops_him_going_from_left_to_right_too() {
-    let mut rig = Rig::new(0.0);
-    rig.profile = HeroProfile::dl();
-    rig.ticks(20, &strafe(Some(LEFT)));
-    rig.tick(&strafe(Some(RIGHT)));
-    assert!(close(rig.hero.speed, STEP), "{}", rig.hero.speed);
-    rig.tick(&strafe(Some(RIGHT)));
-    assert!(close(rig.hero.speed, STEP), "{}", rig.hero.speed);
-    rig.tick(&strafe(Some(RIGHT)));
-    assert!(close(rig.hero.speed, 2.0 * STEP), "{}", rig.hero.speed);
-}
-
-#[test]
 fn deadlockeds_back_reaches_60_degrees_round_from_straight_back() {
     let round = |degrees: f32| {
         let angle = degrees.to_radians();
