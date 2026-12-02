@@ -204,8 +204,9 @@ impl JointSprings {
         let Some(target) = hero.gun.target.filter(|_| turns_to_target_in(hero.state)) else {
             return;
         };
-        let from = hero.position + hero.facing() * LOOK_FROM.x + Vec3::Y * LOOK_FROM.y;
-        let to = target - from;
+        let from = hero.position + hero.facing() * LOOK_FROM.x + hero.up() * LOOK_FROM.y;
+        // In his frame, which the Gravity Boots may have turned.
+        let to = hero.frame.inverse() * (target - from);
         let yaw = wrap(ops::atan2(-to.x, -to.z) - hero.yaw)
             .clamp(-LOOK_YAW_MOST.to_radians(), LOOK_YAW_MOST.to_radians());
         let across = Vec2::new(to.x, to.z).length();

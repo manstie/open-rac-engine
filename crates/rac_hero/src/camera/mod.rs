@@ -34,7 +34,10 @@ pub use volume::CameraVolume;
 use crate::{
     CollisionScene, Hero, HeroBody, HeroTuning, LockOn,
     collision::CollisionWorld,
-    controller::{HeroMotion, HeroState},
+    controller::{
+        HeroMotion, HeroState,
+        boots::{FramedWorld, Reframe},
+    },
     profile::{Blend as BlendProfile, CameraProfile, HeroProfile, Spring},
     stick::read_axes,
 };
@@ -58,6 +61,12 @@ pub struct FollowCamera {
     pub setting: Option<CameraSetting>,
     /// The camera-speed option, 0 to 100.
     pub speed: f32,
+    /// Its frame, upright unless the Gravity Boots turned the hero: its yaw and pitch are
+    /// in it, and it runs in it (`camera.md`, "The camera's up and the Gravity Boots").
+    pub frame: Quat,
+    /// Its up, springing towards the hero's one component at a time, and the rates.
+    up: Vec3,
+    up_rate: Vec3,
     state: Option<CameraState>,
 }
 
@@ -104,7 +113,56 @@ impl FollowCamera {
             pitch: 0.0,
             setting: None,
             speed: DEFAULT_SPEED,
+            frame: Quat::IDENTITY,
+            up: Vec3::Y,
+            up_rate: Vec3::ZERO,
             state: None,
+        }
+    }
+
+    /// Its heading in the world, seen from above: [`FollowCamera::yaw`] is in its frame.
+    pub fn world_yaw(&self) -> f32 {
+        if self.frame == Quat::IDENTITY {
+            self.yaw
+        } else {
+            crate::controller::boots::camera_yaw_in(self.frame, self.yaw)
+        }
+    }
+
+    /// Springs its up towards the hero's (0x3F2CC8), carrying its frame along; back
+    /// upright, the frame's turn about the up goes into its headings, so it ends exactly
+    /// upright.
+    fn turn_up(&mut self, hero: &HeroMotion, profile: &CameraProfile) {
+        let wanted = hero.up();
+        if self.frame == Quat::IDENTITY && wanted == Vec3::Y {
+            return;
+        }
+        // Straight across, the springs would pass through nothing: start them round.
+        let target = if self.up.dot(wanted) < -0.98 {
+            wanted + Vec3::splat(0.2)
+        } else {
+            wanted
+        };
+        let gain = profile.up_spring;
+        let up = Vec3::new(
+            spring(self.up.x, target.x, gain, &mut self.up_rate.x),
+            spring(self.up.y, target.y, gain, &mut self.up_rate.y),
+            spring(self.up.z, target.z, gain, &mut self.up_rate.z),
+        )
+        .normalize_or(wanted);
+        let was = self.frame * Vec3::Y;
+        self.frame = (Quat::from_rotation_arc(was, up) * self.frame).normalize();
+        self.up = up;
+        if hero.frame == Quat::IDENTITY && up.y > 1.0 - 1e-6 {
+            let ahead = self.frame * Vec3::NEG_Z;
+            let turn = ops::atan2(-ahead.x, -ahead.z);
+            self.frame = Quat::IDENTITY;
+            self.up = Vec3::Y;
+            self.up_rate = Vec3::ZERO;
+            self.yaw = wrap(self.yaw + turn);
+            if let Some(state) = &mut self.state {
+                state.add_yaw(turn);
+            }
         }
     }
 
@@ -180,10 +238,65 @@ impl FollowCamera {
         }
     }
 
-    /// One tick: picks the camera to show, runs it and blends to it. Returns where the
-    /// camera goes and how it turns.
+    /// One tick: picks the camera to show, runs it in its frame and blends to it.
+    /// Returns where the camera goes and how it turns.
     #[allow(clippy::too_many_arguments)]
     fn tick(
+        &mut self,
+        hero: &HeroMotion,
+        input: &PlayerInput,
+        lock: Option<Vec3>,
+        targets: &[(Entity, Vec3)],
+        volumes: &[(Entity, &CameraVolume, &Transform)],
+        profile: &HeroProfile,
+        world: &dyn CollisionWorld,
+    ) -> (Vec3, Quat) {
+        self.turn_up(hero, &profile.camera);
+        if self.frame == Quat::IDENTITY {
+            return self.tick_upright(hero, input, lock, targets, volumes, profile, world);
+        }
+        // Turned: everything goes into its frame about the hero's feet, as his own step
+        // does (`crate::controller::boots`), and comes back out.
+        let turn = self.frame;
+        let pivot = hero.position;
+        let into = Reframe::into(turn, pivot);
+        let out = Reframe::out_of(turn, pivot);
+        let mut local = hero.clone();
+        local.reframe(&into);
+        local.frame = turn.inverse() * hero.frame;
+        if let Some(state) = &mut self.state {
+            state.reframe(&into, hero.position.y, local.position.y);
+        }
+        let lock = lock.map(|at| into.point(at));
+        let targets: Vec<_> = targets
+            .iter()
+            .map(|&(entity, at)| (entity, into.point(at)))
+            .collect();
+        let placed: Vec<Transform> = volumes
+            .iter()
+            .map(|(_, _, transform)| Transform {
+                translation: into.point(transform.translation),
+                rotation: into.turn() * transform.rotation,
+                scale: transform.scale,
+            })
+            .collect();
+        let volumes: Vec<_> = volumes
+            .iter()
+            .zip(&placed)
+            .map(|(&(entity, volume, _), transform)| (entity, volume, transform))
+            .collect();
+        let framed = FramedWorld::new(world, turn, pivot);
+        let (position, rotation) =
+            self.tick_upright(&local, input, lock, &targets, &volumes, profile, &framed);
+        if let Some(state) = &mut self.state {
+            state.reframe(&out, local.position.y, hero.position.y);
+        }
+        (out.point(position), (turn * rotation).normalize())
+    }
+
+    /// [`FollowCamera::tick`] in its own frame.
+    #[allow(clippy::too_many_arguments)]
+    fn tick_upright(
         &mut self,
         hero: &HeroMotion,
         input: &PlayerInput,
@@ -324,6 +437,23 @@ impl FollowCamera {
 }
 
 impl CameraState {
+    /// Turns what it keeps in world space by `frame`, its heights kept as heights above
+    /// the hero, who is at `from_y` before and `to_y` after.
+    fn reframe(&mut self, frame: &Reframe, from_y: f32, to_y: f32) {
+        self.rig.reframe(frame, from_y, to_y);
+        self.free.reframe(frame, from_y, to_y);
+        self.shown = (frame.point(self.shown.0), frame.turn() * self.shown.1);
+        if let Some(blend) = &mut self.blend {
+            blend.from = (frame.point(blend.from.0), frame.turn() * blend.from.1);
+        }
+    }
+
+    /// Turns its headings by `turn` about the up.
+    fn add_yaw(&mut self, turn: f32) {
+        self.rig.add_yaw(turn);
+        self.free.add_yaw(turn);
+    }
+
     fn new(hero: &HeroMotion, yaw: f32, setting: CameraSetting, profile: &HeroProfile) -> Self {
         let rig = Rig::behind(hero, yaw, &profile.camera);
         let mut free = FreeLook::new(hero, yaw, &profile.camera.free_look);

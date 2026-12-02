@@ -39,7 +39,9 @@ plugins for game mash-ups, with a demo app around it.
   numbers UYA's or DL's by the disc loaded. He has the follow, lock-strafe and
   first-person cameras, lock-on, the free look's aim assist and the blends between them
   (P1.7), melee for both games (P1.8), and UYA's Hypershot, swinging from and pulled to
-  its targets and powering Dynamo platforms, with its models from the disc (P1.23).
+  its targets and powering Dynamo platforms, with its models from the disc (P1.23), and
+  the Gravity Boots, walking magnetic floors whichever way they face, the camera turning
+  with him (P1.24).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
   and bolt bank (P1.10), the vendor's screen as UYA's, with its frame, words, fonts,
@@ -942,14 +944,34 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Next: an input recording of the demo to the pull ledge to see the Dynamo platforms
     and arcs on screen, then the platform's model from level 3's core.
 
-- [ ] **P1.24** **UYA's other gadgets**, each read in UYA's code and built as a move or
-  thing the item grants, as the Hypershot is (P1.23). Not started. Of UYA's items
+- [~] **P1.24** **UYA's other gadgets**, each read in UYA's code and built as a move or
+  thing the item grants, as the Hypershot is (P1.23). Of UYA's items
   (`weapons.md`, "Items"), the kit has the Heli-Pack's and Thruster-Pack's moves, the
-  Grindboots, the Glider, the Charge Boots (DL's numbers) and the Hypershot. Left: the
-  Gravity Boots, Refractor, Hydro-Pack, Levitator, Hacker, Tyhrra-Guise, Warp Pad,
+  Grindboots, the Glider, the Charge Boots (DL's numbers), the Hypershot and the Gravity
+  Boots. Left: the Refractor, Hydro-Pack, Levitator, Hacker, Tyhrra-Guise, Warp Pad,
   Bolt Grabber V2, Map-O-Matic and Nano-pak.
-  - Next: the Gravity Boots (item 0x0D), the one left that moves him: find their state and
-    surfaces in Veldin's or the Phoenix's build.
+  - The Gravity Boots (item 0x0D) are read and built (`hero-controller.md`, "The Gravity
+    Boots"). They have no state of their own: on a magnetic floor (materials 2, 17 and
+    18; the kit's `Material::Magnetic`), the game runs his movement code in his own
+    frame, turned to the floor. The kit does the same (`controller/boots.rs`):
+    - it turns the hero into his frame, runs the usual step against a `CollisionWorld`
+      turned with him, and turns him back;
+    - his frame springs towards the floor along his down, and rights itself off
+      magnetic floors;
+    - the demo has a magnetic half pipe in the far south-west, onto a ceiling.
+    - The follow camera turns with him (`camera.md`, "The camera's up and the Gravity
+      Boots"). It was seen on screen with `kitdemo-pipe.orin`, rolling with him up the
+      pipe and onto the ceiling.
+  - Not done:
+    - how the game's follow camera uses its up beyond the follow point (its arm and
+      obstacle casts);
+    - gravity pulling along the floor's normal rather than his up;
+    - level 5's Dynamo platforms counting as magnetic;
+    - UYA's levels' magnetic floors, which aren't checked against.
+  - Converting the step into his frame pivots on his feet, not the world's origin: about
+    the origin, a 0.01 rad turn 500 u out moved his heights 5 u.
+  - Next: the next of the gadgets left above. The Refractor's beam bends off its
+    reflectors (find its item id and state in `weapons.md`, "Items", then its code).
 
 ### Phase 2: Disc layer
 

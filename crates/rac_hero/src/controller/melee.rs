@@ -1448,3 +1448,33 @@ fn swing_line(hero: &HeroMotion, current: &AttackProfile) -> Option<(Vec3, Vec3)
         hero.position + relative(hero, tip),
     ))
 }
+
+impl Strike {
+    pub(super) fn reframe(&mut self, frame: &super::boots::Reframe) {
+        self.push = frame.dir(self.push);
+        self.shape = match self.shape {
+            StrikeShape::Sweep {
+                from,
+                to,
+                head_radius,
+            } => StrikeShape::Sweep {
+                from: (frame.point(from.0), frame.point(from.1)),
+                to: (frame.point(to.0), frame.point(to.1)),
+                head_radius,
+            },
+            StrikeShape::Ball { centre, radius } => StrikeShape::Ball {
+                centre: frame.point(centre),
+                radius,
+            },
+        };
+    }
+}
+
+impl Attack {
+    pub(super) fn reframe(&mut self, frame: &super::boots::Reframe) {
+        self.target = self.target.map(|at| frame.point(at));
+        self.last_line = self
+            .last_line
+            .map(|(hand, tip)| (frame.point(hand), frame.point(tip)));
+    }
+}

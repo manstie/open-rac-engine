@@ -669,3 +669,34 @@ fn the_dynamo_platforms_step_up_to_the_shelf() {
         climbed = hero.position.y;
     }
 }
+
+#[test]
+fn the_magnetic_half_pipe_takes_the_hero_onto_its_ceiling() {
+    let profile = HeroProfile::uya();
+    let world = level_world();
+    // Facing −z, the way in.
+    let mut hero = HeroMotion::new(Vec3::new(-60.0, 0.0, -62.0), 0.0);
+    let forward = input(Some([0, 127]), &[], &[]);
+    let mut camera_yaw = 0.0;
+    let mut upside_down = false;
+    for _ in 0..600 {
+        // Over the top, look back the way he goes, as a following camera would.
+        if hero.up().y < -0.5 {
+            camera_yaw = PI;
+        }
+        step(&mut hero, &forward, camera_yaw, &profile, &world);
+        if hero.up().y < -0.99 && hero.ground.is_some() && hero.position.z > -66.0 {
+            upside_down = true;
+            break;
+        }
+    }
+    assert!(
+        upside_down,
+        "at {}, up {}, {:?}",
+        hero.position,
+        hero.up(),
+        hero.state
+    );
+    assert!(hero.boots_held);
+    assert!((hero.position.y - 12.0).abs() < 0.1, "{}", hero.position);
+}

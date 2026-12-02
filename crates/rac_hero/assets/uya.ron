@@ -619,6 +619,20 @@
         shock_hold_air_ticks: 3,
         shock_recover_ticks: 9,
     ),
+    // The Gravity Boots, item 0x0D, "The Gravity Boots" [code, UYA NTSC, 2026-12-02;
+    // untraced].
+    gravity_boots: (
+        // hero_ground_probe: from 2.2 u up to 48 u down, along his own down.
+        probe_above: 2.2,
+        probe_below: 48.0,
+        // hero_floor_material: they hold under 2.5 u above the floor.
+        reach: 2.5,
+        // hero_frame_to_ground (0x4F0608) and hero_frame_update (0x4F07E8).
+        turn: (gain: 0.035, damping: 0.3),
+        upright: (gain: 0.015, damping: 0.3),
+        upright_cap: 0.0872665, // 5 degrees
+        pivot: 0.8,
+    ),
     // States 50-54 and 18, "Swimming" [code, UYA NTSC, 2026-10-13; untraced].
     swim: (
         entry_below: 0.45,
@@ -1193,6 +1207,7 @@
         look_height_spring: (gain: 0.005, damping: 0.2),
         look_spring: (gain: 0.015, damping: 0.2), // [verified]
         look_spring_vertical: (gain: 0.0125, damping: 0.2),
+        up_spring: (gain: 0.015, damping: 0.2), // 0x3F2CC8 [code]
         drag: 0.85, // [verified]
         arm_spring: (gain: 0.015, damping: 0.2), // yaw [verified]
         arm_length_spring: (gain: 0.02, damping: 0.2),

@@ -471,7 +471,7 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
             arms_down(&mut b, 0.0, 0.9);
             tail(&mut b, 0.4, 0.8, time * 2.0);
             if let Some((hand, tip)) = hero.wrench_line() {
-                let to_local = Quat::from_rotation_y(hero.yaw).inverse();
+                let to_local = (hero.frame * Quat::from_rotation_y(hero.yaw)).inverse();
                 let hand = to_local * (hand - hero.position);
                 let tip = to_local * (tip - hero.position);
                 reach_right(&mut b, joints, hand, tip);
@@ -527,7 +527,7 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
             legs_bent(&mut b, 0.05);
             b.pose.offsets[joint::HIPS] = Vec3::new(0.0, -0.05, 0.0);
             if let Some((hand, tip)) = hero.wrench_line() {
-                let to_local = Quat::from_rotation_y(hero.yaw).inverse();
+                let to_local = (hero.frame * Quat::from_rotation_y(hero.yaw)).inverse();
                 let hand = to_local * (hand - hero.position);
                 let tip = to_local * (tip - hero.position);
                 reach_right(&mut b, joints, hand, tip);
@@ -570,7 +570,9 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
 /// back to the camera (0x4EF060). Not backwards, which has its own walk. The twist is the
 /// angle from his facing to the way he moves, or 0.
 pub fn strafe_twist(hero: &HeroMotion) -> f32 {
-    let moving = Vec2::new(hero.velocity.x, hero.velocity.z);
+    // In his frame, which the Gravity Boots may have turned.
+    let velocity = hero.frame.inverse() * hero.velocity;
+    let moving = Vec2::new(velocity.x, velocity.z);
     if !hero.strafing
         || hero.strafing_back
         || hero.state != HeroState::Walk

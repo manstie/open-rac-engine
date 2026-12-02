@@ -39,6 +39,9 @@ pub enum Surface {
     Dynamo,
     /// Hurts the hero who stands on it.
     Hazard,
+    /// A magnetic floor: with the Gravity Boots the hero walks on it whichever way it
+    /// faces.
+    Magnetic,
     /// A box that makes its centre the hero's new spawn point when he enters it.
     Checkpoint,
     /// Water to swim in, its top the surface.
@@ -54,6 +57,7 @@ impl Surface {
         match self {
             Surface::WallJump => Material::WallJump,
             Surface::Hazard => Material::Hazard,
+            Surface::Magnetic => Material::Magnetic,
             _ => Material::Solid,
         }
     }
@@ -217,6 +221,41 @@ impl Piece {
             _ => None,
         }
     }
+}
+
+/// A half pipe of magnetic pieces from the floor at (x, 0, z), curving up along −z to a
+/// wall and over to a ceiling 12 u up that runs back along +z.
+fn magnetic_pipe(pieces: &mut Vec<Piece>, x: f32, z: f32) {
+    const RADIUS: f32 = 6.0;
+    const STEP_DEGREES: f32 = 7.5;
+    const THICKNESS: f32 = 0.5;
+    const WIDTH: f32 = 6.0;
+    let centre = Vec3::new(x, RADIUS, z);
+    let half_length = RADIUS * (STEP_DEGREES.to_radians() / 2.0).sin() + 0.1;
+    for piece in 0..(180.0 / STEP_DEGREES) as usize {
+        let angle = ((piece as f32 + 0.5) * STEP_DEGREES).to_radians();
+        // Its inside face looks at the curve's centre; tilting about +x turns +y to it.
+        let normal = Vec3::new(0.0, angle.cos(), angle.sin());
+        pieces.push(Piece {
+            rotation: Quat::from_rotation_x(angle),
+            ..Piece::new(
+                format!("magnetic pipe {}", piece + 1),
+                Surface::Magnetic,
+                Shape::Box {
+                    half_extents: Vec3::new(WIDTH / 2.0, THICKNESS / 2.0, half_length),
+                },
+                centre - normal * (RADIUS + THICKNESS / 2.0),
+            )
+        });
+    }
+    pieces.push(Piece::new(
+        "magnetic ceiling",
+        Surface::Magnetic,
+        Shape::Box {
+            half_extents: Vec3::new(WIDTH / 2.0, THICKNESS / 2.0, 8.0),
+        },
+        Vec3::new(x, 2.0 * RADIUS + THICKNESS / 2.0, z + 8.0),
+    ));
 }
 
 /// A ramp rising `rise` along −z from its foot at (x, 0, z), with a landing block at the
@@ -737,6 +776,11 @@ pub fn greybox_level() -> Vec<Piece> {
             Vec3::new(14.0, y, z),
         ));
     }
+
+    // A magnetic half pipe in the far south-west: with the Gravity Boots, walk on along
+    // −z and the curve takes the hero up onto its wall and over onto the ceiling, which
+    // runs back over the way in.
+    magnetic_pipe(&mut pieces, -60.0, -70.0);
 
     // The enemy arena beside the melee yard (`enemy_spawns`): cover low enough to jump
     // onto and to shoot over standing on it, which hides a crouching or far hero from the

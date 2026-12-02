@@ -297,6 +297,7 @@ pub fn spawn_demo(
             Surface::PullTarget => (0.85, 0.85, 0.2),
             Surface::Dynamo => (0.3, 0.95, 0.45),
             Surface::Hazard => (0.85, 0.15, 0.1),
+            Surface::Magnetic => (0.55, 0.35, 0.75),
             Surface::Checkpoint => (0.3, 0.9, 0.9),
             Surface::Water => (0.15, 0.4, 0.85),
             Surface::Vendor => (0.85, 0.35, 0.8),
@@ -389,7 +390,11 @@ pub fn spawn_demo(
                 ));
             }
             None if piece.surface == Surface::Dynamo => {
-                entity.insert(dynamo::dynamo_bundle(piece.translation));
+                // Visible itself, so its look (a child) inherits it.
+                entity.insert((
+                    dynamo::dynamo_bundle(piece.translation),
+                    Visibility::default(),
+                ));
             }
             None => {
                 entity

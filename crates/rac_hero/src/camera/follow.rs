@@ -28,6 +28,7 @@ use super::{
     volume::VolumeSettings,
     wrap,
 };
+use crate::controller::boots::Reframe;
 use crate::{
     collision::{CapsuleShape, CollisionWorld},
     controller::{HeroMotion, HeroState},
@@ -137,6 +138,25 @@ pub(super) struct Rig {
 }
 
 impl Rig {
+    /// Turns what it keeps in world space by `frame` (the Gravity Boots' turned camera,
+    /// `super::FollowCamera::frame`), its heights kept as heights above the hero, who is
+    /// at `from_y` before and `to_y` after.
+    pub(super) fn reframe(&mut self, frame: &Reframe, from_y: f32, to_y: f32) {
+        self.follow = frame.point(self.follow);
+        self.look = frame.point(self.look);
+        self.look_rate = frame.dir(self.look_rate);
+        self.camera = frame.point(self.camera);
+        self.aim = frame.point(self.aim);
+        self.vertical.reframe(from_y, to_y);
+    }
+
+    /// Turns its headings by `turn` about the up.
+    pub(super) fn add_yaw(&mut self, turn: f32) {
+        self.arm_yaw += turn;
+        self.actual_yaw += turn;
+        self.view.0 += turn;
+    }
+
     /// At rest behind the hero, looking along `yaw`.
     pub fn behind(hero: &HeroMotion, yaw: f32, profile: &CameraProfile) -> Self {
         let follow = hero.position;

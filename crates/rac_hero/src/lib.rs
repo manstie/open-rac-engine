@@ -341,6 +341,8 @@ fn move_heroes(
     for (hero, mut body, mut health, mut transform, mut previous) in heroes {
         let camera = cameras.iter().find(|camera| camera.player == hero.player);
         let camera_yaw = camera.map_or(0.0, |camera| camera.yaw);
+        // Its yaw is in its frame, which the Gravity Boots may have turned.
+        body.0.camera_frame = camera.map_or(Quat::IDENTITY, |camera| camera.frame);
         body.0.look_ready = camera.is_none_or(FollowCamera::look_ready);
         body.0.camera_setting = camera.map_or(CameraSetting::ThirdPerson, |camera| {
             camera.setting_with(&profile.camera)
@@ -373,9 +375,10 @@ fn move_heroes(
             });
         }
         transform.translation = body.0.position;
-        // Nose down is a turn about his own x axis.
+        // His frame (upright but on the Gravity Boots), his yaw in it, and nose down a
+        // turn about his own x axis.
         transform.rotation =
-            Quat::from_rotation_y(body.0.yaw) * Quat::from_rotation_x(-body.0.pitch);
+            body.0.frame * Quat::from_rotation_y(body.0.yaw) * Quat::from_rotation_x(-body.0.pitch);
         if teleport {
             previous.0 = *transform;
         }
@@ -430,7 +433,7 @@ fn lock_on_targets(
             lock.target = None;
             continue;
         }
-        let camera_yaw = camera.map_or(body.0.yaw, |camera| camera.yaw);
+        let camera_yaw = camera.map_or(body.0.yaw, FollowCamera::world_yaw);
         lock_on::update(
             &mut lock,
             &body.0,

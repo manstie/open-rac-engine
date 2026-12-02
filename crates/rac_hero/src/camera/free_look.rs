@@ -15,6 +15,7 @@
 //! himself, as with lock-on (PLAN.md §5, 2026-10-22).
 
 use super::{approach, ease_to, look_rotation, view_angles, view_direction, wrap};
+use crate::controller::boots::Reframe;
 use crate::{
     collision::CollisionWorld,
     controller::{HeroMotion, HeroState, JumpKind},
@@ -97,6 +98,21 @@ pub(super) struct FreeLook {
 }
 
 impl FreeLook {
+    /// Turns what it keeps in world space by `frame`, as [`super::follow::Rig::reframe`].
+    pub(super) fn reframe(&mut self, frame: &Reframe, from_y: f32, to_y: f32) {
+        self.camera = frame.point(self.camera);
+        self.eye = frame.point(self.eye);
+        self.feet_y = to_y + (self.feet_y - from_y);
+        if let Some(target) = &mut self.target {
+            target.at = frame.point(target.at);
+            target.moved = frame.dir(target.moved);
+        }
+    }
+
+    pub(super) fn add_yaw(&mut self, turn: f32) {
+        self.yaw += turn;
+    }
+
     pub fn new(hero: &HeroMotion, yaw: f32, profile: &FreeLookProfile) -> Self {
         let mut free = Self {
             mode: EyeMode::Off,

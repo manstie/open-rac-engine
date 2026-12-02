@@ -3070,6 +3070,84 @@ Read in the idle state's transitions (0x503B68) and the fidget picker 0x502930 o
   run; the code gives 1.34.
 - A skid out of a run whose cycle is between frames 3 and 16 plays 5, otherwise 6.
 
+## The Gravity Boots (item 0x0D) [code, UYA NTSC (Crash Site build), 2026-12-02; untraced]
+
+UYA's Gravity Boots have no state of their own. With them on, a magnetic floor turns the
+hero's whole frame: everything he does, he does in it.
+- **The boots are on** (hero +0x368, set each frame by `hero_floor_material`, 0x4E3EF0)
+  when all of these hold:
+  - the ground probe's hit is of **collision material 2, 17 or 18**;
+  - he has the item (0x142CAD: the owned-items bytes start at 0x142CA0, as the grind
+    boots' 0x142CAE does);
+  - he is Ratchet, not Clank (0x1A71C4 is 0);
+  - he touched the ground this frame (hero +0x36C, the frames since the probe last found
+    him within 0.02 u of it, is 0) or is **under 2.5 u above it**;
+  - a timer at 0x1A4DBE is 0 (not identified).
+
+  Material 17 also hurts, as "Getting hit and dying" says: it is a magnetic floor that
+  hurts. 18 also sets the flag that materials 8 and 12 set.
+- **The frame mode** (0x1A71D4, set by 0x50CE68 at the top of `hero_update`):
+  - 1 with the boots on;
+  - 1 also with a magnetic floor seen this frame and the item, idle (state 0) and at most
+    3 frames in the air;
+  - 1 in state 114, and with 0x1A4DF8 set (not identified);
+  - 2 in the levels with a gravity centre (0x1D673C, 0x1D6740), which pull towards a
+    point;
+  - otherwise 0, the world's frame.
+- **In modes 1 and 2 his code works in his own frame.** The hero's matrix (hero +0x00,
+  built from the angles at +0x90; its inverse at +0x40) maps his local axes to the
+  world's, local +z his up, and the mode-dependent helpers (0x50D1A0–0x50D770) do their
+  sums in it:
+  - his intended motion is his speed along local +x (`hero_velocity_along`);
+  - "flat" means flat in his frame (0x50D430, 0x50D530);
+  - heights are along his up (0x50D4D8);
+  - the stick's direction, taken through the camera's matrix, is flattened in his frame
+    (`hero_stick_move_angle`);
+  - his yaw turns towards it in his frame (0x4EAF40).
+
+  The rest of the movement code is the same as off magnetic floors.
+- **Gravity pulls along the ground's normal, reversed** (0x50CF30). The ground probe
+  casts along his own down: from 2.2 u up (2.9 in some states) to 48 u down, along the
+  moby's up (moby +0xE0). The probe's hit gives the normal (hero +0x2C0); with nothing
+  hit, it is +z.
+- **He can stand on any slope.** The probe's 50° limit applies only in mode 0.
+- **His frame turns towards the ground's normal** (0x4F0608, through 0x4F0340, each
+  frame from the timers update). The gap is the angle between his up and the normal, and
+  the turn is a spring on it: 0.035 gain and 0.3 damping, no cap, its rate kept at hero
+  +0xA4. He turns by the rate each frame, about the axis across the two.
+  - In the air he turns about a point **0.8 u above his feet**, so his middle stays put.
+  - On the ground he turns about his feet.
+- **In mode 0, his roll and pitch spring back to 0** (0x4F07E8). Each has its own
+  spring: 0.015 gain, 0.3 damping, capped at 0.0873 rad (5°) a frame.
+- **Off a magnetic floor:**
+  - Jumping, he keeps the frame while within 2.5 u of the floor below him.
+  - Further off, mode 0 returns. Gravity is then the world's, and he rights himself.
+- **Other things read the mode:** `gravity_up` (0x4C41E8) gives the hero's up in mode 1,
+  so projectiles fall towards his floor and his gun aims in his frame. The camera
+  (`hero_camera_update`), the slope lean, the gun and the wrench read it too; none of
+  these is read yet.
+- **Level overrides:** in `hero_ground_probe`, some classes' mobys count as material 2
+  when stood on:
+  - level 2: 0x18C6 and 0x18AF;
+  - level 5: 0x1607 (the Dynamo platform), 0x1681 and 0x15F7;
+  - level 8: 0x1A44.
+
+  Others count as 3 (level 5's 0x16BB, level 10's 0x1645, level 21's 0x1BA9) or 1
+  (level 10's 0x162E).
+- **The kit** runs its step in his frame in the same way. It turns his stored vectors
+  into the frame, runs the step, and turns them back. Each collision query is turned the
+  same way. The differences from the game:
+  - gravity pulls along his up rather than along the ground's normal, so the two part
+    only while his frame turns;
+  - roll and pitch right themselves with one spring about one axis, not one spring each;
+  - water isn't found while his frame is turned;
+  - the slope limit still applies in his frame: a curve gentle enough for his frame to
+    keep up with (it lags about 10° at a walk round a 6 u radius) never shows him a
+    steep floor;
+  - the camera follows his frame as the game's does (`camera.md`, "The camera's up and
+    the Gravity Boots"). Without that, an upright camera ends up under him on a wall and
+    loses him over the top **[seen on screen in the demo, 2026-12-02]**.
+
 ## Moves that need items [code, UYA NTSC]
 
 The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
@@ -3085,6 +3163,7 @@ The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
 - **Grinding** needs the grind boots: `hero_find_rail` checks a global flag
   (0x142CAE) before looking for a rail. **Zip lines need no item.**
 - **The Hypershot** (item 0x0B) swings from and pulls to targets ("The Hypershot").
+- **The Gravity Boots** (item 0x0D) hold him to magnetic floors ("The Gravity Boots").
 - **The charge boots** are DL's gadget 0x11, above; UYA's item is not read yet. The jumps,
   double jump, wall jump, ledges and flips need no item.
 

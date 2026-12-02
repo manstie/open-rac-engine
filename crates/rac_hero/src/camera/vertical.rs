@@ -55,6 +55,21 @@ pub(super) enum RiseKind {
 }
 
 impl Vertical {
+    /// Its heights kept as heights above the hero, who is at `from_y` before and `to_y`
+    /// after a change of frame.
+    pub(super) fn reframe(&mut self, from_y: f32, to_y: f32) {
+        let height = |h: &mut f32| *h = to_y + (*h - from_y);
+        match self {
+            Vertical::Hold(held) => height(held),
+            Vertical::Rise { start, target, .. } => {
+                height(start);
+                height(target);
+            }
+            Vertical::Attack { start, .. } => height(start),
+            Vertical::Follow | Vertical::Falling | Vertical::AfterRise => {}
+        }
+    }
+
     fn rise(kind: RiseKind, start: f32, target: f32, rise: Rise) -> Self {
         Self::Rise {
             kind,
@@ -74,6 +89,12 @@ pub(super) fn step(
     profile: &HeroProfile,
     world: &dyn CollisionWorld,
 ) -> f32 {
+    // On the Gravity Boots the follow point is his height along the camera's up, with no
+    // modes (`camera_follow_vertical`).
+    if hero.boots_held {
+        rig.vertical = Vertical::Follow;
+        return hero.position.y;
+    }
     let v = &profile.camera.vertical;
     let state = hero.state;
     let jumping = matches!(state, HeroState::Jump(_) | HeroState::DoubleJump);

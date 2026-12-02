@@ -14,6 +14,7 @@ use bevy::{math::ops, prelude::*};
 use rac_input::{Action, PlayerInput};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+pub(crate) mod boots;
 mod hypershot;
 mod melee;
 
@@ -296,6 +297,9 @@ pub struct Abilities {
     pub grind_boots: bool,
     /// The Hypershot (UYA's item 0x0B): it swings from and pulls to swing targets.
     pub hypershot: bool,
+    /// The Gravity Boots (UYA's item 0x0D): magnetic floors hold him whichever way they
+    /// face.
+    pub gravity_boots: bool,
 }
 
 impl Abilities {
@@ -304,12 +308,14 @@ impl Abilities {
         charge_boots: true,
         grind_boots: true,
         hypershot: true,
+        gravity_boots: true,
     };
     pub const NONE: Abilities = Abilities {
         heli_pack: false,
         charge_boots: false,
         grind_boots: false,
         hypershot: false,
+        gravity_boots: false,
     };
 }
 
@@ -484,6 +490,18 @@ pub struct HeroMotion {
     pub gun: GunHand,
     /// The Hypershot: in his hand, its targets, hook and rope.
     pub hypershot: Hypershot,
+    /// His frame: the turn from his own axes to the world's, upright unless the Gravity
+    /// Boots turned him. His yaw is about its up, and he is drawn turned by it.
+    pub frame: Quat,
+    /// The Gravity Boots hold him to a magnetic floor (UYA's hero +0x368), so he moves in
+    /// his frame.
+    pub boots_held: bool,
+    /// The camera's frame, which the stick is read through with the camera's yaw: upright
+    /// unless the Gravity Boots turned it ([`crate::FollowCamera::frame`]).
+    pub camera_frame: Quat,
+    /// The springs' rates turning his frame to the floor and back upright.
+    frame_rate: f32,
+    upright_rate: f32,
     /// The gun arm raised against a wall, or to the lock-strafe camera's pitch, which
     /// the controller sets each tick.
     pub gun_arm: GunArm,
@@ -655,6 +673,11 @@ impl HeroMotion {
             kill_height: f32::NEG_INFINITY,
             gun: GunHand::default(),
             hypershot: Hypershot::default(),
+            frame: Quat::IDENTITY,
+            boots_held: false,
+            camera_frame: Quat::IDENTITY,
+            frame_rate: 0.0,
+            upright_rate: 0.0,
             gun_arm: GunArm::default(),
             shield: Shield::default(),
             whip_attacks: 0,
@@ -751,8 +774,14 @@ impl HeroMotion {
         self
     }
 
+    /// Which way he faces, in the world.
     pub fn facing(&self) -> Vec3 {
-        facing(self.yaw)
+        self.frame * facing(self.yaw)
+    }
+
+    /// His up, in the world: +Y unless the Gravity Boots turned him.
+    pub fn up(&self) -> Vec3 {
+        self.frame * Vec3::Y
     }
 
     /// Dead, or fallen out of the level, long enough to come back at a checkpoint.
@@ -1102,6 +1131,18 @@ pub fn kill(hero: &mut HeroMotion) {
 
 /// Advances `hero` by one tick.
 pub fn step(
+    hero: &mut HeroMotion,
+    input: &PlayerInput,
+    camera_yaw: f32,
+    profile: &HeroProfile,
+    world: &dyn CollisionWorld,
+) -> StepEvents {
+    boots::step(hero, input, camera_yaw, profile, world)
+}
+
+/// One tick in his own frame, which is the world's unless the Gravity Boots turned him
+/// ([`boots`]).
+fn step_upright(
     hero: &mut HeroMotion,
     input: &PlayerInput,
     camera_yaw: f32,

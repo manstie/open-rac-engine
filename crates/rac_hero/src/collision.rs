@@ -54,6 +54,10 @@ pub enum Material {
     /// Collides with nothing for now, keeping its place in the list: a Dynamo platform
     /// folded away (its class's collision off, moby +0x98 0).
     Ghost,
+    /// A magnetic floor: with the Gravity Boots the hero walks on it whichever way it
+    /// faces (the games' materials 2, 17 and 18; `hero-controller.md`, "The Gravity
+    /// Boots").
+    Magnetic,
 }
 
 /// A body the swept shape already overlaps, and how to get out of it.
@@ -143,6 +147,29 @@ pub trait CollisionWorld: Send + Sync {
     fn cast_ray(&self, origin: Vec3, motion: Vec3) -> Option<SweepHit>;
     /// Every body `capsule` overlaps at `centre`.
     fn capsule_penetrations(&self, capsule: CapsuleShape, centre: Vec3) -> Vec<Penetration>;
+    /// [`CollisionWorld::cast_capsule`] with the capsule turned by `turn` from upright,
+    /// as the Gravity Boots turn the hero. A world that only knows upright capsules may
+    /// leave this as it is, sweeping it upright.
+    fn cast_turned_capsule(
+        &self,
+        capsule: CapsuleShape,
+        turn: Quat,
+        centre: Vec3,
+        motion: Vec3,
+    ) -> Option<SweepHit> {
+        let _ = turn;
+        self.cast_capsule(capsule, centre, motion)
+    }
+    /// [`CollisionWorld::capsule_penetrations`] with the capsule turned by `turn`.
+    fn turned_capsule_penetrations(
+        &self,
+        capsule: CapsuleShape,
+        turn: Quat,
+        centre: Vec3,
+    ) -> Vec<Penetration> {
+        let _ = turn;
+        self.capsule_penetrations(capsule, centre)
+    }
     /// How `body` moved during the current tick, so the hero can ride it.
     fn body_motion(&self, body: BodyId) -> BodyMotion;
     fn material(&self, body: BodyId) -> Material;
@@ -354,12 +381,12 @@ impl ParryWorld {
             .collect();
     }
 
-    fn cast(&self, shape: &dyn Shape, centre: Vec3, motion: Vec3) -> Option<SweepHit> {
+    fn cast(&self, shape: &dyn Shape, turn: Quat, centre: Vec3, motion: Vec3) -> Option<SweepHit> {
         let length = motion.length();
         if length <= f32::EPSILON {
             return None;
         }
-        let pose = Pose::from_translation(centre);
+        let pose = Pose::from_parts(centre, turn);
         let options = ShapeCastOptions {
             // Casting with the full motion as the velocity makes time 1 the end of it.
             max_time_of_impact: 1.0,
@@ -384,10 +411,15 @@ impl ParryWorld {
             ) else {
                 continue;
             };
-            // `normal1` is the swept shape's outward normal in its own frame, which is
-            // the world's because the shape is never rotated; reversed, it points out of
-            // the obstacle. (`normal2` would be in the obstacle's frame, wrong for ramps.)
-            let normal = (-hit.normal1).normalize_or_zero();
+            // `normal1` is the swept shape's outward normal in its own frame, turned into
+            // the world's; reversed, it points out of the obstacle. (`normal2` would be
+            // in the obstacle's frame, wrong for ramps.)
+            let outward = if turn == Quat::IDENTITY {
+                hit.normal1
+            } else {
+                turn * hit.normal1
+            };
+            let normal = (-outward).normalize_or_zero();
             if normal == Vec3::ZERO {
                 continue;
             }
@@ -405,15 +437,26 @@ impl ParryWorld {
 
 impl CollisionWorld for ParryWorld {
     fn cast_capsule(&self, capsule: CapsuleShape, centre: Vec3, motion: Vec3) -> Option<SweepHit> {
+        self.cast_turned_capsule(capsule, Quat::IDENTITY, centre, motion)
+    }
+
+    fn cast_turned_capsule(
+        &self,
+        capsule: CapsuleShape,
+        turn: Quat,
+        centre: Vec3,
+        motion: Vec3,
+    ) -> Option<SweepHit> {
         self.cast(
             &Capsule::new_y(capsule.half_height, capsule.radius),
+            turn,
             centre,
             motion,
         )
     }
 
     fn cast_sphere(&self, radius: f32, centre: Vec3, motion: Vec3) -> Option<SweepHit> {
-        self.cast(&Ball::new(radius), centre, motion)
+        self.cast(&Ball::new(radius), Quat::IDENTITY, centre, motion)
     }
 
     fn cast_ray(&self, origin: Vec3, motion: Vec3) -> Option<SweepHit> {
@@ -445,8 +488,17 @@ impl CollisionWorld for ParryWorld {
     }
 
     fn capsule_penetrations(&self, capsule: CapsuleShape, centre: Vec3) -> Vec<Penetration> {
+        self.turned_capsule_penetrations(capsule, Quat::IDENTITY, centre)
+    }
+
+    fn turned_capsule_penetrations(
+        &self,
+        capsule: CapsuleShape,
+        turn: Quat,
+        centre: Vec3,
+    ) -> Vec<Penetration> {
         let shape = Capsule::new_y(capsule.half_height, capsule.radius);
-        let pose = Pose::from_translation(centre);
+        let pose = Pose::from_parts(centre, turn);
         self.bodies
             .iter()
             .enumerate()

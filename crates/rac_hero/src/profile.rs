@@ -46,6 +46,7 @@ pub struct HeroProfile {
     pub grind: GrindProfile,
     pub zip_line: ZipLineProfile,
     pub hypershot: HypershotProfile,
+    pub gravity_boots: GravityBootsProfile,
     pub swim: SwimProfile,
     pub wade: WadeProfile,
     pub platform: PlatformProfile,
@@ -850,6 +851,28 @@ pub struct HypershotProfile {
     pub shock_recover_ticks: u32,
 }
 
+/// The Gravity Boots, UYA's item 0x0D (`hero-controller.md`, "The Gravity Boots"): on a
+/// [`crate::Material::Magnetic`] floor they turn the hero's frame to it, so he walks,
+/// jumps and falls in his own frame, whichever way the floor faces.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GravityBootsProfile {
+    /// The probe along his down for the floor: from this far above his feet to this far
+    /// below them, u.
+    pub probe_above: f32,
+    pub probe_below: f32,
+    /// Off the floor, how far above it they still hold him, u.
+    pub reach: f32,
+    /// The spring that turns his frame towards the floor's normal, per tick, on the
+    /// angle between his up and it (no cap).
+    pub turn: Spring,
+    /// The spring that rights him again off magnetic floors, per tick, and its cap,
+    /// radians a tick.
+    pub upright: Spring,
+    pub upright_cap: f32,
+    /// In the air his frame turns about the point this far above his feet, u.
+    pub pivot: f32,
+}
+
 /// Zip lines, UYA's state 118 (`hero-controller.md`, "Zip lines"): rails of
 /// [`crate::RailKind::ZipLine`], caught with the hands. Speeds are u/s; the hang spring
 /// works per tick, as in the game.
@@ -1539,6 +1562,9 @@ pub struct CameraProfile {
     /// How the look point trails the hero, horizontally and vertically.
     pub look_spring: Spring,
     pub look_spring_vertical: Spring,
+    /// How the camera's up follows the hero's, one component at a time, when the Gravity
+    /// Boots turn him (`camera.md`, "The camera's up and the Gravity Boots").
+    pub up_spring: Spring,
     /// The share of the hero's movement the arm takes up each tick.
     pub drag: f32,
     /// The actual arm's yaw and tilt chase the dragged arm with this spring...

@@ -324,6 +324,43 @@ copy (update object +0x98) that moves at most 0.01/60 u a frame.
   look point also sits about 0.15 u above the follow point.
 - **In the kit:** carry the points by the platform's real movement; leave the leak out.
 
+## The camera's up and the Gravity Boots [code, UYA NTSC (Crash Site build), 2026-12-02; untraced]
+
+The follow camera has an up of its own: +z unless the Gravity Boots turn the hero
+(`hero-controller.md`, "The Gravity Boots").
+- **What the camera's copy of the hero takes** (`camera_hero_copy`, 0x4DE160; the copy
+  starts at 0x1E2C10 for camera 0):
+  - his down (hero +0x2E0, 0x1A4EC0) at +0x80 (0x1E2C90): −z, or the floor's normal
+    reversed when the boots hold him;
+  - the boots flag (hero +0x368) at +0x124 (0x1E2D34);
+  - his frames off the ground (hero +0x36C) at +0x120.
+- **The up springs towards his** (0x3F2CC8). Its target (`GameCamera` +0x90) is his down
+  reversed, and the target before that is kept at +0xA0. The up itself, at +0x80
+  (0x1E2B40), springs towards the target one component at a time with `camera_spring`:
+  - gain 0.015 and damping 0.2 (0x1D5FFC and 0x1D5FF8), the follow camera's own
+    look-point spring; the camera update of type 0x20 uses 0.011 for both (0x1D6004);
+  - the rates at +0xB0;
+  - renormalised after each frame;
+  - a target more than 0.98 opposite the up first has 0.2 added to each component, so
+    the spring has a way round;
+  - with a flag passed in, it jumps to the target and its rates are zeroed.
+- **The follow point's height with the boots on** (`camera_follow_vertical`, 0x3E3130):
+  the follow point's part along the up's target, set straight from the hero's position.
+  The vertical modes of "The follow point's height" (held through jumps, and so on) don't
+  apply. While the up is more than about 2.6° off its target (their dot under 0.999), a
+  follow flag (+0x16E) is set; with it set and the hero off the ground, the same applies.
+- **Riding platforms** (`camera_platform_ride`, 0x3E2790) is skipped with the boots on.
+- **Not read:** how the arm, its yaw and tilt, and the obstacle casts use the up. The
+  camera code is the same in both builds (`camera_follow_update` is at 0x3E8850 in
+  each), and its other functions reach the up through the camera's pointer, which the
+  address search doesn't find.
+- **The kit** (`FollowCamera::frame`) springs its up the same way and runs the whole
+  camera in the frame it carries, as the hero's step runs in his. The camera's state
+  goes in and out of that frame about his feet, and its yaw and pitch stay in it, so the
+  stick is read through that frame. Back upright, the turn the frame picked up about
+  the up goes into its headings, so it ends exactly upright. **[Seen on screen in the
+  demo, 2026-12-02: it rolls with him up the half pipe and onto its ceiling.]**
+
 ## Obstacles and collision [UYA NTSC, 2026-10-16]
 
 Read in `camera_obstacles` (0x3E64E0) and its helpers, and in `camera_follow_motion` and

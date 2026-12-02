@@ -4302,7 +4302,7 @@ name = "hero_slope_lean"
 address = 0x004EEC00
 kind = "function"
 confidence = "medium"
-note = "On a slope (0x1A4F48), not firing a held gun: the waist's x by the ground's tilt (up to 21 deg; 7 deg with a gun), the neck half of it back, the clavicles against it when not raised; the tail and legs too."
+note = "With the gravity boots on (0x1A4F48), not firing a held gun: the waist's x by the ground's tilt (up to 21 deg; 7 deg with a gun), the neck half of it back, the clavicles against it when not raised; the tail and legs too."
 
 [[symbol]]
 name = "spring_angle"
@@ -7171,3 +7171,107 @@ kind = "function"
 confidence = "medium"
 note = "The Phoenix's build. Sets moby +0xBC when a hit with flags 0x10000 (0x431400) came from class 0xD0 (the Hypershot) or 0x825."
 
+[[symbol]]
+name = "hero_boots_on"
+address = 0x001A4F48
+kind = "data"
+confidence = "medium"
+note = "Hero +0x368, a halfword: the gravity boots hold him (hero_floor_material: the ground probe's hit of material 2, 17 or 18, item 0x0D owned, Ratchet, and touching the ground or under 2.5 u above it)."
+
+[[symbol]]
+name = "hero_frames_off_ground"
+address = 0x001A4F4C
+kind = "data"
+confidence = "medium"
+note = "Hero +0x36C, a halfword: frames since the ground probe last found him within 0.02 u of the ground."
+
+[[symbol]]
+name = "owned_gravity_boots"
+address = 0x00142CAD
+kind = "data"
+confidence = "medium"
+note = "Item 0x0D (the Gravity Boots) owned: the owned-item bytes start at 0x142CA0."
+
+[[symbol]]
+name = "hero_frame_mode"
+address = 0x001A71D4
+kind = "data"
+confidence = "medium"
+note = "A byte: 0 the world's frame; 1 his own, turned to the ground (gravity boots); 2 towards a gravity centre. The movement helpers 0x50D1A0-0x50D770 branch on it."
+
+[[symbol]]
+name = "hero_frame_mode_pick"
+address = 0x0050CE68
+kind = "function"
+confidence = "medium"
+note = "Returns the frame mode for hero_update: the boots flag, 1 also in state 114, with 0x1A4DF8, or idle within 3 air frames of a magnetic floor with the item; 2 with a gravity centre."
+
+[[symbol]]
+name = "hero_frame_to_ground"
+address = 0x004F0608
+kind = "function"
+confidence = "medium"
+note = "Modes 1 and 2: turns his frame towards the ground's normal (hero +0x2C0) through hero_frame_spring at 0.035 gain and 0.3 damping; in the air in mode 1, about the point 0.8 u above his feet."
+
+[[symbol]]
+name = "hero_frame_spring"
+address = 0x004F0340
+kind = "function"
+confidence = "medium"
+note = "(gain, damping, cap, target up, out matrix, out angles): springs the angle between his up and the target from 0, its rate at hero +0xA4, and turns his matrix by it about the axis across the two."
+
+[[symbol]]
+name = "hero_frame_update"
+address = 0x004F07E8
+kind = "function"
+confidence = "medium"
+note = "From hero_timers_update: in mode 0, springs his roll and pitch back to 0 (0.015 gain, 0.3 damping, 0.0873 cap a frame, rates at hero +0xA0 and +0xA4); in modes 1 and 2, hero_frame_to_ground."
+
+[[symbol]]
+name = "hero_turn_in_frame"
+address = 0x004EAF40
+kind = "function"
+confidence = "medium"
+note = "Mode 1's hero_turn_to_move_angle: springs his yaw in his own frame towards the move direction taken into it."
+
+[[symbol]]
+name = "hero_frame_flat"
+address = 0x0050D530
+kind = "function"
+confidence = "medium"
+note = "(z, out, in): a vector flattened in his frame, its local z set to the argument; in mode 0 its world z."
+
+[[symbol]]
+name = "hero_frame_height"
+address = 0x0050D4D8
+kind = "function"
+confidence = "medium"
+note = "A vector's part along his up (its world z in mode 0)."
+
+[[symbol]]
+name = "hero_frame_flat_length"
+address = 0x0050D430
+kind = "function"
+confidence = "medium"
+note = "A vector's length flat in his frame (vec_length_xy in mode 0)."
+
+[[symbol]]
+name = "hero_air_vertical_frame"
+address = 0x0050CF30
+kind = "function"
+confidence = "medium"
+note = "(g, out, in): the velocity with g taken off along his down: world z in mode 0; along the ground's normal reversed in mode 1; towards the centre in mode 2."
+
+[[symbol]]
+name = "camera_up_update"
+address = 0x003F2CC8
+kind = "function"
+confidence = "medium"
+note = "Crash Site build. (camera, snap): the camera's up (GameCamera +0x80) springs per component (camera_spring, gain 0.015, damping 0.2; 0.011 and 0.011 for update type 0x20) to its target at +0x90, the hero's down reversed (copy +0x80); the previous target at +0xA0, rates at +0xB0. A target over 0.98 opposite gets 0.2 added to each component first. snap sets it at once."
+
+[[symbol]]
+name = "camera_up"
+address = 0x001E2B40
+kind = "data"
+confidence = "medium"
+note = "Camera 0's up (GameCamera +0x80), +z unless the gravity boots turn the hero; its target at 0x1E2B50."

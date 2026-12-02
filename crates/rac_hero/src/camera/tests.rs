@@ -934,3 +934,54 @@ fn a_guns_zoom_springs_the_field_of_view_and_the_camera_keeps_it() {
     let tangents = ops::tan(narrow / 2.0) / ops::tan(1.1100293 / 2.0);
     assert!((scene.camera.zoom() - tangents).abs() < 1e-3);
 }
+
+#[test]
+fn on_the_gravity_boots_the_camera_turns_with_him_and_rights_itself_after() {
+    let idle = PlayerInput::default();
+    // Where the camera rests from an upright hero.
+    let mut upright = Scene::new(uya(), None);
+    let mut placed = (Vec3::ZERO, Quat::IDENTITY);
+    for _ in 0..600 {
+        placed = upright.tick(&idle);
+    }
+    let rest = placed.0 - upright.hero.position;
+
+    // Held to a wall facing +z: his up is +z, and behind him is down the wall.
+    let mut scene = Scene::new(uya(), None);
+    scene.world = boxes(&[(Vec3::new(0.0, 0.0, -0.5), Vec3::new(30.0, 30.0, 0.5))]);
+    scene.hero.position = Vec3::new(0.0, 5.0, 0.0);
+    scene.hero.frame = Quat::from_rotation_x(FRAC_PI_2);
+    scene.hero.boots_held = true;
+    for _ in 0..600 {
+        placed = scene.tick(&idle);
+    }
+    let up = scene.hero.up();
+    assert!(
+        (scene.camera.frame * Vec3::Y - up).length() < 1e-3,
+        "{}",
+        scene.camera.frame * Vec3::Y
+    );
+    let offset = scene.hero.frame.inverse() * (placed.0 - scene.hero.position);
+    assert!((offset - rest).length() < 0.01, "{offset} against {rest}");
+    assert!((placed.1 * Vec3::Y).dot(up) > 0.9, "{}", placed.1 * Vec3::Y);
+
+    // Upright again on a floor, it ends exactly upright.
+    scene.world = boxes(&[floor()]);
+    scene.hero.position = Vec3::ZERO;
+    scene.hero.frame = Quat::IDENTITY;
+    scene.hero.boots_held = false;
+    let mut ticks = 0;
+    while scene.camera.frame != Quat::IDENTITY {
+        scene.tick(&idle);
+        ticks += 1;
+        assert!(ticks < 600, "{}", scene.camera.frame * Vec3::Y);
+    }
+    for _ in 0..600 {
+        placed = scene.tick(&idle);
+    }
+    let offset = placed.0 - scene.hero.position;
+    assert!(
+        Vec2::new(offset.x, offset.z).length() > 3.0 && (offset.y - rest.y).abs() < 0.05,
+        "{offset}"
+    );
+}
