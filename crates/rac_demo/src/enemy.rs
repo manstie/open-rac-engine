@@ -16,6 +16,7 @@
 pub mod brain;
 pub mod def;
 pub mod grunt;
+pub mod gunboat;
 mod looks;
 pub mod shot;
 

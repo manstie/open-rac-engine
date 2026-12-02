@@ -26,6 +26,9 @@ pub enum EnemyKind {
     /// UYA's class 6317, Veldin's flyer: flying level, firing four slow shots, then hovering
     /// ([`super::grunt`]).
     Flyer,
+    /// UYA's class 6577, Veldin's gunboat: hovering on its route, sweeping the ground with
+    /// shots ([`super::gunboat`]).
+    Gunboat,
 }
 
 /// Every archetype's definition.
@@ -39,6 +42,7 @@ pub struct Bestiary {
     pub gunner: EnemyDef,
     pub beamer: EnemyDef,
     pub flyer: EnemyDef,
+    pub gunboat: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -58,6 +62,7 @@ impl Bestiary {
             EnemyKind::Gunner => &self.gunner,
             EnemyKind::Beamer => &self.beamer,
             EnemyKind::Flyer => &self.flyer,
+            EnemyKind::Gunboat => &self.gunboat,
         }
     }
 }
@@ -128,7 +133,7 @@ pub enum Attack {
     /// Keeps its distance, aims and fires: the ranged shooter.
     Shoot(Shoot),
     /// A UYA class's whole behaviour, its own code's: the grunt and its kin, the gunner, the
-    /// beamer and the flyer. Of the definition's other numbers it reads its body, health, XP, death
+    /// beamer, the flyer and the gunboat. Of the definition's other numbers it reads its body, health, XP, death
     /// and drops, not `senses` or `moves`.
     Grunt(Grunt),
 }

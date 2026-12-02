@@ -6858,6 +6858,125 @@ kind = "function"
 confidence = "medium"
 note = "First entry of class 0x19E1's interface (0x2AF318, from 0x323C78): puts a moby in state 0xFD, hidden, to wait for its spawner. flyer_init hands it a flyer whose pvar +0x240 is set; it writes none of the flyer's numbers."
 
+[[symbol]]
+name = "gunboat_update"
+address = 0x003ADAC0
+kind = "function"
+confidence = "high"
+note = "Class 0x19B1's update (our name: the gunboat): sub-modes 0 calm, 1 fighting, 2 on its route; states 2 idle, 4 turn, 6 a 330-frame sweep of shots, 7 a burst of ten, 9 drop in, 0xB/0xC routes, 0xD reaction."
+
+[[symbol]]
+name = "gunboat_pre_update"
+address = 0x003AECC8
+kind = "function"
+confidence = "high"
+note = "Class 0x19B1: set-up on its first frame, the guard (+0x354, class 0xF6E) that keeps it unhurt, enemy_take_hit, its route's height, its riders held on points 1 (+0x2E0) and 2.. (+0x2E4's grunts and gunners), the target search."
+
+[[symbol]]
+name = "gunboat_init"
+address = 0x003AF0D0
+kind = "function"
+confidence = "high"
+note = "Class 0x19B1's set-up: walker (6 u/s2, 8 u/s), flag 4, reaction state 0xD, damage at least 1; placed at its route's middle facing along it; hidden 5 u down with a drop-in area (+0x2F0)."
+
+[[symbol]]
+name = "gunboat_post_update"
+address = 0x003AF490
+kind = "function"
+confidence = "medium"
+note = "Class 0x19B1: frames in the state, bob and sway (0x44B920), its glows (0x3AF748) while fighting."
+
+[[symbol]]
+name = "gunboat_fire"
+address = 0x003AF630
+kind = "function"
+confidence = "high"
+note = "Class 0x19B1: a shot (0x3CB388) from its point 0xB along point 0xC to 0xB at 0.583 u/frame, its damage +0x44 (0 while guarded)."
+
+[[symbol]]
+name = "gunboat_die"
+address = 0x003AF958
+kind = "function"
+confidence = "high"
+note = "Class 0x19B1's death: sound 4, flags its class 0x194C children (+0xD24), removes its riders, pieces and moby_killed (0x3AF408), explosion_spawn, removed."
+
+[[symbol]]
+name = "gunboat_glows"
+address = 0x003AF748
+kind = "function"
+confidence = "medium"
+note = "Class 0x19B1's draw callback: a camera-facing glow at point 0xB (0x3AF778) and three at point 8 (0x3AF870)."
+
+[[symbol]]
+name = "gunboat_shot_spawn"
+address = 0x003CB388
+kind = "function"
+confidence = "medium"
+note = "(damage, owner, from, velocity, flag): a moby of class 0x1B33 with ten sparks and seven glows; also called from 0x3BCA68."
+
+[[symbol]]
+name = "damage_queue_self"
+address = 0x00443A90
+kind = "function"
+confidence = "medium"
+note = "Calls damage_queue_add; the gunboat records 500 on itself (flags 0x10000) with its target behind it on its route."
+
+[[symbol]]
+name = "approach_signed"
+address = 0x004459B0
+kind = "function"
+confidence = "medium"
+note = "(target, accel, decel, top, &value): eases a signed speed toward a target value, braking past it."
+
+[[symbol]]
+name = "moby_set_state_sub"
+address = 0x00441FF8
+kind = "function"
+confidence = "high"
+note = "(moby, state, sub-mode or -1): sets the state, and the sub-mode, only when the state differs."
+
+[[symbol]]
+name = "vec_rotate_axis"
+address = 0x0040CCA0
+kind = "function"
+confidence = "medium"
+note = "(angle, out, in, axis): rotates a vector about an axis."
+
+[[symbol]]
+name = "gunboat_kin_update"
+address = 0x003BB5B0
+kind = "function"
+confidence = "high"
+note = "Class 0x1AB4's update (the gunboat's kin): calm state 2 (to its route's start), fire state 4 (slides along its route abeam of its target, pitches its gun, a shot every 5 frames), reaction state 8."
+
+[[symbol]]
+name = "gunboat_kin_pre_update"
+address = 0x003BBF90
+kind = "function"
+confidence = "high"
+note = "Class 0x1AB4: set-up (0x3BC160), enemy_take_hit, riders held (0x3BBDC0), its route's height, the target search (sights +0x2F4, +0x2FC)."
+
+[[symbol]]
+name = "gunboat_kin_init"
+address = 0x003BC160
+kind = "function"
+confidence = "high"
+note = "Class 0x1AB4's set-up: walker from +0x334 (speed u/s) and +0x338 (accel u/s2), flag 4; at its route's first point facing along it (+0x318); waits with a spawner (+0x240)."
+
+[[symbol]]
+name = "gunboat_kin_fire"
+address = 0x003BCA68
+kind = "function"
+confidence = "high"
+note = "Class 0x1AB4's shot: gunboat_shot_spawn from its point 0xB along 0xC to 0xB at 0.583 u/frame, damage +0x44."
+
+[[symbol]]
+name = "gunboat_kin_remove"
+address = 0x003BC440
+kind = "function"
+confidence = "medium"
+note = "Class 0x1AB4: removes it and its riders, or with a spawner hands them back to waiting (class 0x19E1's interface)."
+
 # The Hypershot (PLAN P1.23, docs/research/hero-controller.md, "The Hypershot"), read in
 # Veldin's build and, for the targets' update, the Phoenix's, 2026-11-30.
 

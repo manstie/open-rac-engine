@@ -718,3 +718,182 @@ fn the_beamer_giving_up_walks_home_and_stands() {
         rules.sequences.home.unwrap()
     );
 }
+
+fn gunboat() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().gunboat;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the gunboat follows its class's rules");
+    };
+    (def, rules)
+}
+
+#[test]
+fn the_gunboat_fires_a_burst_of_eleven_at_prey_within_10_u() {
+    let (def, rules) = gunboat();
+    let turret = rules.turret.expect("the gunboat has a gun");
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, Vec::new());
+    let heroes = [hero(0.0, -8.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Burst,
+        60,
+    );
+    let mut shots = Vec::new();
+    let mut t = 0;
+    while state(&enemy) == GruntState::Burst {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        shots.extend(outcome.shots.iter().map(|shot| (t, *shot)));
+        assert!((enemy.position.y - 5.0).abs() < 1e-4);
+        t += 1;
+        assert!(t < 200);
+    }
+    assert_eq!(shots.len(), 11, "its count of 10, checked after each shot");
+    // Its countdown runs on the state's first tick too, before these.
+    assert_eq!(shots[0].0 + 2, turret.burst.every);
+    for pair in shots.windows(2) {
+        assert_eq!(pair[1].0 - pair[0].0, turret.burst.every);
+    }
+    for (_, shot) in &shots {
+        assert!((shot.velocity.length() - turret.shot.speed).abs() < 1e-3);
+        let way = (heroes[0].position - shot.position).normalize();
+        assert!(shot.velocity.normalize().dot(way) > 0.999, "at his feet");
+    }
+    // He is still near: another burst follows.
+    for _ in 0..3 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    }
+    assert_eq!(state(&enemy), GruntState::Burst);
+}
+
+#[test]
+fn beyond_10_u_the_gunboat_turns_and_sweeps_the_ground_short_of_and_past_him() {
+    let (def, rules) = gunboat();
+    let turret = rules.turret.expect("the gunboat has a gun");
+    let sweep = turret.sweep;
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, Vec::new());
+    // Noticed near, then he steps back out of its burst's range, still in its wide sight.
+    let near = [hero(0.0, -8.0)];
+    tick(&mut enemy, &def, &near, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &near,
+        &world,
+        &mut rng,
+        GruntState::Burst,
+        60,
+    );
+    let far = [hero(14.0, -14.0)];
+    until(
+        &mut enemy,
+        &def,
+        &far,
+        &world,
+        &mut rng,
+        GruntState::Turn,
+        200,
+    );
+    until(
+        &mut enemy,
+        &def,
+        &far,
+        &world,
+        &mut rng,
+        GruntState::Sweep,
+        300,
+    );
+    let to_hero = Vec3::new(14.0, 0.0, -14.0).normalize();
+    assert!(
+        enemy.facing().dot(to_hero) > 0.999,
+        "it turned to him first"
+    );
+
+    let mut shots = Vec::new();
+    let mut t = 0;
+    while state(&enemy) == GruntState::Sweep {
+        let outcome = tick(&mut enemy, &def, &far, &world, &mut rng);
+        shots.extend(outcome.shots.iter().map(|shot| (t, *shot)));
+        t += 1;
+        assert!(t < 400);
+    }
+    assert!((sweep.ticks..=sweep.ticks + 1).contains(&t), "{t}");
+    // From the turn it starts on the tick after (the game's frame in state 5).
+    assert_eq!(shots[0].0 + 1, sweep.first);
+    let expected = (sweep.ticks - sweep.first) / sweep.every + 1;
+    assert!(
+        shots.len().abs_diff(expected as usize) <= 1,
+        "{}",
+        shots.len()
+    );
+    let mut reaches = Vec::new();
+    for (_, shot) in &shots {
+        // Where it meets the ground.
+        let down = -shot.position.y / shot.velocity.y;
+        let ground = shot.position + shot.velocity * down;
+        let across = Vec3::new(ground.x, 0.0, ground.z);
+        // At most 10 u along the way to him (he is 19.8 u off), from 2 short to 8 past.
+        let reach = across.length();
+        assert!(
+            (sweep.reach + sweep.near - 0.6..=sweep.reach + sweep.far + 0.6).contains(&reach),
+            "{reach}"
+        );
+        let off = across
+            .normalize()
+            .dot(to_hero)
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
+        assert!(off < sweep.swing_degrees + 1.0, "{off}");
+        reaches.push(reach);
+    }
+    // Short of 10 u at its start, past it by its end.
+    assert!(
+        reaches[0] < 9.0 && *reaches.last().unwrap() > 16.0,
+        "{reaches:?}"
+    );
+}
+
+#[test]
+fn on_its_route_the_gunboat_slides_along_it_and_faces_along_it() {
+    let (def, rules) = gunboat();
+    let slide = rules
+        .turret
+        .and_then(|turret| turret.slide)
+        .expect("it slides");
+    let world = open();
+    let mut rng = SimRng::default();
+    let (first, last) = (Vec3::new(-8.0, 5.0, 0.0), Vec3::new(8.0, 5.0, 0.0));
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, vec![first, last]);
+    let heroes = [hero(0.0, -9.5)];
+    let mut fastest: f32 = 0.0;
+    for _ in 0..240 {
+        let before = enemy.position;
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        fastest = fastest.max(before.distance(enemy.position) * 60.0);
+        assert!((enemy.position.y - 5.0).abs() < 1e-4);
+        assert!(
+            enemy.position.x.abs() <= 8.0 - slide.stop + 0.6,
+            "{}",
+            enemy.position
+        );
+        assert!(enemy.position.z.abs() < 1e-3);
+    }
+    // Abeam, it slid to an end at up to its top speed, facing along its route (reversed:
+    // from its last point to its first).
+    assert!(fastest > 10.0 && fastest <= slide.speed + 0.5, "{fastest}");
+    assert!(
+        (enemy.position.x.abs() - (8.0 - slide.stop)).abs() < 0.6,
+        "{}",
+        enemy.position
+    );
+    assert!(enemy.facing().dot(Vec3::NEG_X) > 0.999);
+}

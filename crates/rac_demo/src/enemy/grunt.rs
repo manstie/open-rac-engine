@@ -77,6 +77,9 @@ pub struct Grunt {
     /// It flies (the flyer).
     #[serde(default)]
     pub flight: Option<Flight>,
+    /// What it does once it notices is the gunboat's, not the grunt's states.
+    #[serde(default)]
+    pub turret: Option<super::gunboat::Turret>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -375,6 +378,10 @@ pub enum GruntState {
     Hover,
     /// The flyer's 5: going home after giving up.
     Home,
+    /// The gunboat's 4, 6 and 7: turning to its prey, sweeping, and a burst.
+    Turn,
+    Sweep,
+    Burst,
     /// 0xD.
     Taunt,
     /// 0x10: a hit's reaction.
@@ -440,6 +447,9 @@ pub struct GruntMind {
     pub push: [f32; 3],
     /// Off the ground in a hit's flight.
     pub flying: bool,
+    /// The gunboat's gun.
+    #[serde(default)]
+    pub turret: super::gunboat::TurretMind,
 }
 
 impl GruntMind {
@@ -474,6 +484,7 @@ impl GruntMind {
             grade: 0,
             push: [0.0; 3],
             flying: false,
+            turret: Default::default(),
         };
         mind.enter_mode(GruntMode::Calm);
         mind
@@ -488,28 +499,32 @@ impl GruntMind {
             | GruntState::StepBack
             | GruntState::Hop
             | GruntState::Taunt
-            | GruntState::Hover => EnemyState::Aggro,
-            GruntState::Swing | GruntState::Aim | GruntState::Fire | GruntState::Lower => {
-                EnemyState::Attack
-            }
+            | GruntState::Hover
+            | GruntState::Turn => EnemyState::Aggro,
+            GruntState::Swing
+            | GruntState::Aim
+            | GruntState::Fire
+            | GruntState::Lower
+            | GruntState::Sweep
+            | GruntState::Burst => EnemyState::Attack,
             GruntState::React => EnemyState::Hurt,
             GruntState::Dead => EnemyState::Dead,
         }
     }
 
-    fn enter(&mut self, state: GruntState) {
+    pub(super) fn enter(&mut self, state: GruntState) {
         self.state = state;
         self.state_ticks = 0;
     }
 
-    fn enter_mode(&mut self, mode: GruntMode) {
+    pub(super) fn enter_mode(&mut self, mode: GruntMode) {
         self.mode = mode;
         self.mode_ticks = 0;
     }
 
     /// Plays `sequence` from its start after a blend of `blend` ticks
     /// (`moby_anim_blend`), unless it already plays it and `again` is false.
-    fn play(&mut self, sequence: u8, blend: u32, again: bool) {
+    pub(super) fn play(&mut self, sequence: u8, blend: u32, again: bool) {
         if self.sequence == sequence && !again {
             return;
         }
@@ -654,9 +669,16 @@ pub fn step(
     if let Some(prey) = prey {
         mind.last_seen = prey.feet.to_array();
     }
-    notice(enemy, &mut mind, rules, prey.is_some(), rng);
-    let state = mind.state;
-    act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+    let state = if let Some(turret) = &rules.turret {
+        let state = mind.state;
+        super::gunboat::think(enemy, &mut mind, rules, turret, around, &mut outcome);
+        state
+    } else {
+        notice(enemy, &mut mind, rules, prey.is_some(), rng);
+        let state = mind.state;
+        act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+        state
+    };
 
     if let Some(flight) = &rules.flight {
         if mind.state == GruntState::React {
@@ -1067,7 +1089,8 @@ fn act(
                 }
             }
         }
-        GruntState::Dead => {}
+        // The gunboat's, run by `gunboat::think`.
+        GruntState::Turn | GruntState::Sweep | GruntState::Burst | GruntState::Dead => {}
     }
 }
 
@@ -1160,7 +1183,7 @@ fn wander_point(enemy: &EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> Vec3 {
 }
 
 /// Turns its body towards `goal`, speeding up and easing to a stop (`angle_approach`).
-fn turn(enemy: &mut EnemyMotion, mind: &mut GruntMind, goal: f32, accel: f32, top: f32) {
+pub(super) fn turn(enemy: &mut EnemyMotion, mind: &mut GruntMind, goal: f32, accel: f32, top: f32) {
     let accel = accel.to_radians();
     let top = top.to_radians();
     let left = wrap(goal - enemy.yaw);
@@ -1346,7 +1369,7 @@ fn tick_sequence(mind: &mut GruntMind, rules: &Grunt) {
 }
 
 /// Whether the sequence comes round this tick (the moby's +0x60 & 2).
-fn sequence_ends(mind: &GruntMind, rules: &Grunt) -> bool {
+pub(super) fn sequence_ends(mind: &GruntMind, rules: &Grunt) -> bool {
     mind.blend_left == 0
         && mind.part + mind.rate >= 1.0
         && mind.sequence_ticks + 1 >= rules.sequences.length(mind.sequence)

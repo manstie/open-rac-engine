@@ -481,4 +481,89 @@
         respawn_ticks: 600,
         drops: (bolts: (4, 6), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
+    gunboat: (
+        // Class 6577 (docs/research/enemies.md, "Class 6577"). Its mesh is 5 u wide and 5.9
+        // long, from 1.34 u below its origin to 2.04 above, at its class's scale (0.3192).
+        radius: 2.5, // [placeholder]
+        height: 3.4,
+        hitpoints: 10.0, // pvar +0x30 on Veldin
+        kill_xp: 80, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 8.0, run_speed: 8.0, accel: 6.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 10.0, // pvar +0x2C4
+            sight: 32.0, // +0x2CC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 0),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            // It never wanders, walks, swings or hops: `turret` runs it once it notices.
+            wander: (near: 0.0, far: 0.0, arrived: 0.75, ticks: (1, 1), walker: (accel: 6.0, speed: 0.0, turn_accel_degrees: 0.0, turn_degrees: 0.0, facing_degrees: 20.0, arrive: 0.5), body_turn_accel_degrees: 0.0, body_turn_degrees: 0.0),
+            // gunboat_init's walker_set_params(0.00167, 0.133, 0.00698, 0.209): its braking.
+            chase: (accel: 6.0, speed: 8.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // The reaction block, pvar +0x160: state 0xD, sequence 2, no launch.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 0.0,
+                drift_ease: 2.0,
+            ),
+            // Its walker's flag 4: no gravity; it holds its route's height.
+            flight: Some((hover: None, climb_accel: 25.1, climb_speed: 12.6, origin: 1.34)),
+            turret: Some((
+                // State 4: walker_set_params(0.00167, 0.0667, 0.000873, 0.0291), walker_face
+                // until within 1°.
+                turn_accel_degrees: 180.0,
+                turn_degrees: 100.0,
+                facing_degrees: 1.0,
+                // State 6: 330 frames; the aim from 2 u short of its prey's place to 8 u past
+                // it (at most 10 u, pvar +0x2C4, away), swung ±15° at 0.005 rad a frame; the
+                // first shot 20 frames in, then every 5.
+                sweep: (sequence: 0, ticks: 330, reach: 10.0, near: -2.0, far: 8.0, swing_degrees: 15.0, swing_speed: 0.3, first: 20, every: 5),
+                // State 7, within 10 u: a shot every 5 frames, eleven (its count, 10, checked
+                // after each); turning 0.0194/1.16 rad within 9 u (dist2_xy < 81), else
+                // 0.00485/0.291.
+                burst: (sequence: 0, range: 10.0, shots: 10, every: 5, near: 9.0, near_turn: (4000.0, 4000.0), far_turn: (1000.0, 1000.0)),
+                // Sub-mode 2: approach_signed(cosine, 0.0278, 0.0278, 0.5) along its route,
+                // stopping +0xA4 (1 u) from the end; angle_approach(0.0278, 1.667) to the
+                // route's yaw; pvar +0x34C 1 on Veldin.
+                slide: Some((accel: 100.0, speed: 30.0, stop: 1.0, turn_accel_degrees: 5730.0, turn_degrees: 5730.0, reversed: true)),
+                // [placeholder: its point 0xB]
+                muzzle_height: 1.8,
+                muzzle_ahead: 2.5,
+                // Class 0x1B33: 0.583 u a frame; pvar +0x10 80, its lifetime it seems [its
+                // update not read]; damage pvar +0x44, 1 on Veldin.
+                shot: (speed: 35.0, radius: 0.3, life_ticks: 80, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+            )),
+            size: (1.0, 1.0),
+            // Class 0x19B1's 3 sequences and their ticks.
+            sequences: (
+                stand: 1,
+                idle: (1, 1), // calm (state 2) and turning (state 4)
+                walk: 1, // unused
+                run: 0, // unused
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a kill breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 2, // the reaction block's +0x171
+                swing: 0, // unused
+                ticks: [20, 60, 80], // sequence 1 is a still pose
+            ),
+        )),
+        hurt_ticks: 0,
+        // gunboat_die: its pieces, moby_killed and an explosion, at once [not drawn].
+        death_ticks: 2,
+        respawn_ticks: 600,
+        drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
+    ),
 )

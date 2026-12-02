@@ -872,8 +872,8 @@ pub struct EnemySpawn {
 
 /// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers and
 /// two shooters, with three of UYA's grunts, two of its gunners and two of its beamers in
-/// the open east of it, and two of its flyers in the open north-west of the start: all far
-/// enough from the start that none notices the hero there.
+/// the open east of it, and two of its flyers and a gunboat in the open north-west of the
+/// start: all far enough from the start that none notices the hero there.
 pub fn enemy_spawns() -> Vec<EnemySpawn> {
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
     let aloft = |x: f32, z: f32| Vec3::new(x, 5.0, z);
@@ -934,6 +934,14 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         // In the open north-west of the start, two flyers 5 u up, wandering up to 11 u.
         uya("flyer 1", EnemyKind::Flyer, aloft(-50.0, 20.0), 90.0, 11.0),
         uya("flyer 2", EnemyKind::Flyer, aloft(-62.0, 28.0), 90.0, 11.0),
+        // East of them, a gunboat on a route of 16 u along the arena's north edge.
+        spawn(
+            "gunboat",
+            EnemyKind::Gunboat,
+            aloft(-22.0, 36.0),
+            -90.0,
+            vec![aloft(-30.0, 36.0), aloft(-14.0, 36.0)],
+        ),
     ]
 }
 

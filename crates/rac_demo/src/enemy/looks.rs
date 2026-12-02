@@ -258,7 +258,9 @@ pub(crate) fn dress(
             .id();
         let parts = match enemy.kind {
             EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer => &looks.charger,
-            EnemyKind::Shooter | EnemyKind::Gunner | EnemyKind::Flyer => &looks.shooter,
+            EnemyKind::Shooter | EnemyKind::Gunner | EnemyKind::Flyer | EnemyKind::Gunboat => {
+                &looks.shooter
+            }
         };
         for part in parts {
             commands.spawn((
