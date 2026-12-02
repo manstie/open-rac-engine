@@ -132,7 +132,13 @@ impl Director {
         animations: Option<&RigAnimations>,
         seconds: f32,
     ) -> Option<RigMove> {
-        let elapsed = seconds * 60.0;
+        // The Hypershot's shock holds his animation still as it strikes (`hero_anim_rate`
+        // 0, the gadget's state 0x15).
+        let elapsed = if hero.hypershot.holds_still() {
+            0.0
+        } else {
+            seconds * 60.0
+        };
         self.pending += elapsed;
         let whole = self.pending.floor();
         self.pending -= whole;

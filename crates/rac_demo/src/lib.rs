@@ -11,6 +11,7 @@
 //! the hero's if the app hasn't.
 
 pub mod drops;
+pub mod dynamo;
 pub mod enemy;
 pub mod fx;
 mod guns;
@@ -33,7 +34,7 @@ use rac_hero::{
 };
 use rac_input::{LocalPlayer, MAX_PLAYERS};
 use rac_rig::{RigLook, RigPlugin};
-use rac_sim::{SimMessageReader, SimSet, SimTick, SimTransform, not_resimulating};
+use rac_sim::{RollbackApp, SimMessageReader, SimSet, SimTick, SimTransform, not_resimulating};
 
 pub use drops::PickupLooks;
 pub use enemy::def::{Bestiary, EnemyKind};
@@ -148,7 +149,14 @@ impl Plugin for DemoPlugin {
         .init_resource::<ShotModels>()
         .init_resource::<DemoGunLevel>()
         .init_resource::<DemoGround>()
-        .add_systems(FixedUpdate, move_platforms.in_set(SimSet::World))
+        .roll_back_component::<dynamo::DynamoPlatform>()
+        .add_systems(
+            FixedUpdate,
+            (move_platforms, dynamo::step_platforms)
+                .chain()
+                .in_set(SimSet::World),
+        )
+        .add_systems(Update, dynamo::show_platforms)
         .add_systems(FixedUpdate, revive_dummies.in_set(SimSet::Particles))
         .add_systems(
             FixedUpdate,
@@ -287,6 +295,7 @@ pub fn spawn_demo(
             Surface::ZipLine => (0.95, 0.55, 0.15),
             Surface::SwingTarget => (0.2, 0.85, 0.35),
             Surface::PullTarget => (0.85, 0.85, 0.2),
+            Surface::Dynamo => (0.3, 0.95, 0.45),
             Surface::Hazard => (0.85, 0.15, 0.1),
             Surface::Checkpoint => (0.3, 0.9, 0.9),
             Surface::Water => (0.15, 0.4, 0.85),
@@ -333,13 +342,18 @@ pub fn spawn_demo(
             ),
             Shape::Sphere { radius } => (meshes.add(Sphere::new(radius)), piece.rotation),
         };
-        let mut entity = commands.spawn((
-            Name::new(piece.name),
-            DemoEntity,
-            piece.surface,
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-        ));
+        let mut entity = commands.spawn((Name::new(piece.name), DemoEntity, piece.surface));
+        if piece.surface == Surface::Dynamo {
+            // Its look folds and unfolds about its middle (`dynamo::show_platforms`).
+            entity.with_child((
+                dynamo::DynamoLook,
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                Transform::default(),
+            ));
+        } else {
+            entity.insert((Mesh3d(mesh), MeshMaterial3d(material)));
+        }
         if let Some(rail) = rail {
             entity.insert(rail);
         }
@@ -373,6 +387,9 @@ pub fn spawn_demo(
                     mover,
                     SimTransform::from_translation(mover.position_at(0)).with_rotation(rotation),
                 ));
+            }
+            None if piece.surface == Surface::Dynamo => {
+                entity.insert(dynamo::dynamo_bundle(piece.translation));
             }
             None => {
                 entity

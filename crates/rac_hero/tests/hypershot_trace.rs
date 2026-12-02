@@ -93,11 +93,11 @@ fn the_kits_swing_follows_the_games_on_the_crash_sites_swing_target() {
     let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
     let frames = read(&std::path::Path::new(&folder).join("uyantsc-crash-swing-2.csv"));
     // The ledge, its top 128.38 (found by dropping the hero onto it), ending where the
-    // kit's hero starts to drop off on the frame the game's does (117); and the target
+    // kit's hero walks off it on the frame the game's does (118); and the target
     // (rope 7, top speed 0.3667: its pvars on the disc).
     let ledge = block(
-        kit(Vec3::new(473.4, 539.65, 127.38)),
-        Vec3::new(15.0, 1.0, 24.65),
+        kit(Vec3::new(473.4, 539.7, 127.38)),
+        Vec3::new(15.0, 1.0, 24.7),
     );
     let target = kit(Vec3::new(473.37, 572.84, 133.40));
     let world = ParryWorld::new(&[ledge])
@@ -160,8 +160,8 @@ fn the_kits_swing_follows_the_games_on_the_crash_sites_swing_target() {
         kit_let_go.abs_diff(game_let_go) <= 1,
         "{kit_let_go} {game_let_go}"
     );
-    // The pendulum: its turns within 4 frames and 0.3 u of the game's, and the whole swing
-    // within 1 u, the fall after it within 2 u.
+    // The pendulum: its turns within 2 frames and 0.1 u of the game's, and the whole swing
+    // within 0.5 u, the fall after it within 1 u.
     let along = |pick: fn(&(Vec3, Vec3)) -> Vec3| -> Vec<f32> {
         path.iter().map(|pair| -pick(pair).z).collect()
     };
@@ -169,11 +169,11 @@ fn the_kits_swing_follows_the_games_on_the_crash_sites_swing_target() {
     eprintln!("turns: kit {kit_turns:?}, game {game_turns:?}");
     assert_eq!(kit_turns.len(), game_turns.len());
     for ((kit_at, kit_y), (game_at, game_y)) in kit_turns.iter().zip(&game_turns) {
-        assert!(kit_at.abs_diff(*game_at) <= 4, "{kit_at} {game_at}");
-        assert!((kit_y - game_y).abs() < 0.3, "{kit_y} {game_y}");
+        assert!(kit_at.abs_diff(*game_at) <= 2, "{kit_at} {game_at}");
+        assert!((kit_y - game_y).abs() < 0.1, "{kit_y} {game_y}");
     }
-    assert!(swing < 1.0, "{swing}");
-    assert!(fall < 2.0, "{fall}");
+    assert!(swing < 0.5, "{swing}");
+    assert!(fall < 1.0, "{fall}");
 }
 
 #[test]

@@ -76,6 +76,45 @@ pub struct Hypershot {
     pub fall: Option<(f32, f32)>,
     /// The swing's animation.
     pub beat: SwingBeat,
+    /// The nearest Dynamo platform in sight (`FUN_004fc0a0`), and how far off it is.
+    pub dynamo_in_sight: Option<(usize, f32)>,
+    /// The shock at a Dynamo platform under way (the gadget's states 0x15–0x17).
+    pub shock: Option<Shock>,
+    /// The Dynamo platform the shock struck this tick, which it powers.
+    pub shocked: Option<usize>,
+}
+
+/// The Hypershot's shock at a Dynamo platform: aimed as he fires, it strikes a few ticks
+/// later (`damage_queue` with flags 0x10000, from the gadget's class 0xD0), holding his
+/// animation still a moment, then the gadget recovers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shock {
+    /// The platform, by its place in the world's targets, and its middle as he fired.
+    pub target: usize,
+    pub at: Vec3,
+    pub stage: ShockStage,
+    /// Ticks left of the stage.
+    pub ticks: u32,
+}
+
+/// How far a [`Shock`] has got, by the gadget's states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShockStage {
+    /// Fired, not yet struck (0x15).
+    Aimed,
+    /// Struck: its arcs reach the platform while his animation holds still (0x16).
+    Struck,
+    /// Recovering before it can fire again (0x17).
+    Recovering,
+}
+
+impl Hypershot {
+    /// Whether the shock holds his animation still this tick (the game's
+    /// `hero_anim_rate` 0 from the strike).
+    pub fn holds_still(&self) -> bool {
+        self.shock
+            .is_some_and(|shock| shock.stage == ShockStage::Struck)
+    }
 }
 
 impl Default for Hypershot {
@@ -102,6 +141,9 @@ impl Default for Hypershot {
             again: 0,
             fall: None,
             beat: SwingBeat::default(),
+            dynamo_in_sight: None,
+            shock: None,
+            shocked: None,
         }
     }
 }
@@ -212,6 +254,8 @@ pub(super) fn before(
         hero.hypershot.out = false;
         hero.hypershot.swing_in_sight = None;
         hero.hypershot.pull_in_sight = None;
+        hero.hypershot.dynamo_in_sight = None;
+        hero.hypershot.shock = None;
         return;
     }
 
@@ -233,13 +277,23 @@ pub(super) fn before(
         shot,
         world,
     );
+    hero.hypershot.dynamo_in_sight = find_dynamo(hero, targets, shot, world);
     let in_sight =
         hero.hypershot.swing_in_sight.is_some() || hero.hypershot.pull_in_sight.is_some();
     let high = hero.ground.is_none() && hero.height_above_ground > shot.out_above;
     if in_sight && (high || over_drop(hero, world)) && can_hold(hero.state) {
         hero.hypershot.wanted = true;
     }
-    let out = (hero.hypershot.wanted || shot_state) && !hero.state.is_attacking();
+    // A fire press brings it out for a Dynamo platform in sight (the game only does so
+    // on levels 5 and 17, and on 17 only near its platforms by the pull target).
+    if hero.hypershot.dynamo_in_sight.is_some()
+        && hero.fire_press.within(shot.shock_out_ticks)
+        && can_hold(hero.state)
+    {
+        hero.hypershot.wanted = true;
+    }
+    let busy = shot_state || hero.hypershot.shock.is_some();
+    let out = (hero.hypershot.wanted || busy) && !hero.state.is_attacking();
     if out && !hero.hypershot.out {
         hero.hypershot.out_ticks = 0;
     }
@@ -301,6 +355,8 @@ fn find(
             Some(shot.swing_rise_degrees),
         ),
         SwingTargetKind::Pull => (shot.pull_range, shot.pull_turn_degrees, None),
+        // Dynamo platforms are `find_dynamo`'s.
+        SwingTargetKind::Dynamo => return None,
     };
     let eye = feet + Vec3::Y * shot.sight_up;
     let mut best: Option<(usize, f32)> = None;
@@ -341,8 +397,37 @@ fn find(
     best
 }
 
+/// The nearest ready Dynamo platform within range (`FUN_004fc0a0`), in sight from just
+/// above his feet (the game's line runs from the camera, and it must be drawn).
+fn find_dynamo(
+    hero: &HeroMotion,
+    targets: &[SwingTarget],
+    shot: &HypershotProfile,
+    world: &dyn CollisionWorld,
+) -> Option<(usize, f32)> {
+    let eye = hero.position + Vec3::Y * shot.sight_up;
+    let mut best: Option<(usize, f32)> = None;
+    for (index, target) in targets.iter().enumerate() {
+        if target.kind != SwingTargetKind::Dynamo || !target.ready {
+            continue;
+        }
+        let distance = target.position.distance(hero.position);
+        if distance > target.range.unwrap_or(shot.shock_range)
+            || best.is_some_and(|(_, best)| best <= distance)
+        {
+            continue;
+        }
+        if world.cast_ray(eye, target.position - eye).is_some() {
+            continue;
+        }
+        best = Some((index, distance));
+    }
+    best
+}
+
 /// The fire button with it in hand (`hero_attack_start`, 0x501FC0): the better of the
-/// targets in sight, a swing target starting the swing and a pull target the hook.
+/// targets in sight, a swing target starting the swing and a pull target the hook; with
+/// neither (or too soon after a swing), the shock at a Dynamo platform.
 fn try_fire(
     hero: &mut HeroMotion,
     input: &PlayerInput,
@@ -365,9 +450,10 @@ fn try_fire(
     );
     let pressed = hero.fire_press.within(shot.fire_window)
         || (input.held(Action::Fire) && hero.hypershot.out_ticks >= shot.fire_held_ticks);
-    if !can_fire || !pressed || hero.hypershot.again > 0 {
+    if !can_fire || !pressed {
         return;
     }
+    let ready = hero.hypershot.again == 0;
     let mut swing = hero.hypershot.swing_in_sight;
     let mut pull = hero.hypershot.pull_in_sight;
     if let (Some((_, swing_score)), Some((_, pull_score))) = (swing, pull) {
@@ -378,10 +464,20 @@ fn try_fire(
         }
     }
     let targets = world.swing_targets();
-    if let Some((index, _)) = swing {
+    if let Some((index, _)) = swing.filter(|_| ready) {
         start_swing(hero, index, &targets[index], shot);
-    } else if let Some((index, _)) = pull {
+    } else if let Some((index, _)) = pull.filter(|_| ready) {
         start_hook(hero, index, shot);
+    } else if let Some((index, _)) = hero.hypershot.dynamo_in_sight
+        && hero.hypershot.shock.is_none()
+    {
+        // The gadget takes it up the tick he fires, so it counts down from that tick.
+        hero.hypershot.shock = Some(Shock {
+            target: index,
+            at: targets[index].position,
+            stage: ShockStage::Aimed,
+            ticks: shot.shock_delay_ticks + 1,
+        });
     } else {
         return;
     }
@@ -437,7 +533,6 @@ fn start_swing(hero: &mut HeroMotion, index: usize, target: &SwingTarget, shot: 
         speed: from.distance(target.position) / ticks.max(1.0),
         stage: HookStage::Fired,
     });
-    hero.velocity = Vec3::ZERO;
     hero.speed = 0.0;
     hero.set_state(HeroState::Swing);
 }
@@ -642,6 +737,9 @@ fn swing_tick(
             velocity += wish.normalize_or_zero() * push * TICK;
         }
         let across = flat_length(target.position - hero.position);
+        // The game's gravity acts on his whole motion last tick (0x1A4CF0), the rope's
+        // pull in included; counting the pull in here put the trace's turns 14 frames
+        // late, so it acts on his velocity alone.
         if across < shot.gravity_across * state.rope_length
             || hero.height_above_ground > shot.gravity_above
         {
@@ -650,13 +748,12 @@ fn swing_tick(
                 velocity.y -= shot.first_rise_gravity * TICK;
             }
         }
-        let speed = velocity.length();
-        velocity -= velocity.normalize_or_zero() * shot.drag * speed * speed * TICK;
-        let speed = velocity.length();
-        if speed > target.top_speed {
-            let eased = approach(speed, target.top_speed, shot.top_speed_ease * TICK);
-            velocity = velocity.normalize_or_zero() * eased;
-        }
+        velocity -= velocity * shot.drag;
+    }
+    let speed = velocity.length();
+    if speed > target.top_speed {
+        let eased = approach(speed, target.top_speed, shot.top_speed_ease * TICK);
+        velocity = velocity.normalize_or_zero() * eased;
     }
     // The rope holds his hand on its sphere round the target, the motion what takes it
     // there; as it shortens it pulls him in.
@@ -720,6 +817,7 @@ fn swing_tick(
 /// wave dies down; any hook off the Hypershot outside its states flies back.
 pub(super) fn after(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn CollisionWorld) {
     let shot = &profile.hypershot;
+    step_shock(hero, shot);
     let from = hand(hero, shot);
     let carried = hero.carry.length();
     let swinging = hero.state == HeroState::Swing;
@@ -773,6 +871,36 @@ pub(super) fn after(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Co
     hook.wave *= shot.swing_wave_keep;
     if hook.wave < shot.wave_held {
         state.hooked = true;
+    }
+}
+
+/// The shock's stages, as the gadget's update counts them after the hero's.
+fn step_shock(hero: &mut HeroMotion, shot: &HypershotProfile) {
+    let in_air = hero.ground.is_none();
+    let state = &mut hero.hypershot;
+    state.shocked = None;
+    let Some(shock) = state.shock.as_mut() else {
+        return;
+    };
+    shock.ticks = shock.ticks.saturating_sub(1);
+    if shock.ticks > 0 {
+        return;
+    }
+    match shock.stage {
+        ShockStage::Aimed => {
+            state.shocked = Some(shock.target);
+            shock.stage = ShockStage::Struck;
+            shock.ticks = if in_air {
+                shot.shock_hold_air_ticks
+            } else {
+                shot.shock_hold_ticks
+            };
+        }
+        ShockStage::Struck => {
+            shock.stage = ShockStage::Recovering;
+            shock.ticks = shot.shock_recover_ticks;
+        }
+        ShockStage::Recovering => state.shock = None,
     }
 }
 

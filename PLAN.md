@@ -39,7 +39,7 @@ plugins for game mash-ups, with a demo app around it.
   numbers UYA's or DL's by the disc loaded. He has the follow, lock-strafe and
   first-person cameras, lock-on, the free look's aim assist and the blends between them
   (P1.7), melee for both games (P1.8), and UYA's Hypershot, swinging from and pulled to
-  its targets, with its models from the disc (P1.23).
+  its targets and powering Dynamo platforms, with its models from the disc (P1.23).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
   and bolt bank (P1.10), the vendor's screen as UYA's, with its frame, words, fonts,
@@ -881,7 +881,12 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     `rac_hero/tests/hypershot_trace.rs` (ignored without the traces): the swing
     (`uyantsc-crash-swing-2`) within 0.75 u and 3 frames a turn, the pull
     (`uyantsc-crash-pull-3`, the hero written into the air before the target) within
-    0.006 u and on the game's frames. The game's frames show the effects as read.
+    0.006 u and on the game's frames, the swing within 0.33 u and its turns within a
+    frame. The game's frames show the effects as read.
+  - The swing's trace corrected the kit too: the swing keeps his motion as it starts
+    (only the lean springs' rates are zeroed), its drag is the speed's, not its square,
+    and walking off an edge keeps the walk 7 frames in the air at 25 u/s² (a step under
+    1.35 u never falls; `WalkProfile::off_edge_*`, `hero-controller.md`, "Traced").
   - The pull's trace corrected the kit against the code: the gadget's set-up, put-on
     and pause frames before the wave dies (the hook was 3 frames early), the time left
     over his last move and the braking's later root (the dip came too soon), the pull's
@@ -901,16 +906,30 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     `rac_demo/tests/greybox_moves.rs`), and the disc's models
     (`openrac/src/hypershot_models.rs`; targets from the Phoenix's core, level 3). Seen
     working off-screen with the disc.
-  - Not done: state 37 and 143; the Hypershot's hit on enemies and its lightning arcs;
-    DL's swingshot (item 14), which uses UYA's numbers. The effects laid each tick follow
-    the rope as the rig last drew it, a frame behind.
+  - Done: its shock at Dynamo platforms (class 0x1607, not a hit on enemies:
+    `hero-controller.md`, "Dynamo platforms"): `SwingTargetKind::Dynamo` and
+    `Hypershot::shock` in the kit, `Material::Ghost` for a body that collides with
+    nothing; the demo's platforms (`rac_demo/src/dynamo.rs`, two steps up to a shelf past
+    the pull ledge, played in `greybox_moves`) and the lightning arcs with their end glows
+    (`fx/hypershot.rs`). Not seen on screen: no input recording reaches the pull ledge.
+  - Not done: the platform's model (class 0x1607, 5 sequences, in level 3's core) and
+    sounds; the Refractor's firing animation the shock plays; the control node (0x952)
+    and 0x1A2F; DL's swingshot (item 14), which uses UYA's numbers. State 143's class
+    (0x99D) and state 37's target are placed in no UYA level. The effects laid each tick
+    follow the rope as the rig last drew it, a frame behind.
   - Not compared: the swing camera (the camera block's address on the Crash Site isn't
-    known), the effects' sizes, a pull from the ground. The swing's turns are 2–3
-    frames late in the kit (within the test's 4).
-    Seen in the trace, not fixed: walking off an edge the game keeps the walk (2) seven
-    frames while he drops; the kit falls at once (`hero-controller.md`, "Traced").
-  - Next: find why the swing's turns come late (its first swing's push, or the rope's
-    spring), against `uyantsc-crash-swing-2`.
+    known), the effects' sizes, a pull from the ground, the shock (no take of it).
+  - Next: an input recording of the demo to the pull ledge to see the Dynamo platforms
+    and arcs on screen, then the platform's model from level 3's core.
+
+- [ ] **P1.24** **UYA's other gadgets**, each read in UYA's code and built as a move or
+  thing the item grants, as the Hypershot is (P1.23). Not started. Of UYA's items
+  (`weapons.md`, "Items"), the kit has the Heli-Pack's and Thruster-Pack's moves, the
+  Grindboots, the Glider, the Charge Boots (DL's numbers) and the Hypershot. Left: the
+  Gravity Boots, Refractor, Hydro-Pack, Levitator, Hacker, Tyhrra-Guise, Warp Pad,
+  Bolt Grabber V2, Map-O-Matic and Nano-pak.
+  - Next: the Gravity Boots (item 0x0D), the one left that moves him: find their state and
+    surfaces in Veldin's or the Phoenix's build.
 
 ### Phase 2: Disc layer
 

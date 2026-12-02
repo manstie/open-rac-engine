@@ -17,7 +17,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 mod hypershot;
 mod melee;
 
-pub use hypershot::{Hook, Hypershot, SwingBeat};
+pub use hypershot::{Hook, Hypershot, Shock, ShockStage, SwingBeat};
 pub use melee::{AttackBlend, Clank, Strike, StrikeShape, ThrownWrench, best_target, target_score};
 
 use crate::{
@@ -429,6 +429,9 @@ pub struct HeroMotion {
     pub ground: Option<Ground>,
     /// How far below his feet the ground is, up to 32 u.
     pub height_above_ground: f32,
+    /// Ticks the walk has been off the ground, having walked off an edge (UYA's
+    /// `hero_air_frames` in the walk).
+    pub off_edge_ticks: u32,
     /// The ledge held, while on one.
     pub ledge: Option<Ledge>,
     /// Ticks left before he can be hurt again.
@@ -635,6 +638,7 @@ impl HeroMotion {
             ticks: 0,
             ground: None,
             height_above_ground: 0.0,
+            off_edge_ticks: 0,
             ledge: None,
             safe_ticks: 0,
             abilities: Abilities::ALL,
@@ -830,6 +834,7 @@ impl HeroMotion {
         self.previous_state = self.state;
         self.state = state;
         self.ticks = 0;
+        self.off_edge_ticks = 0;
         self.skidding = false;
         self.sliding = false;
         self.charge_skid = false;
@@ -1241,6 +1246,9 @@ pub fn step(
         state if state.is_attacking() => {
             melee::attack_tick(hero, input, &stick, wish, profile, world);
         }
+        HeroState::Walk if hero.off_edge_ticks > 0 => {
+            off_edge_tick(hero, input, &stick, wish, profile);
+        }
         _ => ground_tick(hero, input, &stick, wish, profile),
     }
 
@@ -1396,6 +1404,8 @@ fn move_hero(
         // A charge runs up slopes too.
         HeroState::Charge => hero.ground.is_some(),
         _ if keeps_to_ground => hero.ground.is_some() && hero.velocity.y <= 0.0,
+        // A walk off an edge isn't held to the ground.
+        HeroState::Walk if hero.off_edge_ticks > 0 => false,
         _ => on_ground || pushing_off,
     };
     let start = hero.position;
@@ -1434,8 +1444,28 @@ fn move_hero(
     }
     if on_ground {
         hero.ground = outcome.ground;
-        if outcome.ground.is_none() {
-            // Walked off an edge.
+        if outcome.ground.is_some() {
+            hero.off_edge_ticks = 0;
+        } else if state == HeroState::Walk {
+            // Walked off an edge, the walk carries on in the air, from the ground's push
+            // that tick (UYA's walk keeps on until its transitions see him far enough off).
+            let walk = &profile.walk;
+            if hero.off_edge_ticks == 0 {
+                hero.position.y -= walk.ground_push * TICK;
+                hero.velocity.y = -walk.ground_push;
+            }
+            hero.off_edge_ticks += 1;
+            if hero.off_edge_ticks >= walk.off_edge_fall_ticks
+                && height_above_ground(world, hero.position) > walk.off_edge_fall_above
+            {
+                // The fall keeps the walk's motion.
+                hero.off_edge_ticks = 0;
+                hero.take_off_height = hero.position.y;
+                hero.double_jumped = true;
+                hero.set_state(HeroState::Fall);
+            }
+        } else {
+            // Walked off an edge in any other state: a fall at once.
             hero.velocity.y = 0.0;
             hero.take_off_height = hero.position.y;
             hero.double_jumped = true;
@@ -1857,6 +1887,47 @@ fn ground_tick(
     };
     hero.set_horizontal_velocity(direction * hero.speed);
     hero.velocity.y = 0.0;
+}
+
+/// The walk carrying on in the air off an edge (UYA's walk, state 2, with
+/// `hero_air_frames` set): it walks or brakes as on the ground, falls at its own gravity,
+/// and turns into nothing but a jump, which comes as from the ground until he is both
+/// past the ticks a fall waits for and a little way up.
+fn off_edge_tick(
+    hero: &mut HeroMotion,
+    input: &PlayerInput,
+    stick: &Stick,
+    wish: Vec3,
+    profile: &HeroProfile,
+) {
+    let walk = &profile.walk;
+    let rise = hero.velocity.y;
+    let late = hero.off_edge_ticks > walk.off_edge_fall_ticks
+        && hero.height_above_ground >= walk.off_edge_jump_below;
+    if !late && hero.jump_press.within(walk.jump_buffer_walk) {
+        hero.off_edge_ticks = 0;
+        ground_tick(hero, input, stick, wish, profile);
+        return;
+    }
+    if walk_pushed(hero, stick, walk)
+        && !crouch_held(input)
+        && !input.held(Action::FirstPerson)
+        && !hero.strafing
+    {
+        ground_tick(hero, input, stick, wish, profile);
+    } else {
+        // Let go, it brakes as the walk does while letting go, but never stops into idle.
+        let brake = if hero.gun.out {
+            walk.brake
+        } else {
+            walk.skid_brake
+        };
+        hero.speed = approach(hero.speed, 0.0, brake * TICK);
+        let facing = hero.facing();
+        hero.set_horizontal_velocity(facing * hero.speed);
+    }
+    hero.set_state(HeroState::Walk);
+    hero.velocity.y = (rise - walk.off_edge_gravity * TICK).max(-profile.air.fall_speed_cap);
 }
 
 /// Whether the stick walks him: standing needs more of it than walking does (both games'

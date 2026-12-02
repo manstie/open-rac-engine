@@ -47,8 +47,8 @@ pub use collision::{
     SwingTargetKind,
 };
 pub use controller::{
-    Abilities, AttackBlend, Clank, HeroMotion, HeroState, Hook, Hypershot, JumpKind, Ledge, Side,
-    StrafeSide, Strike, StrikeShape, SwingBeat, ThrownWrench,
+    Abilities, AttackBlend, Clank, HeroMotion, HeroState, Hook, Hypershot, JumpKind, Ledge, Shock,
+    ShockStage, Side, StrafeSide, Strike, StrikeShape, SwingBeat, ThrownWrench,
 };
 pub use gun::{GunArm, GunHand, GunPose, Hold, Shield, WhipHand, Zoom};
 pub use help::HelpMeasure;
@@ -198,7 +198,8 @@ impl Plugin for HeroPlugin {
 }
 
 /// Rebuilds the [`CollisionScene`] from every [`Collider`], [`GrindRail`] (rails in world
-/// space), [`Water`] and [`SwingTarget`] (placed by their `Transform`) and [`AimTarget`]. Colliders with a
+/// space), [`Water`] and [`SwingTarget`] (placed by their `SimTransform`, or else their
+/// `Transform`) and [`AimTarget`]. Colliders with a
 /// `SimTransform` may move and turn, and the hero rides them as their [`Carry`] says;
 /// others are placed by their `Transform`. They are ordered by `SimId` so every peer
 /// builds the same list.
@@ -213,7 +214,7 @@ fn gather_colliders(
     )>,
     rails: Query<(&SimId, &GrindRail)>,
     water: Query<(&SimId, &Water, &Transform)>,
-    swing_targets: Query<(&SimId, &SwingTarget, &Transform)>,
+    swing_targets: Query<(&SimId, &SwingTarget, &Transform, Option<&SimTransform>)>,
     targets: Query<TargetItem>,
     mut scene: ResMut<CollisionScene>,
 ) {
@@ -238,11 +239,14 @@ fn gather_colliders(
         .set_water(water_list.into_iter().map(|(_, volume)| volume).collect());
     let mut swing_list: Vec<(SimId, SwingTarget)> = swing_targets
         .iter()
-        .map(|(id, target, transform)| {
+        .map(|(id, target, transform, simulated)| {
+            // A simulated target (a Dynamo platform) is where the simulation put it, not
+            // where it is drawn between ticks.
+            let position = simulated.map_or(transform.translation, |at| at.translation);
             (
                 *id,
                 SwingTarget {
-                    position: transform.translation,
+                    position,
                     ..*target
                 },
             )

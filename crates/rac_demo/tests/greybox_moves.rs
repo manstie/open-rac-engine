@@ -2,10 +2,13 @@
 //! the moves it is built for (PLAN.md P1.4, P1.5).
 
 use bevy::prelude::*;
-use rac_demo::{CRATE_HALF, DUMMY_HEIGHT, Shape, TargetKind, greybox_level, melee_targets};
+use rac_demo::dynamo::DynamoPlatform;
+use rac_demo::{
+    CRATE_HALF, DUMMY_HEIGHT, Shape, Surface, TargetKind, greybox_level, melee_targets,
+};
 use rac_hero::{
-    BodyPlacement, Collider, HeroMotion, HeroProfile, HeroState, JumpKind, LockOn, ParryWorld,
-    controller::step, lock_on, water::WaterVolume,
+    BodyPlacement, Collider, HeroMotion, HeroProfile, HeroState, JumpKind, LockOn, Material,
+    ParryWorld, SwingTarget, SwingTargetKind, controller::step, lock_on, water::WaterVolume,
 };
 use rac_input::{Action, Buttons, PlayerInput};
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -37,6 +40,8 @@ fn level_bodies() -> Vec<BodyPlacement> {
     greybox_level()
         .into_iter()
         .filter(|piece| piece.surface.is_solid())
+        // Dynamo platforms come and go (`the_dynamo_platforms_step_up_to_the_shelf`).
+        .filter(|piece| piece.surface != Surface::Dynamo)
         .filter_map(|piece| match piece.shape {
             Shape::Box { half_extents } => Some(BodyPlacement {
                 material: piece.surface.material(),
@@ -538,4 +543,129 @@ fn the_pull_target_pulls_the_hero_up_onto_the_ledge() {
         hero.position,
         hero.state
     );
+}
+
+/// The level with its Dynamo platforms as they are now: solid or not where they stand,
+/// their targets after the level's own.
+fn dynamo_world(platforms: &[(DynamoPlatform, Vec3)]) -> ParryWorld {
+    let mut bodies = level_bodies();
+    let mut targets: Vec<SwingTarget> = greybox_level()
+        .iter()
+        .filter_map(|piece| piece.swing_target())
+        .collect();
+    for (platform, half_extents) in platforms {
+        bodies.push(BodyPlacement {
+            material: if platform.solid {
+                Material::Solid
+            } else {
+                Material::Ghost
+            },
+            ..BodyPlacement::fixed(
+                Collider::Cuboid {
+                    half_extents: *half_extents,
+                },
+                platform.position(),
+                Quat::IDENTITY,
+            )
+        });
+        let mut target = SwingTarget::new(platform.position(), SwingTargetKind::Dynamo);
+        target.ready = platform.ready();
+        targets.push(target);
+    }
+    ParryWorld::new(&bodies).with_swing_targets(targets)
+}
+
+#[test]
+fn the_dynamo_platforms_step_up_to_the_shelf() {
+    let profile = HeroProfile::uya();
+    let mut platforms: Vec<(DynamoPlatform, Vec3)> = greybox_level()
+        .iter()
+        .filter(|piece| piece.surface == Surface::Dynamo)
+        .map(|piece| match piece.shape {
+            Shape::Box { half_extents } => (DynamoPlatform::new(piece.translation), half_extents),
+            _ => unreachable!(),
+        })
+        .collect();
+    assert_eq!(platforms.len(), 2);
+    let first_target = greybox_level()
+        .iter()
+        .filter(|piece| piece.swing_target().is_some())
+        .count();
+    // On the pull ledge's far end, facing the platforms.
+    let mut hero = HeroMotion::new(Vec3::new(14.0, 8.0, -119.0), 0.0);
+    let tick = |hero: &mut HeroMotion, input: &PlayerInput, platforms: &mut Vec<_>| {
+        let world = dynamo_world(platforms);
+        step(hero, input, 0.0, &profile, &world);
+        for (index, (platform, _)) in platforms.iter_mut().enumerate() {
+            let shocked = hero.hypershot.shocked == Some(first_target + index);
+            platform.step(shocked, hero.position.distance(platform.position()));
+        }
+    };
+    let idle = input(None, &[], &[]);
+    for _ in 0..10 {
+        tick(&mut hero, &idle, &mut platforms);
+    }
+    // Folded, he can't stand on them: nothing to climb.
+    assert!(!platforms[0].0.solid);
+    let mut climbed = 8.0f32;
+    for (index, top) in [(0, 10.0), (1, 12.0)] {
+        // Wait for the Hypershot to be ready, shock the nearer platform, and let it
+        // unfold down to its place.
+        for _ in 0..20 {
+            tick(&mut hero, &idle, &mut platforms);
+        }
+        tick(
+            &mut hero,
+            &input(None, &[], &[Action::Fire]),
+            &mut platforms,
+        );
+        for _ in 0..90 {
+            tick(&mut hero, &idle, &mut platforms);
+            if platforms[index].0.raised < 0.2 {
+                break;
+            }
+        }
+        assert!(platforms[index].0.solid, "platform {index} not up");
+        // Up to the edge, then a jump onto it, steering until over its middle.
+        let centre = platforms[index].0.rest.z;
+        let edge = centre + 3.5;
+        let forward = input(Some([0, 127]), &[], &[]);
+        let steer = input(Some([0, 90]), &[], &[]);
+        for _ in 0..120 {
+            if hero.position.z < edge {
+                break;
+            }
+            tick(&mut hero, &forward, &mut platforms);
+        }
+        tick(
+            &mut hero,
+            &input(Some([0, 90]), &[], &[Action::Jump]),
+            &mut platforms,
+        );
+        for air in 0..90 {
+            let over = hero.position.z < centre + 0.5;
+            let held = if over { &idle } else { &steer };
+            // A double jump near the top of the first.
+            let again = input(Some(held.move_stick), &[], &[Action::Jump]);
+            tick(
+                &mut hero,
+                if air == 14 { &again } else { held },
+                &mut platforms,
+            );
+            if hero.ground.is_some() && hero.position.y > climbed + 1.0 {
+                break;
+            }
+        }
+        // Stop on it.
+        for _ in 0..20 {
+            tick(&mut hero, &idle, &mut platforms);
+        }
+        assert!(
+            (hero.position.y - top).abs() < 0.1,
+            "platform {index}: at {} in {:?}",
+            hero.position,
+            hero.state
+        );
+        climbed = hero.position.y;
+    }
 }

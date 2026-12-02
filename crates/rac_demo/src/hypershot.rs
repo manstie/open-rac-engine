@@ -77,6 +77,8 @@ pub(crate) fn dress(
         let parts = match target.kind {
             SwingTargetKind::Swing => &models.swing,
             SwingTargetKind::Pull => &models.pull,
+            // Dynamo platforms dress themselves (`crate::dynamo`).
+            SwingTargetKind::Dynamo => continue,
         };
         if parts.is_empty() {
             continue;
@@ -111,6 +113,7 @@ pub(crate) fn light(
         let dome = match target.kind {
             SwingTargetKind::Swing => fx.swing_target.as_ref(),
             SwingTargetKind::Pull => fx.pull_target.as_ref(),
+            SwingTargetKind::Dynamo => None,
         };
         let Some(dome) = dome else {
             continue;

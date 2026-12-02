@@ -103,6 +103,12 @@
         // A press in the last 7 frames (idle) or 9 (walking) still jumps [code].
         jump_buffer_idle: 7,
         jump_buffer_walk: 9,
+        // Walking off an edge [code, UYA NTSC 0x4F4500 and 0x503B68; traced in
+        // uyantsc-crash-swing-2]: 0.0069444 u a frame²; a fall after 7 frames over 1.35 u.
+        off_edge_gravity: 25.0,
+        off_edge_fall_ticks: 7,
+        off_edge_fall_above: 1.35,
+        off_edge_jump_below: 0.5,
     ),
     air: (
         // "Vertical model" and "Jump parameters by state" defaults [verified, apart from
@@ -604,6 +610,14 @@
         let_go_gravity: 27.0, // 0.0075
         let_go_brake: 7.0, // 0.0019444445
         let_go_lock_ticks: 10,
+        // The shock at Dynamo platforms (0x4FC0A0, hero_tick 0x4DE5F0, the gadget's states
+        // 0x15-0x17) [code, UYA NTSC, 2026-12-02; untraced].
+        shock_range: 32.0,
+        shock_out_ticks: 5,
+        shock_delay_ticks: 4,
+        shock_hold_ticks: 4,
+        shock_hold_air_ticks: 3,
+        shock_recover_ticks: 9,
     ),
     // States 50-54 and 18, "Swimming" [code, UYA NTSC, 2026-10-13; untraced].
     swim: (

@@ -6942,15 +6942,15 @@ note = "Class 0xD1's update: plays the hook's sequences 1-7 by the gadget's stat
 name = "hypershot_arcs_update"
 address = 0x002FD500
 kind = "function"
-confidence = "low"
-note = "Moves the Hypershot's three lightning arcs (0x26EB30, 0xA0 bytes each) to the target they hit; hypershot_arc_spawn (0x2FD258) starts one. Not read further."
+confidence = "medium"
+note = "Each frame, for the gadget's arcs (hypershot_arcs, 0x26EB30): starts them at the gadget's tip (0x1E1740), turns their six control angles by their rates x 100 while reaching (x 50 after), puts their end on the target (or its damage record's point) lerped from the tip by how far the reach timer (+0x94) has run, then counts down the 15-tick fade (+0x88) and frees the slot."
 
 [[symbol]]
 name = "hypershot_arc_spawn"
 address = 0x002FD258
 kind = "function"
-confidence = "low"
-note = "(gadget, target, ticks): starts one of the Hypershot's lightning arcs at a target, three to a hit (its state 0x15)."
+confidence = "medium"
+note = "(gadget, target, ticks): takes a free one of the three arcs: six random control angles in [-pi, pi], rates of 0.001-0.005 either way, lengths 1.625-2.375; reach timer `ticks` (3 in the air, 4 on the ground), fade 15. Three to a shock at a Dynamo platform (the gadget's state 0x15)."
 
 # The targets' glows, in the Phoenix's build (uya-swing-ph), where fx_dome is 0x3F75F8.
 
@@ -6981,3 +6981,74 @@ address = 0x001A4D50
 kind = "data"
 confidence = "high"
 note = "Float: the whole length of the hero's own move this frame (0x1A4D00, after collision, the carry left out; capped at 0.8667); 0x1A4D54 beside it is another length of it (by 0x50D430, not identified). The pull's time left is the distance over it, so the pull's dip feeds back: traced on the Crash Site."
+
+[[symbol]]
+name = "hypershot_find_dynamo"
+address = 0x004FC0A0
+kind = "function"
+confidence = "medium"
+note = "The Hypershot's third search: the nearest moby of hypershot_dynamo_list to the hero, shown (+0x34 bit 0 clear, +0x31 set), not in moby states 2 or 3, within 32 u (or its damage record's +0x0A / 8, or pvar +0x78 for classes 0xCB5 and 0x952) and in view (0x40D0C0, skipped on level 11), in a clear line from 0x1E2AC0. Sets 0x1A56A0 (the moby), 0x1A56A4 (found), 0x1A56A8 (distance)."
+
+[[symbol]]
+name = "hypershot_dynamo_list"
+address = 0x001F04E8
+kind = "data"
+confidence = "high"
+note = "32 slots: hero_level_start puts each placed moby whose class has kind 0x17 (class +0x46) here, the Dynamo platforms (0x1607) and control nodes (0x952). Before it, 0x1F0468 holds the class 0x99D mobys (state 143's; placed in no UYA level)."
+
+[[symbol]]
+name = "hypershot_dynamo_fire"
+address = 0x001A56AC
+kind = "data"
+confidence = "high"
+note = "Set by hero_attack_start when Circle fires the Hypershot with no swing or pull target to take and a Dynamo platform found (0x1A56A4); it also plays item 0x12's (the Refractor's) firing animation. The gadget in hand (state 1) then copies the target to 0x1A56B0 and goes to state 0x15 with a 4-tick timer (0x1DC470); at 0 it queues damage on it (flags 0x10000, from class 0xD0), sets hero_anim_rate 0, lays three arcs and goes to 0x16 (3 ticks in the air, 4 on the ground), then 0x17 (9 ticks, the rate back to 1), then 1."
+
+[[symbol]]
+name = "hypershot_arcs_draw"
+address = 0x002FD7E8
+kind = "function"
+confidence = "medium"
+note = "From the gadget tip's draw callback: draws each of the gadget's arcs (hypershot_arc_draw) and, once it has reached (+0x94 at 0), three fx_billboards at its end: 0x31 of half 0.625-1.25 in (0, 0x7F, 0) at 0x3F, 0x31 of half 0.3125-0.625 in grey 0x7F at 0x5F, 0x0B of half 0.75-1.75 in (0, 0x3F, 0) at 0x10, pushed 1.25 toward the camera."
+
+[[symbol]]
+name = "hypershot_arc_draw"
+address = 0x002FD9E0
+kind = "function"
+confidence = "medium"
+note = "One arc: 24 points of the cubic from its start (+0x20) to its end (+0x30) through start + control A (+0x00) and end + control B (+0x10), each moved 0.075 in a random direction, drawn by hypershot_arc_strips with a random blend amount 0x40-0x80 (0-0x40 once its fade is under 7)."
+
+[[symbol]]
+name = "hypershot_arc_strips"
+address = 0x002FDBE8
+kind = "function"
+confidence = "medium"
+note = "(gadget, amount, points, count): two camera-facing strips through the points in effect texture 0x2B, added at a fixed amount: grey 0x7F 0.05 u each side at `amount`, (0, 0xFF, 0) 0.2 u each side at amount / 3; the texture's u runs 0.33 a piece."
+
+[[symbol]]
+name = "hypershot_arcs"
+address = 0x0026EB30
+kind = "data"
+confidence = "high"
+note = "Three arcs of 0xA0 bytes: +0x00 and +0x10 control offsets, +0x20 start, +0x30 end, +0x40-+0x48 and +0x64-+0x6C angles, +0x4C-+0x54 and +0x70-+0x78 rates, +0x58-+0x60 and +0x7C-+0x84 lengths, +0x88 fade timer, +0x8C owner (gadget moby), +0x90 target, +0x94 reach timer, +0x98 its start, +0x9C reached."
+
+[[symbol]]
+name = "moby_state_entered"
+address = 0x004405A8
+kind = "function"
+confidence = "medium"
+note = "True once after a moby's state is set: tests and sets moby +0xBE bit 0, which the state change clears. Used by many class updates for a state's first frame."
+
+[[symbol]]
+name = "dynamo_platform_update"
+address = 0x00349C78
+kind = "function"
+confidence = "medium"
+note = "The Phoenix's build. Class 0x1607's update: 0 keeps its placed height (pvar +0x158) and starts 2 u (0x1DD660) above it, 4; 1 folded, waiting for the shock (moby +0xBC); 2 unfolds (sequence 1), its collision (+0x98) on and sound 4 looping; 3 holds (sequence 2) for (pvar +0x150 + +0x154) x 60 ticks; 4 folds (sequence 3), and its collision goes when the sequence wraps (+0x60 bit 1), or at once with the hero over 5 u off. Its height eases 5% (0x1DD664) a tick to its place in 2 and 3, to 2 u above in 1 and 4."
+
+[[symbol]]
+name = "dynamo_platform_hit"
+address = 0x00349C00
+kind = "function"
+confidence = "medium"
+note = "The Phoenix's build. Sets moby +0xBC when a hit with flags 0x10000 (0x431400) came from class 0xD0 (the Hypershot) or 0x825."
+

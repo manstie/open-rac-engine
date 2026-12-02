@@ -51,6 +51,9 @@ pub enum Material {
     Hazard,
     /// Kills the hero standing on it.
     Deadly,
+    /// Collides with nothing for now, keeping its place in the list: a Dynamo platform
+    /// folded away (its class's collision off, moby +0x98 0).
+    Ghost,
 }
 
 /// A body the swept shape already overlaps, and how to get out of it.
@@ -178,6 +181,8 @@ pub struct SwingTarget {
     pub top_speed: f32,
     /// How far off it can be hooked (pvar +0x20), if not the profile's.
     pub range: Option<f32>,
+    /// Whether it can be hooked or shocked now: a Dynamo platform not while it is up.
+    pub ready: bool,
 }
 
 impl SwingTarget {
@@ -189,6 +194,7 @@ impl SwingTarget {
             rope: 7.0,
             top_speed: 22.0,
             range: None,
+            ready: true,
         }
     }
 }
@@ -200,6 +206,10 @@ pub enum SwingTargetKind {
     Swing,
     /// It pulls him to it (class 0x2F6).
     Pull,
+    /// The Hypershot's shock powers it, with nothing to swing from or be pulled to in
+    /// sight: UYA's Dynamo platform (class 0x1607) and control node (0x952), the classes
+    /// of kind 0x17 (class +0x46).
+    Dynamo,
 }
 
 /// The shapes [`ParryWorld`] supports.
@@ -360,6 +370,9 @@ impl ParryWorld {
         };
         let mut best: Option<SweepHit> = None;
         for (index, body) in self.bodies.iter().enumerate() {
+            if body.material == Material::Ghost {
+                continue;
+            }
             let Ok(Some(hit)) = cast_shapes(
                 &pose,
                 motion,
@@ -411,6 +424,9 @@ impl CollisionWorld for ParryWorld {
         let ray = Ray::new(origin, motion);
         let mut best: Option<SweepHit> = None;
         for (index, body) in self.bodies.iter().enumerate() {
+            if body.material == Material::Ghost {
+                continue;
+            }
             let Some(hit) = body
                 .shape
                 .cast_ray_and_get_normal(&body.pose, &ray, 1.0, true)
@@ -434,6 +450,7 @@ impl CollisionWorld for ParryWorld {
         self.bodies
             .iter()
             .enumerate()
+            .filter(|(_, body)| body.material != Material::Ghost)
             .filter_map(|(index, body)| {
                 let found = contact(&pose, &shape, &body.pose, body.shape.as_ref(), 0.0).ok()??;
                 (found.dist < 0.0).then(|| Penetration {

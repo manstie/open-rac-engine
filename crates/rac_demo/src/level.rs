@@ -34,6 +34,9 @@ pub enum Surface {
     SwingTarget,
     /// A point the Hypershot pulls the hero to.
     PullTarget,
+    /// A Dynamo platform (`crate::dynamo`): nothing to stand on until the Hypershot's
+    /// shock powers it.
+    Dynamo,
     /// Hurts the hero who stands on it.
     Hazard,
     /// A box that makes its centre the hero's new spawn point when he enters it.
@@ -714,6 +717,26 @@ pub fn greybox_level() -> Vec<Piece> {
         Shape::Sphere { radius: 0.5 },
         Vec3::new(14.0, 14.0, -113.0),
     ));
+    // Past the pull ledge, a shelf 6 u higher than it, too high to jump to, and two Dynamo
+    // platforms over the gap between, folded away: fire the Hypershot at one (it comes out
+    // for the press) and it unfolds as a step for 4 s, then the other.
+    pieces.push(Piece::block(
+        "dynamo shelf",
+        Surface::Ground,
+        14.0,
+        -138.0,
+        Vec3::new(6.0, 14.0, 6.0),
+    ));
+    for (step, (y, z)) in [(9.75, -124.5), (11.75, -129.5)].into_iter().enumerate() {
+        pieces.push(Piece::new(
+            format!("dynamo platform {}", step + 1),
+            Surface::Dynamo,
+            Shape::Box {
+                half_extents: Vec3::new(1.5, 0.25, 1.5),
+            },
+            Vec3::new(14.0, y, z),
+        ));
+    }
 
     // The enemy arena beside the melee yard (`enemy_spawns`): cover low enough to jump
     // onto and to shoot over standing on it, which hides a crouching or far hero from the

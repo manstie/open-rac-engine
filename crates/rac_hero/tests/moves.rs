@@ -1783,3 +1783,85 @@ fn a_jump_off_a_rising_platform_rises_on_losing_25_u_s_a_second() {
     }
     assert!(off > 8);
 }
+
+// --- Walking off an edge ---------------------------------------------------------------
+
+/// A 1 u slab to walk off, its top at `top`, over a floor at 0; he starts on it 1 u from
+/// its edge at z = −2, walking towards it.
+fn edge_rig(top: f32) -> Rig {
+    let slab = block(
+        Vec3::new(0.0, top - 0.5, 3.0),
+        Vec3::new(5.0, 0.5, 5.0),
+        Material::Solid,
+    );
+    Rig::new(&[floor(), slab], Vec3::new(0.0, top, -1.0), 0.0)
+}
+
+#[test]
+fn walking_off_a_high_edge_walks_on_seven_ticks_then_falls() {
+    // "Walking off an edge" [code, traced in uyantsc-crash-swing-2]: the walk keeps on in
+    // the air, dropping 0.015 u its first tick and then by 0.0069444 a tick more, and on
+    // its seventh tick off the ground, over 1.35 u up, it becomes the fall with its motion.
+    let mut rig = edge_rig(5.0);
+    let forward = input(Some([0, 127]), &[], &[]);
+    rig.until(60, &forward, |hero| hero.ground.is_none());
+    assert_eq!(rig.hero.state, HeroState::Walk);
+    let speed = rig.hero.speed;
+    let mut drops = vec![];
+    let mut y = rig.hero.position.y;
+    let mut ticks = 1;
+    while rig.hero.state == HeroState::Walk {
+        rig.tick(&forward);
+        drops.push(y - rig.hero.position.y);
+        y = rig.hero.position.y;
+        ticks += 1;
+        assert!(ticks < 20);
+    }
+    assert_eq!(ticks, 7, "{drops:?}");
+    assert_eq!(rig.hero.state, HeroState::Fall);
+    for pair in drops.windows(2) {
+        assert!(
+            (pair[1] - pair[0] - 25.0 / 3600.0).abs() < 1e-4,
+            "{drops:?}"
+        );
+    }
+    assert!((drops[0] - 0.015 - 25.0 / 3600.0).abs() < 1e-4, "{drops:?}");
+    // The stick held, the walk kept its speed into the fall.
+    assert!(
+        (flat(rig.hero.velocity) - speed).abs() < 0.05,
+        "{}",
+        rig.hero.velocity
+    );
+}
+
+#[test]
+fn a_step_down_is_walked_off_without_falling() {
+    // Under 1.35 u the walk never turns into the fall: it walks down onto the floor.
+    let mut rig = edge_rig(1.0);
+    let forward = input(Some([0, 127]), &[], &[]);
+    rig.until(60, &forward, |hero| hero.ground.is_none());
+    let landed = rig.until(60, &forward, |hero| {
+        assert_eq!(hero.state, HeroState::Walk);
+        hero.ground.is_some()
+    });
+    assert!(landed > 5, "{landed}");
+    assert!(rig.hero.position.y.abs() < 0.01, "{}", rig.hero.position);
+}
+
+#[test]
+fn a_jump_still_comes_just_after_walking_off() {
+    let mut rig = edge_rig(5.0);
+    let forward = input(Some([0, 127]), &[], &[]);
+    rig.until(60, &forward, |hero| hero.ground.is_none());
+    rig.ticks(2, &forward);
+    rig.tick(&input(Some([0, 127]), &[], &[Action::Jump]));
+    assert!(
+        matches!(rig.hero.state, HeroState::Jump(_)),
+        "{:?}",
+        rig.hero.state
+    );
+}
+
+fn flat(velocity: Vec3) -> f32 {
+    Vec2::new(velocity.x, velocity.z).length()
+}

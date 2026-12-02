@@ -60,7 +60,7 @@ pub use curls::Curls;
 pub use debris::Debris;
 pub use fan::Fan;
 pub use funnel::{Funnel, SpiralStrip, Spirals};
-pub use hypershot::{HypershotFx, Pulse, PulseGlow, TargetDome};
+pub use hypershot::{HypershotFx, Pulse, PulseGlow, ShockArcs, TargetDome};
 pub(crate) use hypershot::{dome_mesh, dome_scroll};
 pub use lance::{BeamStrip, Lance, LanceBeam, LanceDome};
 pub use light::ShotLight;
@@ -1368,6 +1368,8 @@ impl Plugin for FxPlugin {
             .init_resource::<open::ShownRays>()
             .init_resource::<refract::ShownLenses>()
             .init_resource::<marker::Markers>()
+            .init_resource::<hypershot::ShockArcList>()
+            .init_resource::<hypershot::ShockStrands>()
             .add_systems(Startup, paint_placeholders)
             .add_systems(
                 FixedUpdate,
@@ -1383,6 +1385,8 @@ impl Plugin for FxPlugin {
                         rope::emit_along_ropes,
                         fan::emit_fan_walls,
                         hypershot::emit_hypershot,
+                        hypershot::step_shock_arcs,
+                        hypershot::emit_shock_ends,
                     ),
                     blade::emit_along_blades,
                     charge::emit_charges,
@@ -1418,6 +1422,7 @@ impl Plugin for FxPlugin {
                     shell::draw_shells,
                     rope::draw_strands.after(rac_rig::RigSystems),
                     rope::draw_hypershot_ropes.after(rac_rig::RigSystems),
+                    hypershot::draw_shock_arcs.after(rac_rig::RigSystems),
                 )
                     .run_if(resource_exists::<FxImages>),
             );

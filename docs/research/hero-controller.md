@@ -745,6 +745,9 @@ rad.
     R&C3 PAL's literal is 0.0088.
   - The fall is capped at 50 u/s.
   - With the stick released, the horizontal speed brakes at 7 u/s² **[code]**.
+  - Walking off an edge isn't a fall at once: the walk carries on in the air for 7
+    frames, at 25 u/s², and a step under 1.35 u never becomes one **[code; traced on
+    UYA NTSC]** ("The Hypershot", "Traced", "Walking off the edge").
 - **Jump attack (state 20) [verified on UYA NTSC, R&C3 PAL and Gladiator PAL]:**
   1. The vertical speed steps up by 150 u/s² towards 7.7 u/s. The target is 5.4 u/s
      above 1.8 u of ground height, and 3.85 u/s above 2.25 u.
@@ -2713,8 +2716,9 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
   when Circle is let go, or braking under 0.0667: he keeps that frame's motion, its
   rise too, at most 0.1167 (7 u/s) across, and falls (6) with gravity 0.00806 and the
   released stick's brake 0.0117 from the next frame, or idles under 0.3 u.
-- **The swing (43)**: state type 0xE, camera mode 7. Entering, his motion is zeroed; the
-  rope's length r is his feet's distance from the target, and springs to the target's
+- **The swing (43)**: state type 0xE, camera mode 7. Entering keeps his motion (only the
+  lean springs' rates, 0x1A4C80, are zeroed: traced, his fall's motion goes on round the
+  rope); the rope's length r is his feet's distance from the target, and springs to the target's
   +0x04 with gain 0.025, damping 0.33 and cap 0.1833 (or the target's +0x24–+0x2C); the
   swing's heading is the heading to the target. He plays 47 (blend 11) at 0.7, then 48
   from frame 10 at 0.3 when it ends. The hook flies at distance / 7 a frame (/ 5 if the
@@ -2724,9 +2728,10 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
   2. Hooked, below the target, after 40 frames and with the stick past 0.25: his motion
      gains min(stick × 0.0035, 0.0833) along the stick.
   3. Hooked, and closer across than 1.57 r or more than 1.5 u up: gravity 0.0111 on last
-     frame's motion, and 0.0158 more while the first swing still rises; then a drag of
-     0.00025 × speed², and a speed over the target's +0x0C comes down to it by 0.00417
-     a frame.
+     frame's rise (0x1A4CF0's z, which equals the motion's: traced), and 0.0158 more
+     while the first swing still rises; then, hooked, a drag of 0.00025 × the speed (not
+     its square: `vec_set_length` of the speed × 0.00025). Hooked or not, a speed over
+     the target's +0x0C comes down to it by 0.00417 a frame.
   4. Always: his hand, 0.15 u to his right, plus the motion is put back on the sphere of
      radius r round the target, and the motion is what gets it there. When the rope's
      spring shortens r he is pulled in by as much.
@@ -2738,7 +2743,9 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
   7. Each time the swing passes its bottom (falling, then rising) the first swing is
      over, and 48 is timed over half a pendulum's period, π √(r₀ / 0.0075) frames (r₀
      the target's length): swinging forward (his motion along his facing) from frame 6
-     (blend 17) to 42, back from 21 (blend 9) towards 12.
+     (blend 17) to 42, back from 21 (blend 9) towards 12. The 0.0075 is the entry's
+     (0x1A5650): the jump's gravity instead after a jump (0x1A71B4 4), the fall's own
+     (0x1A55E0) after a fall of 2; the kit keeps 0.0075.
   - **Letting go**: Circle released, after at least 11 frames, starts the let-go (44).
 - **The let-go (44)** (case at 0x4FD9E8; Ghidra's switch puts another state's code under
   it): state type 2, camera mode 7 kept, his motion carried on, the fall's 11 (blend 15).
@@ -2785,10 +2792,52 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
   as the gadget's state changes. Nor is it turned in flight: the gadget's update copies
   the gadget's matrix and point 0 onto it only in states 0, 1 and 0x15–0x17 (in hand),
   so it flies as it was turned on the frame it left.
-- **Not read:** state 37 (no target uses it), 143 (class 0x99D) and the Hypershot's hit
-  on enemies (0x1A56A0, 0x1A56AC; its arcs, `FUN_002fd500` and `FUN_002fd258`, are its
-  hit's lightning: three per hit, glowing by `FUN_002fd7e8`); the grind's use (state 40
-  with 0x1A5204); `hero_stick_move_angle`'s exact angle.
+- **Dynamo platforms** [code, UYA NTSC, 2026-12-02; untraced]: the Hypershot's third
+  use, a shock with lightning, not a hit on enemies. `hero_level_start` lists every
+  placed moby whose class has kind 0x17 (class header +0x46) at 0x1F04E8: on UYA NTSC-U
+  class 0x1607 (libuya's `MOBY_ID_DYNAMO_PLATFORM`; 8 on the Phoenix, 4 on the Crash
+  Site, in levels 5 and 22 too), 0x952 (the Dynamo control node, level 11) and 0x1A2F
+  (one each in levels 3 and 24, not read).
+  - **The search** (`FUN_004fc0a0`, each frame with the others): the nearest to the hero
+    that is shown, not in its states 2 or 3, within 32 u (or its damage record's +0x0A /
+    8; pvar +0x78 for 0xCB5 and 0x952), in view and in a clear line from the camera.
+  - **Out for it** (`hero_tick` 0x4DE5F0): a Circle press in the last 5 frames brings
+    the Hypershot out for a platform found, but only on level 5 and, on level 17, within
+    11.5 u of (424.53, 455.70), its platforms by the pull target.
+  - **Fired** (`hero_attack_start`): with nothing to swing from or be pulled to (or too
+    soon after a swing for them), a found platform sets 0x1A56AC and plays the
+    Refractor's firing animation (`hero_fire_anim(0x12)`). His state doesn't change.
+  - **The gadget** (in hand, state 1) then aims at it (0x1A56B0) and counts 4 frames
+    (state 0x15); at 0 it queues damage on it (flags 0x10000, from class 0xD0), holds his
+    animation still (`hero_anim_rate` 0) and lays three arcs, for 3 frames in the air or
+    4 on the ground (0x16); then the rate comes back and it waits 9 (0x17) before it is
+    in hand again (1).
+  - **The arcs** (`FUN_002fd258` lays one, `FUN_002fd500` moves them, `FUN_002fd9e0`
+    draws one; 0x26EB30, three of 0xA0 bytes): a cubic from the gadget's tip (0x1E1740)
+    to the platform through two control points 1.625–2.375 u off its ends, along six
+    angles that turn 0.1–0.5 rad a frame while it reaches out and half that after; its
+    end runs out from the tip over its 3 or 4 frames, then it fades over 15. Each frame
+    its 24 points each move 0.075 u in a random direction, and it is drawn as two
+    camera-facing strips in effect texture 0x2B, added at a random 0x40–0x80 (0–0x40 in
+    its last 7 frames): grey 0x7F 0.05 u each side, and (0, 0xFF, 0) 0.2 u each side at a
+    third of it. Once it has reached, three glows at its end each frame (`FUN_002fd7e8`):
+    0x31 of half 0.625–1.25 in (0, 0x7F, 0) at 0x3F, 0x31 of half 0.3125–0.625 in grey
+    0x7F at 0x5F, and 0x0B of half 0.75–1.75 in (0, 0x3F, 0) at 0x10, pushed 1.25 toward
+    the camera.
+  - **The platform** (class 0x1607's update, 0x349C78 in the Phoenix's build): it starts
+    2 u above its place (0x1DD660), its height easing 5% of the way a frame (0x1DD664).
+    Folded (state 1, sequence 0's end), with no collision (+0x98 0), it waits for the
+    Hypershot's damage (0x349C00 sets +0xBC for flags 0x10000 from class 0xD0 or 0x825);
+    then it unfolds (2, sequence 1 of 42 frames, collision on, sound 4 looping) easing
+    down to its place, holds (3, sequence 2) for its pvars' +0x150 + +0x154 seconds
+    (2 + 2 on every one), and folds (4, sequence 3 of 38 frames) easing back up, its
+    collision going as the sequence ends or at once with the hero over 5 u off. A shock
+    while it folds is lost.
+- **State 143** is fired the same way at the class 0x99D mobys (the list at 0x1F0468,
+  `FUN_004fbe48`); no UYA level places one, so it is not read. **State 37** no placed
+  target asks for.
+- **Not read:** the grind's use (state 40 with 0x1A5204); `hero_stick_move_angle`'s
+  exact angle.
 - **Which levels have the models** [data, every UYA NTSC level's core read, 2026-11-30]:
   the gadget (0xD0) and hook (0xD1) are in every level's core but level 39's. Both
   targets are in levels 3, 5, 10, 17 and 19; swing targets alone in 9, 13, 16, 18, 22
@@ -2808,11 +2857,16 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
     z 125.97 and 129.67 under it at 133.40.
   - Let go at 395, the let-go (44) started that frame and fell at up to 0.43 u a frame.
   - The kit replays it with the same inputs (`rac_hero/tests/hypershot_trace.rs`): the
-    walk within 0.01 u, the swing from the same frame and within 0.75 u throughout, its
-    turns within 3 frames and 0.18 u (late), the let-go a frame later, the fall within
-    1.8 u. Its hook holds at 150, a frame after the game's: by the gadget's count it
-    can't hold before 149 + 1, so the trace's swing likely began a frame before its row
-    shows (a capture can catch a frame's state before the update).
+    walk within 0.01 u, the walk off the edge on the game's frames, the swing from the
+    same frame and within 0.33 u throughout, its turns a frame early at most and within
+    0.04 u, the let-go a frame later, the fall within 0.43 u. Its hook holds at 150, a
+    frame after the game's: by the gadget's count it can't hold before 149 + 1, so the
+    trace's swing likely began a frame before its row shows (a capture can catch a
+    frame's state before the update). The rest is the stick let go at 119, which the
+    game answers on that row and the kit, taking the pad a row early, a frame later.
+  - The turns came 2–3 frames late until the swing kept his fall's motion on entry and
+    the walk off the edge was the game's (below); the drag is the speed's, not its
+    square.
 - **Traced, the pull** [trace `uyantsc-crash-pull-3`, 2026-12-01; `docs/re-setup.md`]:
   the item given, the hero written into the air at (446, 477.4, 134) over the pit east
   of the Crash Site's pull target (434.50, 477.36, 133.00), facing it (yaw π), Circle
@@ -2831,9 +2885,17 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
     swing target, green four-point sparkles left along the rope as the hook flies, the
     rope a straight bright green line once it holds (its wave dies within a frame or
     two), the glow where it leaves the gadget, and the tip's small glow after the let-go.
-  - **Walking off the edge** (not the Hypershot's): he stayed in the walk (2) for seven
-    frames (117–123) while his feet dropped 0.2 u, falling (6) only at 124. The kit
-    falls at once; the place is the same within 0.06 u.
+  - **Walking off the edge** (not the Hypershot's): he stayed in the walk (2) for six
+    frames in the air (118–123), falling (6) at 124. Read in code: the walk's update,
+    off the ground (`hero_air_frames`), takes last frame's motion (0x1A4D10) less
+    0.0069444 a frame (25 u/s²) for its rise, where on the ground it pushes 0.015 down;
+    the walk's transitions (0x503B68, states 2, 0x2E and 0x75) skip everything off the
+    ground but a jump press (within 9 frames, unless past 7 frames and 0.5 u up) until
+    `hero_air_frames` reaches 7 with more than 1.35 u below (and not wading), which
+    falls (6) keeping the motion. So he drops 0.015 the first frame, 0.0219 the next,
+    and a step down under 1.35 u is walked off without falling. Let go in the air, the
+    walk brakes at 0.00472 a frame (17 u/s², the stick let go). Traced to the frame;
+    the kit does the same (`WalkProfile::off_edge_*`).
 - **In the kit** (P1.23): seen working off-screen with the disc in the demo, swinging
   from the swing target, letting go and landing, with Ratchet's sequences 47 and 48, and
   pulled up to the ledge; the rope laid and its glows, sparks and the targets' domes
@@ -2841,6 +2903,12 @@ the swing and the pull were traced by giving it over PINE ("Traced", below).
   `effects.ron`, "hypershot"); no hook model. The swing compared with the game above;
   the pull, the swing camera and the effects' sizes not. Its effects laid each tick go
   where the rig last drew the rope, a frame behind it.
+  - The shock at Dynamo platforms (`SwingTargetKind::Dynamo`, `Hypershot::shock`) as
+    read, a fire press bringing it out in any level; the demo's platforms
+    (`rac_demo/src/dynamo.rs`, two steps up to a shelf past the pull ledge) fold and
+    unfold as read, solid by `Material::Ghost` going, with a greybox look; the arcs and
+    their end glows (`effects.ron`, "hypershot", `shock`). Not done: the platform's model
+    and sounds, the Refractor's firing animation; not seen on screen.
 
 ## Animations per state [code and trace, UYA NTSC, 2026-10-13]
 

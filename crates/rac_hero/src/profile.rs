@@ -213,6 +213,15 @@ pub struct WalkProfile {
     /// made just before landing still jumps.
     pub jump_buffer_idle: u32,
     pub jump_buffer_walk: u32,
+    /// Walked off an edge, the walk carries on in the air, falling from the ground's push
+    /// at `off_edge_gravity` (u/s²), until `off_edge_fall_ticks` off the ground with more
+    /// than `off_edge_fall_above` below him, when it becomes the fall (UYA's walk, state 2,
+    /// in `hero_update_state` and `hero_transitions`). A jump press still jumps unless he
+    /// is past those ticks and `off_edge_jump_below` up.
+    pub off_edge_gravity: f32,
+    pub off_edge_fall_ticks: u32,
+    pub off_edge_fall_above: f32,
+    pub off_edge_jump_below: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -808,7 +817,7 @@ pub struct HypershotProfile {
     pub first_rise_gravity: f32,
     pub gravity_across: f32,
     pub gravity_above: f32,
-    /// Drag: this × the speed², u/s² for each (u/s)².
+    /// Drag: the share of his speed lost each tick (0x4F4500's 0.00025 × the speed).
     pub drag: f32,
     /// Over the target's top speed he comes down to it at this.
     pub top_speed_ease: f32,
@@ -827,6 +836,18 @@ pub struct HypershotProfile {
     pub let_go_gravity: f32,
     pub let_go_brake: f32,
     pub let_go_lock_ticks: u32,
+    /// Its shock at a Dynamo platform (`FUN_004fc0a0`, the gadget's states 0x15–0x17):
+    /// the nearest one in sight within `shock_range` (unless it says its own); a fire
+    /// press within `shock_out_ticks` brings the Hypershot out for one. It strikes
+    /// `shock_delay_ticks` after the press, holds his animation still for
+    /// `shock_hold_ticks` (in the air, `shock_hold_air_ticks`), and is ready again
+    /// `shock_recover_ticks` after that.
+    pub shock_range: f32,
+    pub shock_out_ticks: u32,
+    pub shock_delay_ticks: u32,
+    pub shock_hold_ticks: u32,
+    pub shock_hold_air_ticks: u32,
+    pub shock_recover_ticks: u32,
 }
 
 /// Zip lines, UYA's state 118 (`hero-controller.md`, "Zip lines"): rails of

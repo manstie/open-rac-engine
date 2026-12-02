@@ -196,3 +196,81 @@ fn fired_at_a_pull_target_he_is_pulled_to_it_and_drops_beside_it() {
     assert!(end < start && end < 5.0, "pulled from {start} u to {end} u");
     assert!(rig.hero.hypershot.target.is_none());
 }
+
+// --- The shock at Dynamo platforms ------------------------------------------------------
+
+/// The hero on the floor facing −z, a Dynamo platform's middle `ahead` u in front of him
+/// and 2 u up.
+fn dynamo(ahead: f32) -> Rig {
+    Rig::new(
+        &[floor()],
+        vec![SwingTarget::new(
+            Vec3::new(0.0, 2.0, -ahead),
+            SwingTargetKind::Dynamo,
+        )],
+        Vec3::ZERO,
+    )
+}
+
+#[test]
+fn a_fire_press_shocks_a_dynamo_platform_four_ticks_later_and_recovers() {
+    // "The Hypershot", "The shock": the press brings it out and fires; the gadget strikes
+    // 4 ticks later, holds his animation 4 ticks on the ground, and is ready 9 after.
+    let mut rig = dynamo(20.0);
+    assert_eq!(rig.hero.hypershot.dynamo_in_sight.map(|(i, _)| i), Some(0));
+    assert!(!rig.hero.hypershot.out);
+    rig.tick(&input(None, &[], &[Action::Fire]));
+    assert!(rig.hero.hypershot.out);
+    assert!(rig.hero.hypershot.shock.is_some());
+    // He doesn't leave the ground or change state for it.
+    assert_eq!(rig.hero.state, HeroState::Idle);
+    let mut struck = None;
+    let mut still = 0;
+    for tick in 1..40 {
+        rig.tick(&idle());
+        if rig.hero.hypershot.shocked.is_some() {
+            assert!(struck.is_none(), "struck twice");
+            struck = Some(tick);
+        }
+        if rig.hero.hypershot.holds_still() {
+            still += 1;
+        }
+        if rig.hero.hypershot.shock.is_none() {
+            assert_eq!(tick, 4 + 4 + 9);
+            break;
+        }
+    }
+    assert_eq!(struck, Some(4));
+    assert_eq!(still, 4);
+    assert!(rig.hero.hypershot.shock.is_none());
+}
+
+#[test]
+fn a_dynamo_platform_out_of_range_or_up_already_isnt_shocked() {
+    let rig = dynamo(33.0);
+    assert!(rig.hero.hypershot.dynamo_in_sight.is_none());
+    let mut rig = dynamo(10.0);
+    let mut targets = vec![SwingTarget::new(
+        Vec3::new(0.0, 2.0, -10.0),
+        SwingTargetKind::Dynamo,
+    )];
+    targets[0].ready = false;
+    rig.world = ParryWorld::new(&[floor()]).with_swing_targets(targets);
+    rig.tick(&input(None, &[], &[Action::Fire]));
+    assert!(rig.hero.hypershot.dynamo_in_sight.is_none());
+    assert!(rig.hero.hypershot.shock.is_none());
+}
+
+#[test]
+fn a_wall_between_hides_a_dynamo_platform() {
+    let wall = block(Vec3::new(0.0, 2.0, -5.0), Vec3::new(5.0, 2.0, 0.25));
+    let rig = Rig::new(
+        &[floor(), wall],
+        vec![SwingTarget::new(
+            Vec3::new(0.0, 2.0, -10.0),
+            SwingTargetKind::Dynamo,
+        )],
+        Vec3::ZERO,
+    );
+    assert!(rig.hero.hypershot.dynamo_in_sight.is_none());
+}

@@ -16,7 +16,8 @@ use rac_rig::HeroRig;
 use rac_sim::SimTick;
 use serde::Deserialize;
 
-use super::{Blend, Emit, FxRecipes, FxRng, Making, Tex, Trail, eye};
+use super::rope::{Slots, Strand, drop_undrawn, lay_strands, put_mesh, strand_material};
+use super::{Blend, Emit, FxImages, FxRecipes, FxRng, Making, Tex, Trail, eye};
 
 /// The Hypershot's effects besides its rope.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -35,6 +36,20 @@ pub struct HypershotFx {
     pub swing_target: Option<TargetDome>,
     #[serde(default)]
     pub pull_target: Option<TargetDome>,
+    /// The shock's lightning at a Dynamo platform.
+    #[serde(default)]
+    pub shock: Option<ShockArcs>,
+}
+
+/// The shock's three arcs (`FUN_002fd258` lays them, `FUN_002fd500` moves them on and
+/// `FUN_002fd9e0` draws them): each a curve from the gadget's tip to the platform with its
+/// `strands` drawn through it, and `end` glowing where it meets the platform once it has
+/// reached it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ShockArcs {
+    pub strands: Vec<Strand>,
+    #[serde(default)]
+    pub end: Vec<PulseGlow>,
 }
 
 impl HypershotFx {
@@ -45,9 +60,14 @@ impl HypershotFx {
             .iter()
             .flat_map(|trail| trail.textures.clone());
         let pulse = self.tip.iter().flat_map(|tip| &tip.glows);
+        let shock = self.shock.iter().flat_map(|shock| {
+            let strands = shock.strands.iter().map(|strand| strand.texture);
+            strands.chain(shock.end.iter().map(|glow| glow.texture))
+        });
         emits
             .chain(trails)
             .chain(pulse.map(|glow| glow.texture))
+            .chain(shock)
             .chain(self.domes().map(|dome| dome.texture))
             .collect()
     }
@@ -237,6 +257,237 @@ pub(crate) fn emit_hypershot(
     }
 }
 
+/// The points of each arc (24, as the game's), the most each is moved off the curve each
+/// frame, the ticks it fades over once it has reached, and how fast its control points
+/// turn while it reaches out (×100 a tick) and after (×50).
+const ARC_POINTS: usize = 24;
+const ARC_JITTER: f32 = 0.075;
+const ARC_FADE_TICKS: u32 = 15;
+const ARC_TURN_REACHING: f32 = 100.0;
+const ARC_TURN_AFTER: f32 = 50.0;
+
+/// One lightning arc: its end, how many ticks it has left to reach it and of its fade,
+/// and the angles, rates and lengths (in the game's x, y, z) of the offsets of its two
+/// control points from its ends.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ShockArc {
+    player: usize,
+    id: u64,
+    end: Vec3,
+    reach: u32,
+    reach_left: u32,
+    fade_left: u32,
+    angles: [f32; 6],
+    rates: [f32; 6],
+    lengths: [f32; 6],
+}
+
+impl ShockArc {
+    fn new(player: usize, id: u64, end: Vec3, reach: u32, rng: &mut FxRng) -> Self {
+        Self {
+            player,
+            id,
+            end,
+            reach,
+            reach_left: reach,
+            fade_left: ARC_FADE_TICKS,
+            angles: [0; 6].map(|_| rng.between((-PI, PI))),
+            rates: [0; 6].map(|_| {
+                let size = rng.between((0.001, 0.005));
+                if rng.unit() < 0.5 { -size } else { size }
+            }),
+            lengths: [0; 6].map(|_| rng.between((3.25, 4.75)) * 0.5),
+        }
+    }
+
+    /// One tick: its control points turn, then it reaches on or fades. Whether it lasts.
+    fn step(&mut self) -> bool {
+        let turn = if self.reach_left > 0 {
+            ARC_TURN_REACHING
+        } else {
+            ARC_TURN_AFTER
+        };
+        for (angle, rate) in self.angles.iter_mut().zip(self.rates) {
+            *angle = (*angle + rate * turn + PI).rem_euclid(TAU) - PI;
+        }
+        if self.reach_left > 0 {
+            self.reach_left -= 1;
+            true
+        } else {
+            self.fade_left = self.fade_left.saturating_sub(1);
+            self.fade_left > 0
+        }
+    }
+
+    /// Its control points' offsets from its start and end, in the kit's axes.
+    fn offsets(&self) -> (Vec3, Vec3) {
+        let [a, b, c, d, e, f] = self.angles;
+        let [ra, rb, rc, rd, re, rf] = self.lengths;
+        let game = |x: f32, y: f32, z: f32| Vec3::new(x, z, -y);
+        (
+            game(ops::sin(a) * ra, ops::cos(b) * rb, -ops::cos(c) * rc),
+            game(ops::sin(d) * rd, ops::cos(e) * re, -ops::cos(f) * rf),
+        )
+    }
+
+    /// Its points this frame from `start`: the curve to where it has reached so far, each
+    /// point moved up to [`ARC_JITTER`] off it.
+    fn points(&self, start: Vec3, rng: &mut FxRng) -> Vec<Vec3> {
+        let reached = 1.0 - self.reach_left as f32 / self.reach.max(1) as f32;
+        let end = start.lerp(self.end, reached);
+        let (out, back) = self.offsets();
+        let (one, two) = (start + out, end + back);
+        (0..ARC_POINTS)
+            .map(|index| {
+                let t = index as f32 / (ARC_POINTS - 1) as f32;
+                let u = 1.0 - t;
+                let point = start * (u * u * u)
+                    + one * (3.0 * u * u * t)
+                    + two * (3.0 * u * t * t)
+                    + end * (t * t * t);
+                let jitter = Vec3::new(rng.unit() - 0.5, rng.unit() - 0.5, rng.unit() - 0.5);
+                point + jitter.normalize_or_zero() * ARC_JITTER
+            })
+            .collect()
+    }
+
+    /// How bright it is drawn this frame: the game's blend takes a random amount each
+    /// frame, under half as it fades its last 7 ticks.
+    fn brightness(&self, rng: &mut FxRng) -> f32 {
+        if self.reach_left == 0 && self.fade_left < 7 {
+            rng.between((0.0, 0.5))
+        } else {
+            rng.between((0.5, 1.0))
+        }
+    }
+}
+
+/// The arcs alive now, and the next one's number.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct ShockArcList {
+    arcs: Vec<ShockArc>,
+    next: u64,
+}
+
+/// Lays three arcs from each hero whose shock struck this tick, as long as its hold (3
+/// ticks in the air, 4 on the ground), and moves every arc on.
+pub(crate) fn step_shock_arcs(
+    heroes: Query<(&rac_hero::Hero, &rac_hero::HeroBody)>,
+    mut list: ResMut<ShockArcList>,
+    mut rng: ResMut<FxRng>,
+) {
+    list.arcs.retain_mut(ShockArc::step);
+    for (hero, body) in &heroes {
+        let shot = &body.0.hypershot;
+        let (Some(_), Some(shock)) = (shot.shocked, shot.shock) else {
+            continue;
+        };
+        for _ in 0..3 {
+            let id = list.next;
+            list.next += 1;
+            let arc = ShockArc::new(hero.player, id, shock.at, shock.ticks, &mut rng);
+            list.arcs.push(arc);
+        }
+    }
+}
+
+/// The arcs' strands drawn now: by arc and the strand's place.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct ShockStrands(Slots<(u64, usize)>);
+
+/// Draws each arc from its hero's gadget tip, as the rig placed it this frame, and the
+/// glows where it has reached.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_shock_arcs(
+    recipes: Res<FxRecipes>,
+    images: Res<FxImages>,
+    time: Res<Time>,
+    list: Res<ShockArcList>,
+    rigs: Query<&HeroRig>,
+    heroes: Query<&rac_hero::Hero>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    tick: Res<SimTick>,
+    mut strands: ResMut<ShockStrands>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut places: Query<&mut Transform>,
+    shown: Query<&MeshMaterial3d<StandardMaterial>>,
+    mut commands: Commands,
+) {
+    let Some(shock) = recipes.hypershot().and_then(|fx| fx.shock.as_ref()) else {
+        return;
+    };
+    let eye = eye(&cameras);
+    let ticks = time.elapsed_secs_wrapped() * 60.0;
+    let mut drawn = Vec::new();
+    for arc in &list.arcs {
+        let start = rigs.iter().find_map(|rig| {
+            let hero = heroes.get(rig.hero).ok()?;
+            (hero.player == arc.player).then(|| rig.hypershot_tip())?
+        });
+        let Some(start) = start else {
+            continue;
+        };
+        let mut rng = FxRng::for_tick(tick.0, arc.id);
+        let points = arc.points(start, &mut rng);
+        let brightness = arc.brightness(&mut rng);
+        for (index, mesh, place) in
+            lay_strands(&shock.strands, &points, false, eye, ticks, &mut rng)
+        {
+            let id = (arc.id, index);
+            let strand = &shock.strands[index];
+            put_mesh(
+                &mut strands.0,
+                id,
+                mesh,
+                place,
+                &mut meshes,
+                &mut places,
+                |shown| {
+                    let material = strand_material(&mut materials, &images, strand, 0.0);
+                    commands
+                        .spawn((
+                            Name::new("Hypershot shock"),
+                            shown,
+                            MeshMaterial3d(material),
+                        ))
+                        .id()
+                },
+            );
+            if let Some((entity, _)) = strands.0.get(&id)
+                && let Ok(material) = shown.get(*entity)
+                && let Some(mut material) = materials.get_mut(&material.0)
+            {
+                material.base_color.set_alpha(strand.colour[3] * brightness);
+            }
+            drawn.push(id);
+        }
+    }
+    drop_undrawn(&mut strands.0, &drawn, &mut commands);
+}
+
+/// The glows where each arc has reached its platform, each tick of its fade
+/// (`FUN_002fd7e8`).
+pub(crate) fn emit_shock_ends(
+    recipes: Res<FxRecipes>,
+    list: Res<ShockArcList>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut rng: ResMut<FxRng>,
+    mut making: Making,
+) {
+    let Some(shock) = recipes.hypershot().and_then(|fx| fx.shock.as_ref()) else {
+        return;
+    };
+    let mut spawner = making.spawner();
+    let eye = eye(&cameras);
+    for arc in list.arcs.iter().filter(|arc| arc.reach_left == 0) {
+        for glow in &shock.end {
+            let swell = rng.unit();
+            spawner.emit(&glow.at(swell), arc.end, None, eye, &mut rng);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +574,25 @@ mod tests {
         assert!(strands.iter().all(|strand| strand.scroll == -0.2));
         assert!(recipes.scrolled().contains(&Tex::Effect(23)));
         assert!(recipes.textures().contains(&Tex::Effect(49)));
+    }
+
+    #[test]
+    fn an_arc_reaches_out_over_its_hold_then_fades_over_15_ticks() {
+        let mut rng = FxRng::for_tick(0, 0);
+        let mut arc = ShockArc::new(0, 0, Vec3::new(0.0, 0.0, -10.0), 4, &mut rng);
+        let start = Vec3::ZERO;
+        let points = arc.points(start, &mut rng);
+        assert_eq!(points.len(), ARC_POINTS);
+        // Not yet out: it starts and ends at the tip, give or take its jitter.
+        assert!(points[ARC_POINTS - 1].length() <= ARC_JITTER + 1e-4);
+        let mut lasted = 0;
+        while arc.step() {
+            lasted += 1;
+        }
+        assert_eq!(lasted, 4 + ARC_FADE_TICKS - 1);
+        let points = arc.points(start, &mut rng);
+        assert!(points[ARC_POINTS - 1].distance(arc.end) <= ARC_JITTER + 1e-4);
+        assert!(points[0].length() <= ARC_JITTER + 1e-4);
     }
 
     #[test]

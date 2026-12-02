@@ -2473,6 +2473,26 @@
                 ])),
                 swing_target: Some((texture: Effect(23), colour: (0.125, 0.5, 0.0625, 1.0), rings: 5, base: 2.5, length: 2.5, mirrored: true, scroll: 0.1)),
                 pull_target: Some((texture: Effect(23), colour: (0.125, 0.5, 0.0625, 1.0), rings: 10, base: 0.0, length: 1.0, scroll: 0.1)),
+                // The shock's three arcs at a Dynamo platform (`FUN_002fd258`, `FUN_002fd500`,
+                // `FUN_002fd9e0`, `FUN_002fdbe8`): each a curve of 24 points from the gadget's tip
+                // to the platform, its control points 1.625-2.375 u off its ends turning, each
+                // point moved 0.075 off it each frame, drawn twice in 43, added at a random 0x40-
+                // 0x80 (0-0x40 in its last 7 ticks): grey 0x7F 0.05 u each side, and (0, 0xFF, 0)
+                // at a third of that 0.2 u each side. Once it reaches, each frame of its 15-tick
+                // fade (`FUN_002fd7e8`): 49 of half 0.625-1.25 in (0, 0x7F, 0) at 0x3F, 49 of
+                // half 0.3125-0.625 in grey 0x7F at 0x5F, and 11 of half 0.75-1.75 in (0, 0x3F,
+                // 0) at 0x10, pushed 1.25 to the camera.
+                shock: Some((
+                    strands: [
+                        (texture: Effect(43), width: (0.1, 0.1), colour: (0.992, 0.992, 0.992, 1.0)),
+                        (texture: Effect(43), width: (0.4, 0.4), colour: (0.0, 1.992, 0.0, 0.333)),
+                    ],
+                    end: [
+                        (texture: Effect(49), size: (1.25, 2.5), colour: ((0.0, 0.992, 0.0, 0.492), (0.0, 0.992, 0.0, 0.492)), nearer: 1.25),
+                        (texture: Effect(49), size: (0.625, 1.25), colour: ((0.992, 0.992, 0.992, 0.742), (0.992, 0.992, 0.992, 0.742)), nearer: 1.24),
+                        (texture: Effect(11), size: (1.5, 3.5), colour: ((0.0, 0.492, 0.0, 0.125), (0.0, 0.492, 0.0, 0.125)), nearer: 1.23),
+                    ],
+                )),
             )),
         ),
         "shield": (
