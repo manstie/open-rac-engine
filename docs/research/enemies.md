@@ -137,7 +137,9 @@ the per-level tables 0x2F1550 and 0x2F1730 when 0x417EA0 is true (not read).
    centre.
 3. The sub-mode's rules (below), then the state's.
 4. `grunt_post_update`: the two timers +0x2E0 and +0x2E4 tick, the frames in the state
-   count up, and the walker's ground and gravity step runs (0x44EB78, 2.5).
+   count up, and 0x44EB78 runs with 2.5 (it sets the walker's +0x70 to 2.5 while the global
+   0x1D5473 is set, else 1, and with its last argument calls 0x44B5C8 when that differs
+   from +0x20; not read further).
 
 ### Sub-modes (+0x95): when it notices
 
@@ -224,7 +226,8 @@ differ only in these blocks' numbers.
   0x446A00, 0x446480); the end of `enemy_react_update` (from 0x4518A0).
 - The path functions (0x455E98, 0x455C88, 0x457440, 0x455FB8, 0x4560C8) and what pvar
   +0x2D0's 0x42 selects in the target search.
-- The ground and gravity step (0x44EB78) and the contact test (0x3F9498).
+- What the walker's +0x70 (0x44EB78) and the global 0x1D5473 are, and the contact test
+  (0x3F9498).
 - Its sounds and effects (none called directly by the update: they may be in the class's
   sequences or the shared functions).
 - A trace to check the walker's numbers and the swing's timing in play: `uyantsc-veldin-
@@ -287,8 +290,8 @@ Its size is its class's (scale 0.208), not drawn at random; half are mirrored (+
 2. Every 8th frame the target search, from home, height window 10 u: the calm sight in
    sub-modes 1 and 4, the other otherwise.
 3. The sub-mode's rules, then the state's.
-4. `gunner_post_update`: timers +0x2F0 and +0x2F4, frames in the state, the ground and
-   gravity step (0x44EB78, 2.5), and, with a gun, its glint (a lens flare of 0.4 by 0.3 at
+4. `gunner_post_update`: timers +0x2F0 and +0x2F4, frames in the state, 0x44EB78 (2.5,
+   as the grunt's), and, with a gun, its glint (a lens flare of 0.4 by 0.3 at
    its point 0 while the camera looks down its barrel).
 
 ### Sub-modes (+0x95)
@@ -429,7 +432,7 @@ target, four wait in a row at z 100 for a spawner (+0x240, +0x244) and two are h
 3. `beamer_post_update`: each beam it holds (+0x2F0, +0x2F4) takes the place of its hand
    (model point 2 for the first, 3 for the second), so the beam stays in its hand as the
    hand moves; a beam gone, or another class's, is let go. Timers +0x2E0 and +0x2E4,
-   frames in the state, and the ground and gravity step (0x44EB78, 2.5).
+   frames in the state, and 0x44EB78 (2.5, as the grunt's).
 
 ### Sub-modes (+0x95)
 
@@ -541,8 +544,10 @@ the beamer's flash (class 0x18F3) at the point it leaves.
 
 Three in the image, in a row at z 100 (x 172–180), waiting for a spawner (state 0xFD;
 +0x240 −1, two chained by +0x244), `flyer_init` already run. Health 4 (+0x30; +0x40 0.75).
-The shot's damage byte (+0x44) is 0 in all three, so the spawner or the level must set it
-[not read]. Sights 16 u calm (+0x2D4) and 32 otherwise (+0x2DC). Its hover height (+0x398)
+The shot's damage byte (+0x44) is 0 in all three. Neither `flyer_init` nor the hiding
+`flyer_init` hands it to (class 0x19E1's interface 0x2AF318, whose first entry 0x326F30 only
+sets state 0xFD and hides it) writes +0x44 or +0x398, so they are the level's pvars:
+Veldin's flyers' shots hurt for 0, unless a script sets it [not seen]. Sights 16 u calm (+0x2D4) and 32 otherwise (+0x2DC). Its hover height (+0x398)
 is −1, which turns the height control off (below); +0x390 (8) is its speed along a route in
 u/s; +0x35C (10) the frames between drops. Its walker and its height in the air:
 
@@ -557,7 +562,10 @@ u/s; +0x35C (10) the frames between drops. Its walker and its height in the air:
 Its height (`approach_eased`, 0x445300): toward the ground under it
 (`ground_height_below`, 0x443140, a line down from 0.5 u above it) plus +0x398, at
 0.00698 u/frame² (25 u/s²) up to 0.209 u/frame (12.6 u/s), only while +0x398 is 0 or
-more. Its body turns in the wander at most 0.0291
+more. `flyer_init` sets the walker's flag 4 (pvar +0xA8, the walker's +0x38), which skips
+its ground and gravity (0x4577D0), and not 0x400, which would steer and measure in three
+dimensions (0x40BFB0 for 0x40BFE8): so it flies level, and with +0x398 at −1 it holds the
+height it starts at. Its body turns in the wander at most 0.0291
 rad/frame (100°/s), by 0.00175 rad/frame².
 
 ### Each frame
@@ -571,8 +579,8 @@ rad/frame (100°/s), by 0.00175 rad/frame².
    target (3; 5 turned); every 8th frame the target search (height window 10).
 2. Its engine's sound loop (sound 1, 4) is kept playing.
 3. The sub-mode's rules, then the state's.
-4. `flyer_post_update`: timers +0x2E0 and +0x2E4, frames in the state, the ground and
-   gravity step (0x44EB78, 2.5, mode 4), and a bob and sway from globals (0x44B860,
+4. `flyer_post_update`: timers +0x2E0 and +0x2E4, frames in the state, 0x44EB78 (2.5,
+   as the grunt's), and a bob and sway from globals (0x44B860,
    0x44B920; 0x1DE32C–0x1DE33C) [not read].
 
 ### Sub-modes (+0x95)
@@ -593,7 +601,7 @@ rad/frame (100°/s), by 0.00175 rad/frame².
 | 2 **wander** | a point 9–11 u from home a random way (kept in its area +0x304), a new one within 0.75 u; turns to it and flies, at its height | after 700–830 frames: state 1, sequence 1, blend 15 |
 | 3 | its route (+0x300) | the end: state 1 |
 | 5 home | flies home | within 0.75 u: state 1, sequence 1 |
-| 6 **chase** | flies at its target (walker_step to +0x220) at its height | within 12 u of it (in three dimensions, whatever its facing): **attack** (state 0xC, sequence 3, blend 10) |
+| 6 **chase** | flies at its target (walker_step to +0x220) at its height | within 12 u of it across the ground (0x40BFE8), whatever its facing: **attack** (state 0xC, sequence 3, blend 10) |
 | 7 | as 6 | within 8 u: attack |
 | 8 | its route (+0x2FC) at +0x390 u/s | the end, or within 5 u of its target: chase, or its point |
 | 9 | its approach route (+0x348), then its drop route (+0x34C); on the drop route, every +0x35C frames, while between its areas +0x350 and +0x354, one of up to ten grunts (+0x360, moby numbers) is dropped (class 0x16BD's own code, its first entry) where it is | the route's end: chase, or its point |
@@ -630,7 +638,6 @@ hurting for its damage (`ball_damage_pushed`).
 
 ### Not read yet
 
-- What sets its shot's damage (+0x44) and its hover height on Veldin, its spawner (class
-  0x19E1), the bob and sway (0x44B860, 0x44B920), the ground step's mode 4 (0x44EB78), the
-  grunts' drop (class 0x16BD's code), the drop-in time (0x1DE2F8), its pieces and sounds,
+- Whether a script sets its shot's damage (+0x44) on Veldin, what spawns it, the bob and
+  sway (0x44B860, 0x44B920), the grunts' drop (class 0x16BD's code), the drop-in time (0x1DE2F8), its pieces and sounds,
   and a trace.

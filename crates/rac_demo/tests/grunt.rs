@@ -293,7 +293,8 @@ fn the_gunner_closes_in_aims_slowly_and_fires_one_shot_at_its_speed() {
         t += 1;
         assert!(t < 600, "{:?}", state(&enemy));
     }
-    let aim_length = rules.sequences.length(gun.aim) as f32 / gun.aim_rate;
+    let aim_length =
+        rules.sequences.length(gun.aim.expect("the gunner aims")) as f32 / gun.aim_rate;
     assert!(
         (aim_ticks as f32 - (10.0 + aim_length)).abs() <= 2.0,
         "{aim_ticks} against {aim_length}"
@@ -452,4 +453,268 @@ fn the_beamer_hurts_what_it_walks_into_once_a_step() {
     for window in hits.windows(3) {
         assert!(window[2].0 - window[0].0 >= round - 1, "{hits:?}");
     }
+}
+
+fn flyer() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().flyer;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the flyer follows its class's rules");
+    };
+    (def, rules)
+}
+
+/// Ticks until it is in `want`, or panics after `most`.
+fn until(
+    enemy: &mut EnemyMotion,
+    def: &EnemyDef,
+    heroes: &[HeroView],
+    world: &ParryWorld,
+    rng: &mut SimRng,
+    want: GruntState,
+    most: u32,
+) {
+    for _ in 0..most {
+        if state(enemy) == want {
+            return;
+        }
+        tick(enemy, def, heroes, world, rng);
+    }
+    panic!("not {want:?} but {:?} after {most} ticks", state(enemy));
+}
+
+#[test]
+fn the_flyer_holds_its_height_closes_in_fires_four_shots_and_hovers() {
+    let (def, rules) = flyer();
+    let gun = rules.gun.expect("the flyer fires");
+    let hover = gun.hover.expect("it hovers after");
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, Vec::new());
+    let heroes = [hero(0.0, -14.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Fire,
+        600,
+    );
+    let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
+    let near = flat(enemy.position - heroes[0].position).length();
+    assert!(near < gun.range + 0.1, "it fires from within 12 u: {near}");
+
+    let mut shots = Vec::new();
+    let mut seen = vec![GruntState::Fire];
+    let mut hovered = 0;
+    let mut t = 0;
+    while state(&enemy) != GruntState::Chase {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        // Which side of it each leaves.
+        let ahead = enemy.facing();
+        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+        shots.extend(
+            outcome
+                .shots
+                .iter()
+                .map(|shot| (t, *shot, (shot.position - enemy.position).dot(right))),
+        );
+        if state(&enemy) == GruntState::Hover {
+            hovered += 1;
+        }
+        if seen.last() != Some(&state(&enemy)) {
+            seen.push(state(&enemy));
+        }
+        // No gravity, and Veldin's flyers hold their height.
+        assert!(
+            (enemy.position.y - 5.0).abs() < 1e-4,
+            "{t}: {}",
+            enemy.position.y
+        );
+        t += 1;
+        assert!(t < 800, "{:?}", state(&enemy));
+    }
+    assert_eq!(
+        seen,
+        [GruntState::Fire, GruntState::Hover, GruntState::Chase]
+    );
+    assert!(
+        (hover.ticks.0..=hover.ticks.1 + 1).contains(&hovered),
+        "{hovered}"
+    );
+    assert_eq!(shots.len(), 4, "four shots");
+    // One each time its sequence comes round, the first at once after the blend.
+    let round = rules.sequences.length(gun.fire);
+    for pair in shots.windows(2) {
+        assert_eq!(pair[1].0 - pair[0].0, round);
+    }
+    assert!(shots[0].0 <= 10, "{}", shots[0].0);
+    for (_, shot, _) in &shots {
+        assert!((shot.velocity.length() - gun.shot.speed).abs() < 1e-3);
+        // At his feet, from above.
+        let way = (heroes[0].position - shot.position).normalize();
+        assert!(shot.velocity.normalize().dot(way) > 0.999);
+        assert!(shot.velocity.y < 0.0);
+    }
+    // From its two points in turn.
+    let sides: Vec<bool> = shots.iter().map(|&(_, _, side)| side > 0.5).collect();
+    assert_eq!(sides, [true, false, true, false]);
+}
+
+#[test]
+fn the_flyer_with_no_prey_flies_home_and_holds() {
+    let (def, _) = flyer();
+    let world = open();
+    let mut rng = SimRng::default();
+    let home = Vec3::Y * 5.0;
+    let mut enemy = EnemyMotion::new(home, 0.0, Vec::new());
+    let heroes = [hero(0.0, -15.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Fire,
+        600,
+    );
+    let away = enemy.position.distance(home);
+    assert!(away > 1.0, "{away}");
+    // He is gone: it gives up at once, and goes home.
+    until(
+        &mut enemy,
+        &def,
+        &[],
+        &world,
+        &mut rng,
+        GruntState::Home,
+        20,
+    );
+    until(
+        &mut enemy,
+        &def,
+        &[],
+        &world,
+        &mut rng,
+        GruntState::Stand,
+        600,
+    );
+    let left = Vec3::new(enemy.position.x, 0.0, enemy.position.z).length();
+    assert!(left < 0.75, "{left}");
+    assert!((enemy.position.y - 5.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_flyer_with_a_hover_height_eases_to_it_over_the_ground() {
+    let (mut def, mut rules) = flyer();
+    let mut flight = rules.flight.expect("it flies");
+    flight.hover = Some(3.0);
+    rules.flight = Some(flight);
+    def.attack = Attack::Grunt(rules);
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::Y * 9.0, 0.0, Vec::new());
+    let mut fastest: f32 = 0.0;
+    for _ in 0..300 {
+        let before = enemy.position.y;
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+        fastest = fastest.max((enemy.position.y - before).abs() * 60.0);
+    }
+    // Its origin 3 u over the floor: its feet, the body's bottom, `origin` below that.
+    let want = 3.0 - flight.origin;
+    assert!(
+        (enemy.position.y - want).abs() < 0.05,
+        "{}",
+        enemy.position.y
+    );
+    assert!(fastest <= flight.climb_speed + 1e-3, "{fastest}");
+}
+
+#[test]
+fn a_hit_on_the_flyer_leaves_it_in_the_air_and_back_on_the_chase() {
+    let (def, _) = flyer();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, Vec::new());
+    let heroes = [hero(0.0, -14.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Chase,
+        60,
+    );
+    brain::struck(&mut enemy, &def, 0, 1.0, Vec3::new(0.0, 2.0, 5.0));
+    assert_eq!(state(&enemy), GruntState::React);
+    assert!(enemy.is_alive());
+    for _ in 0..200 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        assert!((enemy.position.y - 5.0).abs() < 1e-4);
+        if state(&enemy) != GruntState::React {
+            break;
+        }
+    }
+    assert!(
+        matches!(state(&enemy), GruntState::Chase | GruntState::Fire),
+        "{:?}",
+        state(&enemy)
+    );
+}
+
+#[test]
+fn the_beamer_giving_up_walks_home_and_stands() {
+    let (mut def, mut rules) = beamer();
+    rules.gun = None;
+    def.attack = Attack::Grunt(rules);
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    let heroes = [hero(0.0, -14.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Chase,
+        60,
+    );
+    for _ in 0..90 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    }
+    assert!(enemy.position.length() > 2.0, "{}", enemy.position);
+    // He is gone: one chance in 30 a tick, then home.
+    until(
+        &mut enemy,
+        &def,
+        &[],
+        &world,
+        &mut rng,
+        GruntState::Home,
+        600,
+    );
+    until(
+        &mut enemy,
+        &def,
+        &[],
+        &world,
+        &mut rng,
+        GruntState::Stand,
+        600,
+    );
+    assert!(
+        enemy.position.length() < rules.wander.arrived,
+        "{}",
+        enemy.position
+    );
+    assert_eq!(
+        enemy.grunt.as_ref().unwrap().sequence,
+        rules.sequences.home.unwrap()
+    );
 }

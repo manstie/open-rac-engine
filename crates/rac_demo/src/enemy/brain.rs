@@ -854,6 +854,46 @@ pub(super) fn travel(
     enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);
 }
 
+/// Moves a flyer by its velocity, with no gravity and no ground: across, sliding along
+/// what it meets as [`travel`] does, then up or down, stopping at what is in the way.
+pub(super) fn glide(enemy: &mut EnemyMotion, def: &EnemyDef, around: &Surroundings) {
+    let mut across = flat(enemy.velocity);
+    let crowding = if enemy.is_alive() {
+        crowd_push(enemy, def, around)
+    } else {
+        Vec3::ZERO
+    };
+    let lift = def.radius.max(def.height / 2.0);
+    let mut centre = enemy.position + Vec3::Y * lift;
+    let mut motion = (across + crowding) * TICK;
+    for _ in 0..3 {
+        let length = motion.length();
+        if length < 1e-6 {
+            break;
+        }
+        let Some(hit) = around.world.cast_sphere(def.radius, centre, motion) else {
+            centre += motion;
+            break;
+        };
+        centre += motion * ((hit.fraction * length - SKIN).max(0.0) / length);
+        let normal = flat(hit.normal).normalize_or_zero();
+        let left = motion * (1.0 - hit.fraction);
+        motion = left - normal * left.dot(normal);
+        across -= normal * across.dot(normal).min(0.0);
+    }
+    let mut rise = enemy.velocity.y * TICK;
+    if rise.abs() > 1e-6 {
+        if let Some(hit) = around.world.cast_sphere(def.radius, centre, Vec3::Y * rise) {
+            rise = rise.signum() * (hit.fraction * rise.abs() - SKIN).max(0.0);
+            enemy.velocity.y = 0.0;
+        }
+        centre.y += rise;
+    }
+    enemy.position = centre - Vec3::Y * lift;
+    enemy.on_ground = false;
+    enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);
+}
+
 /// The push apart from the living heroes and enemies it overlaps.
 fn crowd_push(enemy: &EnemyMotion, def: &EnemyDef, around: &Surroundings) -> Vec3 {
     let heroes = around

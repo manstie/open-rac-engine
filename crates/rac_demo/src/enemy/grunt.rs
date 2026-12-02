@@ -7,7 +7,9 @@
 //! (`gunner_update`, 0x353358; "Class 5860"), lunges where the grunt swings, steps back
 //! before its hop, never taunts, and with its gun aims and fires from close range. Class
 //! 6306, Veldin's beamer (`beamer_update`, 0x39F150; "Class 6306"), never swings: its body
-//! hurts as it walks, and standing it winds up and casts a beam from each hand.
+//! hurts as it walks, and standing it winds up and casts a beam from each hand. Class 6317,
+//! Veldin's flyer (`flyer_update`, 0x3A3228; "Class 6317"), flies level, turns on its prey
+//! and fires four slow shots, then hovers; giving up, it flies home.
 //!
 //! Left out for now, as the demo has no level scripts or paths: waiting for a trigger,
 //! hiding until spawned and the dropship's drop, the alert of a group when one of it dies,
@@ -47,6 +49,10 @@ pub struct Grunt {
     /// It doesn't give up while it fires (the beamer's state 0xE).
     #[serde(default)]
     pub fires_through: bool,
+    /// Giving up, it goes home (the beamer's state 6, the flyer's 5) rather than wander from
+    /// where it is.
+    #[serde(default)]
+    pub goes_home: bool,
     /// Then it stays alert, looking with the wider sight, for this long.
     pub alerted_ticks: (u32, u32),
     /// After a hit's reaction with no prey, it stands alert for this long.
@@ -68,6 +74,9 @@ pub struct Grunt {
     #[serde(default)]
     pub gun: Option<Gun>,
     pub react: React,
+    /// It flies (the flyer).
+    #[serde(default)]
+    pub flight: Option<Flight>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -86,6 +95,21 @@ pub struct Walker {
     pub facing_degrees: f32,
     /// It stops this far short of its point (+0x34).
     pub arrive: f32,
+}
+
+/// Flying, as the flyer does: its walker's flag 4 (`flyer_init`) leaves out gravity and the
+/// ground, and it steers level, so its height is its own to keep.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Flight {
+    /// The height over the ground below it that it eases to as it wanders and chases
+    /// (pvar +0x398, `approach_eased`); `None` (the game's −1, Veldin's) holds the height it
+    /// has.
+    pub hover: Option<f32>,
+    /// u/s² and u/s of that easing.
+    pub climb_accel: f32,
+    pub climb_speed: f32,
+    /// Its model's origin above the bottom of its body, which is its feet in the kit.
+    pub origin: f32,
 }
 
 /// Walking round home while calm (state 4).
@@ -159,8 +183,9 @@ pub struct StepBack {
     pub until: u32,
 }
 
-/// The gunner's gun: aimed (state 0xC), fired (0xD) and lowered (0xE); and the beamer's
-/// wind-up (0xC) and cast (0xE), a beam from each hand.
+/// The gunner's gun: aimed (state 0xC), fired (0xD) and lowered (0xE); the beamer's
+/// wind-up (0xC) and cast (0xE), a beam from each hand; and the flyer's attack (0xC), four
+/// shots, and its hover (0xD).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Gun {
     /// It aims with its prey this near across the ground, within `face_degrees` of its
@@ -168,8 +193,8 @@ pub struct Gun {
     pub range: f32,
     pub face_degrees: f32,
     /// Raising it, turning to the prey by its own walker's turn (°/s², °/s), its sequence
-    /// at `aim_rate` speed.
-    pub aim: u8,
+    /// at `aim_rate` speed; without, it fires from the chase.
+    pub aim: Option<u8>,
     pub aim_rate: f32,
     pub turn_accel_degrees: f32,
     pub turn_degrees: f32,
@@ -180,8 +205,18 @@ pub struct Gun {
     #[serde(default)]
     pub again_tick: Option<u32>,
     pub fire_rate: f32,
-    /// Lowering it; without, it chases from the fire's end.
+    /// Instead, this many shots, one each time the sequence comes to `fire_tick`, from its
+    /// right and left in turn, firing on through the sequence's ends (the flyer's +0x394).
+    #[serde(default)]
+    pub volley: Option<u8>,
+    /// It turns to its prey as it fires, by the aim's turn (the flyer's `walker_face`).
+    #[serde(default)]
+    pub turns_firing: bool,
+    /// Lowering it; without, it hovers or chases from the fire's end.
     pub lower: Option<u8>,
+    /// Hovering after it (the flyer's state 0xD).
+    #[serde(default)]
+    pub hover: Option<Hover>,
     /// Where the shot leaves, from its feet: the first at its right, the other at its left
     /// [placeholder: the game's are the gun's point 0, on the gunner's point 1, and the
     /// beamer's points 3 and 2].
@@ -190,6 +225,10 @@ pub struct Gun {
     #[serde(default)]
     pub muzzle_across: f32,
     pub shot: ShotDef,
+    /// Shots go at its prey's feet (the target's place, pvar +0x220: the flyer's), not its
+    /// middle (the gunner's).
+    #[serde(default)]
+    pub at_feet: bool,
     /// Its shots are beams (`beamer_beam_spawn`).
     #[serde(default)]
     pub beam: Option<Beam>,
@@ -203,6 +242,15 @@ pub struct Beam {
     pub aim_height: f32,
     pub hero_drop: f32,
     pub rise_cap: f32,
+}
+
+/// Holding still after firing, then the chase in `then`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Hover {
+    pub sequence: u8,
+    pub blend: u32,
+    pub ticks: (u32, u32),
+    pub then: u8,
 }
 
 /// The hop back after the swing (state 0xC).
@@ -249,6 +297,9 @@ pub struct Sequences {
     pub taunt: u8,
     /// A hit below a kill [placeholder: the class's own reaction table isn't read].
     pub hit: u8,
+    /// Standing once home (`goes_home`); without, its first idle.
+    #[serde(default)]
+    pub home: Option<u8>,
     pub swing: u8,
     /// Each sequence's ticks, by number; one missing lasts 60.
     #[serde(with = "sequence_ticks")]
@@ -320,6 +371,10 @@ pub enum GruntState {
     Aim,
     Fire,
     Lower,
+    /// The flyer's 0xD, after firing.
+    Hover,
+    /// The flyer's 5: going home after giving up.
+    Home,
     /// 0xD.
     Taunt,
     /// 0x10: a hit's reaction.
@@ -355,10 +410,12 @@ pub struct GruntMind {
     /// Which tick of `search_every` it looks on, and its ticks alive.
     pub search_phase: u32,
     pub age: u32,
-    /// The calm wait before chasing, the alert left, and the wander left.
+    /// The calm wait before chasing, the alert left, the wander left and the hover left.
     pub notice: u32,
     pub alert: u32,
     pub wander_left: u32,
+    #[serde(default)]
+    pub hover_left: u32,
     /// The point it wanders to.
     pub point: [f32; 3],
     /// Where it last saw its prey.
@@ -402,6 +459,7 @@ impl GruntMind {
             notice: 0,
             alert: 0,
             wander_left: 0,
+            hover_left: 0,
             point: enemy.home.to_array(),
             last_seen: enemy.home.to_array(),
             speed: 0.0,
@@ -425,10 +483,12 @@ impl GruntMind {
     pub fn shared_state(&self) -> EnemyState {
         match self.state {
             GruntState::Stand => EnemyState::Idle,
-            GruntState::Wander => EnemyState::Patrol,
-            GruntState::Chase | GruntState::StepBack | GruntState::Hop | GruntState::Taunt => {
-                EnemyState::Aggro
-            }
+            GruntState::Wander | GruntState::Home => EnemyState::Patrol,
+            GruntState::Chase
+            | GruntState::StepBack
+            | GruntState::Hop
+            | GruntState::Taunt
+            | GruntState::Hover => EnemyState::Aggro,
             GruntState::Swing | GruntState::Aim | GruntState::Fire | GruntState::Lower => {
                 EnemyState::Attack
             }
@@ -528,7 +588,8 @@ fn react(enemy: &mut EnemyMotion, rules: &Grunt, grade: u8) {
         let across = away * rules.react.across * share;
         enemy.velocity = Vec3::new(across.x, rules.react.up * share, across.z);
         enemy.yaw = yaw_of(-away);
-        mind.flying = true;
+        // A flyer has no fall to land from.
+        mind.flying = rules.flight.is_none();
         mind.speed = across.length();
     }
     mind.grade = grade;
@@ -573,7 +634,12 @@ pub fn step(
             return outcome;
         }
         if enemy.ticks < def.death_ticks {
-            fly(enemy, &mut mind, def, rules, around);
+            if rules.flight.is_some() {
+                brake(enemy, &mut mind, &rules.chase);
+                brain::glide(enemy, def, around);
+            } else {
+                fly(enemy, &mut mind, def, rules, around);
+            }
         }
         tick_sequence(&mut mind, rules);
         enemy.ticks += 1;
@@ -592,7 +658,17 @@ pub fn step(
     let state = mind.state;
     act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
 
-    if mind.state == GruntState::React {
+    if let Some(flight) = &rules.flight {
+        if mind.state == GruntState::React {
+            brake(enemy, &mut mind, &rules.chase);
+        }
+        let climbing = matches!(mind.state, GruntState::Wander | GruntState::Chase);
+        match flight.hover.filter(|_| climbing) {
+            Some(hover) => climb(enemy, flight, hover, around),
+            None => enemy.velocity.y = 0.0,
+        }
+        brain::glide(enemy, def, around);
+    } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
     } else {
         brain::travel(enemy, def, None, around);
@@ -696,7 +772,11 @@ fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, 
             if !prey && !firing && rng.below(rules.give_up_one_in.max(1)) == 0 {
                 mind.enter_mode(GruntMode::Alerted);
                 mind.alert = between(rng, rules.alerted_ticks);
-                mind.enter(GruntState::Wander);
+                mind.enter(if rules.goes_home {
+                    GruntState::Home
+                } else {
+                    GruntState::Wander
+                });
                 mind.play(rules.sequences.walk, 10, false);
             }
         }
@@ -705,9 +785,13 @@ fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, 
 }
 
 fn chase(mind: &mut GruntMind, rules: &Grunt, blend: u32) {
+    chase_playing(mind, rules.sequences.run, blend);
+}
+
+fn chase_playing(mind: &mut GruntMind, sequence: u8, blend: u32) {
     mind.enter_mode(GruntMode::Fighting);
     mind.enter(GruntState::Chase);
-    mind.play(rules.sequences.run, blend, false);
+    mind.play(sequence, blend, false);
 }
 
 /// The state's rules, setting its velocity across the ground for [`brain::travel`].
@@ -804,9 +888,15 @@ fn act(
                     && flat(prey.feet - enemy.position).length() < gun.range
                     && angle_off(enemy.yaw, way) < gun.face_degrees.to_radians()
                 {
-                    mind.enter(GruntState::Aim);
-                    mind.play(gun.aim, 10, true);
-                    mind.rate = gun.aim_rate;
+                    if let Some(aim) = gun.aim {
+                        mind.enter(GruntState::Aim);
+                        mind.play(aim, 10, true);
+                        mind.rate = gun.aim_rate;
+                    } else {
+                        mind.enter(GruntState::Fire);
+                        mind.play(gun.fire, 10, true);
+                        mind.fired = 0;
+                    }
                 }
             }
         }
@@ -898,8 +988,32 @@ fn act(
                 return;
             };
             brake(enemy, mind, &rules.chase);
+            if gun.turns_firing
+                && let Some(prey) = brain::prey(enemy, around)
+            {
+                let way = flat(prey.feet - enemy.position);
+                if way.length() > 1e-4 {
+                    let (accel, top) = (gun.turn_accel_degrees, gun.turn_degrees);
+                    turn(enemy, mind, yaw_of(way), accel, top);
+                }
+            }
             let ticks = mind.ticks_in_sequence();
-            if mind.fired == 0 && ticks == Some(gun.fire_tick) {
+            if let Some(volley) = gun.volley {
+                // `anim_frame_reached`: on arriving at the tick, not while a slowed sequence
+                // stays on it.
+                if mind.fired < volley && ticks == Some(gun.fire_tick) && mind.part == 0.0 {
+                    let side = if mind.fired.is_multiple_of(2) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    outcome.shots.push(fire(enemy, &gun, side, around));
+                    mind.fired += 1;
+                }
+                if ended && mind.fired >= volley {
+                    after_fire(mind, rules, &gun, rng);
+                }
+            } else if mind.fired == 0 && ticks == Some(gun.fire_tick) {
                 outcome.shots.push(fire(enemy, &gun, 1.0, around));
                 mind.fired = 1;
                 mind.rate = gun.fire_rate;
@@ -907,21 +1021,37 @@ fn act(
                 outcome.shots.push(fire(enemy, &gun, -1.0, around));
                 mind.fired = 2;
             }
-            if ended {
-                if let Some(lower) = gun.lower {
-                    mind.enter(GruntState::Lower);
-                    mind.play(lower, 10, true);
-                    // Nothing sets the sequence's speed back before the chase.
-                    mind.rate = gun.fire_rate;
-                } else {
-                    chase(mind, rules, 10);
-                }
+            if gun.volley.is_none() && ended {
+                after_fire(mind, rules, &gun, rng);
             }
         }
         GruntState::Lower => {
             brake(enemy, mind, &rules.chase);
             if ended {
                 chase(mind, rules, 10);
+            }
+        }
+        GruntState::Hover => {
+            brake(enemy, mind, &rules.chase);
+            mind.hover_left = mind.hover_left.saturating_sub(1);
+            if mind.hover_left == 0 {
+                let then = rules.gun.and_then(|gun| gun.hover).map(|hover| hover.then);
+                chase_playing(mind, then.unwrap_or(rules.sequences.run), 5);
+            }
+        }
+        GruntState::Home => {
+            let walker = &rules.chase;
+            let way = flat(enemy.home - enemy.position);
+            if way.length() < rules.wander.arrived {
+                brake(enemy, mind, walker);
+                mind.enter(GruntState::Stand);
+                let stand = rules.sequences.home.unwrap_or(rules.sequences.idle[0]);
+                mind.play(stand, 10, false);
+            } else {
+                let goal = yaw_of(way);
+                let (accel, top) = (walker.turn_accel_degrees, walker.turn_degrees);
+                turn(enemy, mind, goal, accel, top);
+                walk(enemy, mind, walker, goal, enemy.home);
             }
         }
         GruntState::React => {
@@ -938,6 +1068,22 @@ fn act(
             }
         }
         GruntState::Dead => {}
+    }
+}
+
+/// From the fire's end: lowering the gun, hovering, or the chase.
+fn after_fire(mind: &mut GruntMind, rules: &Grunt, gun: &Gun, rng: &mut SimRng) {
+    if let Some(lower) = gun.lower {
+        mind.enter(GruntState::Lower);
+        mind.play(lower, 10, true);
+        // Nothing sets the sequence's speed back before the chase.
+        mind.rate = gun.fire_rate;
+    } else if let Some(hover) = gun.hover {
+        mind.enter(GruntState::Hover);
+        mind.play(hover.sequence, hover.blend, true);
+        mind.hover_left = between(rng, hover.ticks);
+    } else {
+        chase(mind, rules, 10);
     }
 }
 
@@ -990,7 +1136,10 @@ fn fire(enemy: &EnemyMotion, gun: &Gun, side: f32, around: &Surroundings) -> Sho
         ShotMotion::beam(from, direction * gun.shot.speed, &gun.shot)
     } else {
         let direction = prey
-            .and_then(|prey| (prey.centre - from).try_normalize())
+            .and_then(|prey| {
+                let at = if gun.at_feet { prey.feet } else { prey.centre };
+                (at - from).try_normalize()
+            })
             .unwrap_or(ahead);
         ShotMotion::new(from, direction * gun.shot.speed, &gun.shot)
     };
@@ -1040,6 +1189,27 @@ fn walk(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker, way: f32
     mind.speed += (wanted - mind.speed).clamp(-walker.accel * TICK, walker.accel * TICK);
     let across = facing(way) * mind.speed;
     enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);
+}
+
+/// Eases its height to `hover` over the ground below it (`approach_eased` toward
+/// `ground_height_below`, a line down from 0.5 u above it), setting its rise for
+/// [`brain::glide`].
+fn climb(enemy: &mut EnemyMotion, flight: &Flight, hover: f32, around: &Surroundings) {
+    const LOOK_DOWN: f32 = 100.0;
+    let from = enemy.position + Vec3::Y * (flight.origin + 0.5);
+    let Some(ground) = around.world.cast_ray(from, Vec3::NEG_Y * LOOK_DOWN) else {
+        enemy.velocity.y = 0.0;
+        return;
+    };
+    let ground = from.y - ground.fraction * LOOK_DOWN;
+    // The game holds its origin `hover` over the ground; the kit moves its feet.
+    let left = ground + hover - flight.origin - enemy.position.y;
+    let wanted = left.signum()
+        * flight
+            .climb_speed
+            .min(ops::sqrt(2.0 * flight.climb_accel * left.abs()));
+    let step = flight.climb_accel * TICK;
+    enemy.velocity.y += (wanted - enemy.velocity.y).clamp(-step, step);
 }
 
 /// Stands, braking by the walker's acceleration (`walker_hold`).

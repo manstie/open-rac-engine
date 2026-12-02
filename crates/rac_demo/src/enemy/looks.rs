@@ -258,7 +258,7 @@ pub(crate) fn dress(
             .id();
         let parts = match enemy.kind {
             EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer => &looks.charger,
-            EnemyKind::Shooter | EnemyKind::Gunner => &looks.shooter,
+            EnemyKind::Shooter | EnemyKind::Gunner | EnemyKind::Flyer => &looks.shooter,
         };
         for part in parts {
             commands.spawn((
@@ -411,15 +411,20 @@ pub(crate) fn stretch_beams(
 }
 
 /// Plays each enemy's class sequences as its brain does, a tick, and sizes it as its brain
-/// drew it.
+/// drew it, a flyer's origin raised off the bottom of its body.
 pub(crate) fn play_enemy_rigs(
-    mut enemies: Query<(&EnemyBody, &mut EnemyRig)>,
+    bestiary: Res<Bestiary>,
+    mut enemies: Query<(&Enemy, &EnemyBody, &mut EnemyRig)>,
     mut joints: Query<&mut Transform>,
 ) {
-    for (body, mut rig) in &mut enemies {
+    for (enemy, body, mut rig) in &mut enemies {
         let rig = &mut *rig;
         let clips = &rig.moby.clips;
         let mut size = 1.0;
+        let origin = match &bestiary.get(enemy.kind).attack {
+            Attack::Grunt(rules) => rules.flight.map_or(0.0, |flight| flight.origin),
+            _ => 0.0,
+        };
         if let Some(mind) = &body.0.grunt {
             if rig.plays != Some(mind.plays) {
                 // Started this tick: its blend has run a tick of its length.
@@ -446,6 +451,7 @@ pub(crate) fn play_enemy_rigs(
         }
         if let Ok(mut transform) = joints.get_mut(rig.origin) {
             transform.scale = Vec3::splat(size);
+            transform.translation = Vec3::Y * origin;
         }
     }
 }

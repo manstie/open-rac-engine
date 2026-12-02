@@ -403,8 +403,9 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     strike the floor short of him. Its numbers, states, beam and death.
   - Done: class 6317, Veldin's flyer (`enemies.md`, "Class 6317"): hovering, chasing to
     12 u, four slow shots (class 0x18F6) from its points 1 and 0 in turn, hovering between;
-    flying a route it drops grunts. Not traced; its shot's damage (+0x44) is 0 in the image
-    (its spawner's to set, not read), and its hover height is off (−1).
+    flying a route it drops grunts. Its walker flies level (flag 4, not 0x400). Not
+    traced. Its shot's damage (+0x44, 0) and hover height (+0x398, −1, off) are Veldin's own
+    pvars: nothing in its code or its wait to spawn (`spawn_wait`) sets them.
   - Veldin's other classes sorted (`enemies.md`, the classes table): enemies are those that
     call `enemy_find_target`; 6886 (0x1AE6) seems the rangers and 7693 (0x1E0D) a
     breakable.
@@ -844,7 +845,6 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the shooter's ball), what its shot does on a hit (push placeholders), the class's
     hit reactions below a kill (sequence 0 from its block), the group alert, the drop-in,
     paths, and its sounds.
-- [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   - Done: class 6306, Veldin's beamer (`EnemyKind::Beamer`, `enemies.ron`'s `beamer`), on
     the grunt's brain: its walk's body hits (`stomp`), its wind-up and a cast of two beams
     (`gun` with `again_tick`, no `lower`, `beam`), giving up 1 in 30 a tick but not while
@@ -853,11 +853,23 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     (`kitdemo-arena-beamers.orin`).
   - Not done for the beamer: its hands and body balls on its model's points (placeholders),
     the beam's look (0x3A8998) and sparks, the hurt each frame a beam crosses (once a beam
-    here), the walk home on giving up (it wanders), staying put (+0x3A8), the group's turns,
-    level points and paths, its death's pieces and explosion, and its sounds.
-  - Next step: class 6317, the flyer (RE.11 has read it): it needs flight in the kit (no
-    gravity; its height held over the ground, `approach_eased`), then its attack of four
-    shots on the grunt's brain. Its shot's damage on Veldin isn't read (0 in the image).
+    here), the path home on giving up (it walks straight), staying put (+0x3A8), the
+    group's turns, level points and paths, its death's pieces and explosion, and its sounds.
+  - Done: class 6317, Veldin's flyer (`EnemyKind::Flyer`, `enemies.ron`'s `flyer`), on the
+    grunt's brain: flight (`flight`: no gravity, steering level, `brain::glide`, a hover
+    height eased over the ground when set; Veldin's holds its height), the attack from 12 u
+    of four shots one each time round its sequence from its two sides, turning on its prey
+    (`gun` with no `aim`, `volley`, `turns_firing`, `at_feet`), the hover after
+    (`gun.hover`), and flying home on giving up (`goes_home`). Two fly 5 u up north-west of
+    the start (−50, 20 and −62, 28). Seen on Xvfb with the disc
+    (`kitdemo-arena-flyers.orin`).
+  - Not done for the flyer: its shot hurts for 1, a stand-in (Veldin's pvar is 0, so
+    harmless); its points (placeholders), the shot's sparks and burst, routes, the drop of
+    grunts, level points, the group's alert, the bob and sway, its death's pieces and
+    explosion, and its sounds.
+  - The beamer walks home on giving up too (`goes_home`, then sequence 1).
+  - Next step: the next of Veldin's enemy classes once RE.11 reads them (0x19B1, 0x1AB4).
+- [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
   gadget class 0xD0 on his right forearm, the targets' classes 0x323 and 0x2F6) and the
@@ -1022,8 +1034,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     plays, at the size it drew (`enemy::looks::play_enemy_rigs`). Without a disc the
     grunt wears the charger's shapes. Seen on Xvfb: textured, skinned and animated, feet
     on the ground.
-  - Not done: the gunner's shot (class 0x1B3C), the beamer's beam (0x1939), sounds, and the
-    next classes (RE.11).
+  - Not done: the gunner's shot (class 0x1B3C), the beamer's beam (0x1939), the flyer's
+    shot (0x18F6), sounds, and the next classes (RE.11).
+  - Done: class 6317's model (class 0x18AD), its origin raised 1.1 u off the bottom of its
+    body (`Flight::origin`); the same from both discs. Seen on Xvfb.
   - Done: class 6306's model as Veldin's variant wears it (class 0x1F02, `moby_set_class`),
     the same from both discs. Seen on Xvfb.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its

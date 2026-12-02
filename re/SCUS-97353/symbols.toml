@@ -6851,6 +6851,13 @@ kind = "function"
 confidence = "high"
 note = "Class 0x18F6's update: two circling sparks; moves by its velocity; coll_line hurts and ends it (a 0.6 u blast on the world, push 3; push 1.5 on a moby); after 240 frames bursts with a 0.6 u ball."
 
+[[symbol]]
+name = "spawn_wait"
+address = 0x00326F30
+kind = "function"
+confidence = "medium"
+note = "First entry of class 0x19E1's interface (0x2AF318, from 0x323C78): puts a moby in state 0xFD, hidden, to wait for its spawner. flyer_init hands it a flyer whose pvar +0x240 is set; it writes none of the flyer's numbers."
+
 # The Hypershot (PLAN P1.23, docs/research/hero-controller.md, "The Hypershot"), read in
 # Veldin's build and, for the targets' update, the Phoenix's, 2026-11-30.
 

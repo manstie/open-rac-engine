@@ -24,6 +24,7 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] = &[
     (EnemyKind::Grunt, 0x16BD),
     (EnemyKind::Gunner, 0x16E4),
     (EnemyKind::Beamer, 0x1F02),
+    (EnemyKind::Flyer, 0x18AD),
 ];
 
 /// What a kind holds: another class's model on one of its model's points (Veldin's

@@ -221,7 +221,7 @@
             gun: Some((
                 range: 7.0,
                 face_degrees: 20.0,
-                aim: 15,
+                aim: Some(15),
                 aim_rate: 0.6,
                 // walker_set_params(0.139, 0.05, 0.00126, 0.105) while it aims.
                 turn_accel_degrees: 260.0,
@@ -283,8 +283,10 @@
             sight_height: 10.0,
             search_every: 8,
             notice_ticks: (0, 30),
-            give_up_one_in: 30, // then home in the game (state 6) [it wanders from where it is]
+            give_up_one_in: 30,
             fires_through: true,
+            // Walking home (state 6, sequence 8), then standing (sequence 1).
+            goes_home: true,
             alerted_ticks: (580, 600),
             hit_alert_ticks: (580, 600),
             wander: (
@@ -319,7 +321,7 @@
                 face_degrees: 16.0,
                 // The wind-up, state 0xC: sequence 3 at 0.8–0.9 speed, drawn each frame; it
                 // holds still.
-                aim: 3,
+                aim: Some(3),
                 aim_rate: 0.85,
                 turn_accel_degrees: 0.0,
                 turn_degrees: 0.0,
@@ -365,6 +367,7 @@
                 taunt: 0, // unused
                 hit: 5, // the reaction block's +0x11
                 swing: 0, // unused
+                home: Some(1),
                 ticks: [120, 240, 240, 40, 120, 70, 60, 90, 40, 158, 70, 60],
             ),
         )),
@@ -374,5 +377,108 @@
         death_ticks: 2,
         respawn_ticks: 600,
         drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
+    ),
+    flyer: (
+        // Class 6317 (docs/research/enemies.md, "Class 6317"). Its mesh is 4.3 u wide, from
+        // 1.1 u below its origin to 1.6 above, at its class's scale (0.1517), drawn at that.
+        radius: 1.5, // [placeholder]
+        height: 2.7,
+        hitpoints: 4.0, // pvar +0x30 on Veldin
+        kill_xp: 40, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 8.0, run_speed: 8.0, accel: 6.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2D4
+            sight: 32.0, // +0x2DC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30),
+            // With no prey, after the sub-mode's first frame: home (state 5).
+            give_up_one_in: 1,
+            goes_home: true,
+            alerted_ticks: (580, 600),
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 9.0,
+                far: 11.0,
+                arrived: 0.75,
+                ticks: (700, 830),
+                // walker_set_params(0.000833, 0.0667, 0.00698, 0.209); +0x30 0.349.
+                walker: (accel: 3.0, speed: 4.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00175, 0.000873, 0.0291)
+                body_turn_accel_degrees: 360.0,
+                body_turn_degrees: 100.0,
+            ),
+            // walker_set_params(0.00167, 0.133, 0.00698, 0.209): the chase and home.
+            chase: (accel: 6.0, speed: 8.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // It never swings or hops.
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            gun: Some((
+                // Within 12 u across the ground, whatever its facing: the attack (state 0xC).
+                range: 12.0,
+                face_degrees: 180.0,
+                aim: None,
+                aim_rate: 1.0,
+                // walker_face, by the chase's turn.
+                turn_accel_degrees: 1440.0,
+                turn_degrees: 720.0,
+                turns_firing: true,
+                // Sequence 3, after a blend of 10: a shot each time it comes to frame 0
+                // (anim_frame_reached), from its point 1, then 0, four in all (+0x394).
+                fire: 3,
+                fire_tick: 0,
+                fire_rate: 1.0,
+                volley: Some(4),
+                lower: None,
+                // Then it hovers (state 0xD, sequence 2, blend 3) for 45–75 frames, and
+                // chases playing sequence 0, blend 5.
+                hover: Some((sequence: 2, blend: 3, ticks: (45, 75), then: 0)),
+                // [placeholder: its points 1 and 0]
+                muzzle_height: 1.0,
+                muzzle_ahead: 1.0,
+                muzzle_across: 1.2,
+                // Class 0x18F6: 0.25 u a frame at the target's place, for 240 frames, then
+                // a 0.6 u burst. Its damage is pvar +0x44, 0 on Veldin, so Veldin's are
+                // harmless: 1 here, the grunt's swing's, so it shows [stand-in].
+                shot: (speed: 15.0, radius: 0.3, life_ticks: 240, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+                at_feet: true,
+            )),
+            // The reaction block, pvar +0x160: state 0x11, sequence 4, no launch.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 0.0,
+                drift_ease: 2.0,
+            ),
+            // Its walker's flag 4: no gravity, and its height eased only while pvar +0x398 is
+            // 0 or more (−1 on Veldin: it holds the height it starts at).
+            flight: Some((hover: None, climb_accel: 25.1, climb_speed: 12.6, origin: 1.1)),
+            size: (1.0, 1.0),
+            // Class 0x18AD's 5 sequences and their ticks.
+            sequences: (
+                stand: 0, // alerted after a hit
+                idle: (1, 1), // state 1, holding
+                walk: 0, // flying: the wander and home
+                run: 2, // the chase
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a kill breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 4, // the reaction block's +0x171
+                swing: 0, // unused
+                ticks: [120, 180, 60, 60, 120],
+            ),
+        )),
+        hurt_ticks: 0,
+        // A kill: flyer_die, its pieces (0x44F090) and an explosion, at once [not drawn].
+        death_ticks: 2,
+        respawn_ticks: 600,
+        drops: (bolts: (4, 6), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
 )
