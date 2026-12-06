@@ -489,9 +489,10 @@ from 2.2 u up.]
 - **Each frame** (`beamer_beam_update`): one more frame; for 30 frames (20 when its
   damage is below 2) its width grows by 0.015 to 0.4 (it starts at 1, so it is 0.4 at
   once), then shrinks by 0.015 a frame and at 0 it bursts and is freed: about 57 frames
-  in all. The tip moves by its velocity. With the hero's shield up (0x366240), the line
-  from the hand to the tip is cut at the shield's sphere (0x3662F8), the shield shakes by
-  its damage (0x3666A8) and the hero can't be hit. Then `coll_line` from the hand to the
+  in all. The tip moves by its velocity. With the Refractor up in his hand (0x366240),
+  the hero can't be hit by it, and a line from the hand to the tip that crosses its
+  sphere is cut there (0x3662F8) and charges it (0x3666A8; `weapons.md`, "The
+  Refractor"). Then `coll_line` from the hand to the
   tip, carrying a hit of its damage (flags 0x10), hurts what it crosses, every frame it
   crosses it, and ends it: on a surface whose normal is at least 25° above level the tip
   moves to the hit, so the beam lies on the ground; on a wall the tip's height eases

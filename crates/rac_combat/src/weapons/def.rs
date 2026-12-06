@@ -554,6 +554,9 @@ pub enum FireMode {
     Whip(Whip),
     /// Rows of lines that hit at once, a tick apart: DL's Magma Cannon.
     Cone(Cone),
+    /// No shot of its own: a sphere before him catches beams and sends them on: UYA's
+    /// Refractor, a gadget.
+    Refractor(Refractor),
 }
 
 impl FireMode {
@@ -1367,6 +1370,57 @@ pub struct VortexComet {
     pub push: f32,
 }
 
+/// The Refractor (item 0x12, class 0x185E, 0x365678; `weapons.md`, "The Refractor"). While
+/// it is in his hand it comes up, a sphere before him; beams that cross the sphere end at it
+/// and charge it ([`super::catch_beam`]), and he can't be hurt by them. Charged, it spins
+/// up and sends a beam of its own along his aim, which hurts what it meets by the charge.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Refractor {
+    /// Ticks it waits in his hand before it comes up, and again after it went down.
+    pub wait_ticks: u32,
+    /// The sphere's radius as it comes up and once it is up, and its growth a tick.
+    pub radius: (f32, f32),
+    pub grow: f32,
+    /// Its rings as it comes up and once it is up, and their change a tick coming up
+    /// and going down.
+    pub rings: (f32, f32),
+    pub rings_grow: f32,
+    pub rings_shrink: f32,
+    /// Beams are cut this much inside the sphere.
+    pub cut_inside: f32,
+    /// The sphere's centre is `share` of the way from his middle, `middle` up from his
+    /// feet, to the muzzle; in the look, `look_share` more and `look_back` back along the
+    /// aim, by a blend over `look_ticks`.
+    pub middle: f32,
+    pub share: f32,
+    pub look_share: f32,
+    pub look_back: f32,
+    pub look_ticks: u32,
+    /// A charge lasts this many ticks after the beam that gave it.
+    pub charge_ticks: u32,
+    /// Its power rises by `power_rise` a tick while charged, to 1, at which its beam fires;
+    /// else it eases to `power_rest` (by `power_up`, `power_down`). Its dish spins by
+    /// power × `spin` a tick.
+    pub power_rise: f32,
+    pub power_rest: f32,
+    pub power_up: f32,
+    pub power_down: f32,
+    pub spin: f32,
+    /// How far its beam reaches.
+    pub reach: f32,
+    /// Its beam's width: `width.0`, or for charges above `width.1`, `width.0` plus
+    /// `width.2` for each, at most `width.3`.
+    pub width: (f32, f32, f32, f32),
+    /// What it meets takes a ball of damage this many widths across, `ahead` widths past
+    /// the hit.
+    pub ball: f32,
+    pub ahead: f32,
+    /// The push sideways, either way at random.
+    pub push: (f32, f32),
+    /// The same target makes its hit sound again after this many ticks.
+    pub sound_again_ticks: u32,
+}
+
 /// The Qwack-O-Ray (0x37DEB0, beam 0x37D7D8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Beam {
@@ -1914,9 +1968,15 @@ mod tests {
                 "Bouncer",
                 "Miniturret Glove",
                 "Shield Charger",
+                "Refractor",
             ]
         );
         for weapon in &armory.weapons {
+            // The Refractor, a gadget, has no levels.
+            if weapon.name == "Refractor" {
+                assert_eq!(weapon.levels.len(), 1);
+                continue;
+            }
             // The RY3NO has V1 to V5 only.
             let levels = if weapon.name == "RY3NO" { 5 } else { 8 };
             assert_eq!(weapon.levels.len(), levels, "{}", weapon.name);

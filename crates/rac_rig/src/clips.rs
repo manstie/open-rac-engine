@@ -371,6 +371,25 @@ pub struct BackAnimations {
     pub fidgets: Vec<Vec<u8>>,
     /// Moves during which one part holds a sequence of its own.
     pub holds: Vec<BackHold>,
+    /// A part worn in place of the lead during some moves: UYA's Hydro-Pack in the water.
+    pub swap: Option<BackSwap>,
+}
+
+/// A part the back wears in place of its lead part during `during`, and on through
+/// `keeps` once worn (UYA's back slot swapping to the Hydro-Pack in the water, and back,
+/// `moby-format.md`, "The Hydro-Pack in the water"). Worn, it takes the lead's place: it
+/// comes on at its `rest`, with `clips` of its own, and its `rows` stand in for the
+/// back's, the first sequence of each its own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BackSwap {
+    /// The attachment, by name.
+    pub part: String,
+    pub clips: BTreeMap<u8, RigClip>,
+    pub rest: u8,
+    /// Its table's rows; a move with several plays one of them at random.
+    pub rows: Vec<BackRow>,
+    pub during: Vec<RigMove>,
+    pub keeps: Vec<RigMove>,
 }
 
 /// The sequences the hero's move starts the back's parts in.

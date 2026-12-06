@@ -25,8 +25,8 @@ use rac_formats::FormatError;
 use rac_formats::level::Core;
 use rac_formats::moby::{Joint, Keyframe, MobyClass};
 use rac_rig::{
-    BackAnimations, BackHold, BackRow, FidgetRule, FlipSide, HoldAnimations, JumpTiming, Landing,
-    LineUpError, RigAnimations, RigClip, RigKeyframe, RigMove, SkeletonMap, SourceJoint,
+    BackAnimations, BackHold, BackRow, BackSwap, FidgetRule, FlipSide, HoldAnimations, JumpTiming,
+    Landing, LineUpError, RigAnimations, RigClip, RigKeyframe, RigMove, SkeletonMap, SourceJoint,
     WrenchAnimations, model,
 };
 
@@ -202,6 +202,24 @@ const HELI_PACK_ROWS: [(usize, u8, u8); 5] =
     [(0, 4, 10), (0, 3, 9), (0, 7, 13), (21, 5, 11), (18, 8, 14)];
 /// The sequence both rest in.
 const BACK_REST: u8 = 1;
+/// The pack worn in the heli-pack's place in the water: the Hydro-Pack, item 4's class,
+/// in the core with the others (`moby-format.md`, "The Hydro-Pack in the water").
+pub const WATER_PACK: (&str, u32) = ("hydro-pack", 0x261);
+/// UYA's back table for item 4 (0x1DBE30): the surface swim's sequence with the pack's and
+/// Clank's.
+const HYDRO_PACK_ROWS: [(usize, u8, u8); 2] = [(82, 3, 15), (82, 4, 16)];
+/// The surface swim starts its sequence blended over 17 ticks (`hero_change_state`), and
+/// the back follows at the same pace.
+const SURFACE_SWIM_BLEND: f32 = 17.0;
+/// The moves `hero_in_water` counts, which put the Hydro-Pack on; the water jump keeps it
+/// on.
+const IN_WATER: [RigMove; 5] = [
+    RigMove::Swim,
+    RigMove::SwimIdle,
+    RigMove::SwimFast,
+    RigMove::SurfaceSwim,
+    RigMove::SurfaceIdle,
+];
 /// The wrench, by the name the models and clips give it, and its class in the core.
 pub const WRENCH_PART: (&str, u32) = ("wrench", 0x47);
 /// The wrench's sequence for each attack, which `hero_change_state` starts with the
@@ -400,8 +418,8 @@ pub(crate) fn part_clips(class: &MobyClass) -> BTreeMap<u8, RigClip> {
 }
 
 /// The clips of the parts on the hero's back ([`BACK_PARTS`], from Veldin's core) and UYA's
-/// rules for them: the heli-pack's rows of the back table, his fidgets, and the rotor
-/// while he glides.
+/// rules for them: the heli-pack's rows of the back table, his fidgets, the rotor while
+/// he glides, and the Hydro-Pack in its place in the water.
 pub fn back_animations(core: &Core) -> Result<BackAnimations, FormatError> {
     let mut back = BackAnimations {
         rest: vec![BACK_REST; BACK_PARTS.len()],
@@ -431,6 +449,27 @@ pub fn back_animations(core: &Core) -> Result<BackAnimations, FormatError> {
         part: 0,
         sequence,
         blend,
+    });
+    let (part, class) = WATER_PACK;
+    back.swap = Some(BackSwap {
+        part: part.into(),
+        clips: part_clips(&core.moby_class(class)?),
+        rest: BACK_REST,
+        rows: HYDRO_PACK_ROWS
+            .iter()
+            .flat_map(|&(hero, pack, clank)| {
+                MOVES
+                    .iter()
+                    .filter(move |m| m.1 == hero)
+                    .map(move |&(movement, ..)| BackRow {
+                        movement,
+                        sequences: vec![pack, clank],
+                        blend: SURFACE_SWIM_BLEND,
+                    })
+            })
+            .collect(),
+        during: IN_WATER.to_vec(),
+        keeps: vec![RigMove::WaterJump],
     });
     Ok(back)
 }
@@ -1109,5 +1148,25 @@ mod disc_tests {
         );
         assert_eq!(back.fidgets, [[4, 10], [3, 9], [7, 13]]);
         assert_eq!(back.holds[0].movement, RigMove::Glide);
+        // The Hydro-Pack: 5 sequences, its surface-swim pair as long as Clank's 15 and 16.
+        let swap = back.swap.as_ref().unwrap();
+        assert_eq!(swap.part, "hydro-pack");
+        assert_eq!(swap.clips.len(), 5);
+        for (pack, clank) in [(3, 15), (4, 16)] {
+            assert_eq!(swap.clips[&pack].cycle(), 70.0);
+            assert_eq!(back.clips[1][&clank].cycle(), 70.0, "{pack} and {clank}");
+        }
+        let rows: Vec<(RigMove, &[u8])> = swap
+            .rows
+            .iter()
+            .map(|r| (r.movement, r.sequences.as_slice()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (RigMove::SurfaceSwim, &[3, 15][..]),
+                (RigMove::SurfaceSwim, &[4, 16][..])
+            ]
+        );
     }
 }

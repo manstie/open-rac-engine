@@ -41,7 +41,8 @@ plugins for game mash-ups, with a demo app around it.
   (P1.7), melee for both games (P1.8), and UYA's Hypershot, swinging from and pulled to
   its targets and powering Dynamo platforms, with its models from the disc (P1.23), and
   the Gravity Boots, walking magnetic floors whichever way they face, the camera turning
-  with him (P1.24).
+  with him, the Refractor, catching beams and sending them on, and the Hydro-Pack on his
+  back in the water (P1.24).
 - **The guns** (P1.9): all twenty of UYA's at every level, with mods, aim assist and the
   quick-select ring, and four of DL's ten (`--guns dl`); UYA's pickups, crates, vendor
   and bolt bank (P1.10), the vendor's screen as UYA's, with its frame, words, fonts,
@@ -962,9 +963,9 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
 - [~] **P1.24** **UYA's other gadgets**, each read in UYA's code and built as a move or
   thing the item grants, as the Hypershot is (P1.23). Of UYA's items
   (`weapons.md`, "Items"), the kit has the Heli-Pack's and Thruster-Pack's moves, the
-  Grindboots, the Glider, the Charge Boots (DL's numbers), the Hypershot and the Gravity
-  Boots. Left: the Refractor, Hydro-Pack, Levitator, Hacker, Tyhrra-Guise, Warp Pad,
-  Bolt Grabber V2, Map-O-Matic and Nano-pak.
+  Grindboots, the Glider, the Charge Boots (DL's numbers), the Hypershot, the Gravity
+  Boots, the Refractor and the Hydro-Pack. Left: the Levitator, Hacker, Tyhrra-Guise, Warp
+  Pad, Bolt Grabber V2, Map-O-Matic and Nano-pak.
   - The Gravity Boots (item 0x0D) are read and built (`hero-controller.md`, "The Gravity
     Boots"). They have no state of their own: on a magnetic floor (materials 2, 17 and
     18; the kit's `Material::Magnetic`), the game runs his movement code in his own
@@ -985,8 +986,33 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     - UYA's levels' magnetic floors, which aren't checked against.
   - Converting the step into his frame pivots on his feet, not the world's origin: about
     the origin, a 0.01 rad turn 500 u out moved his heights 5 u.
-  - Next: the next of the gadgets left above. The Refractor's beam bends off its
-    reflectors (find its item id and state in `weapons.md`, "Items", then its code).
+  - The Refractor (item 0x12) is read and built (`weapons.md`, "The Refractor"): an
+    entry in UYA's armory, out by the quick select (`rac_combat::weapons::refractor`).
+    Up in his hand, its sphere cuts the demo's beamer beams, charges from them and spares
+    him; charged, it sends a beam along his aim that hurts what it meets.
+    - Not done: its model from the disc (class 0x185E, entry 43 of the gadget WAD) and
+      its joint 0 as the muzzle; the game's ring fans and the caught beams' rings
+      (a glowing ball stands in); its sounds; the beam puzzle's classes (0x1860,
+      0x11C1); its own beam on screen. Seen on Xvfb (`kitdemo-arena-refractor.orin`):
+      the sphere up before him, a beamer's beam ending at it, the sphere charged.
+    - Veldin's beamers are the variant whose beams drop 4 u, so they land just before
+      him and never hurt him unless he is near or below; their lines still cross the
+      sphere, but charge it only with the beamer close (`kitdemo-arena-refractor-face.orin`
+      never charges it). Seeing its own beam on screen needs a beamer without the drop
+      (its `beam`'s `hero_drop` 0 in `enemies.ron`) placed in the demo.
+  - The Hydro-Pack (item 0x04) is read (`hero-controller.md`, "The fast swim needs Clank,
+    not the Hydro-Pack"; `moby-format.md`, "The Hydro-Pack in the water"): the game never
+    checks the item. The fast swim needs Clank, and in the water the Hydro-Pack moby
+    replaces the heli-pack on his back.
+    - Built: `Abilities::hydro_pack` gates the fast swim and diving into it
+      (`controller.rs`, `fast_swim_held`); the rig's `BackSwap` wears the Hydro-Pack in
+      the heli-pack's place in the water moves, kept through the water jump, with its
+      surface-swim rows picked at random (`rac_rig::back`). Seen on Xvfb
+      (`kitdemo-pool.orin`).
+    - Not done: drowning (108) and states 119, 120 and 132, which `hero_in_water` counts,
+      have no rig move; how the slot's change itself runs (instantly here); Clank away
+      (`hero_clank_away`) as a state of its own rather than the ability.
+  - Next: the Levitator. The beamer above when the demo's enemies are free to change.
 
 ### Phase 2: Disc layer
 

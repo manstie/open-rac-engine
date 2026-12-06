@@ -594,9 +594,25 @@ same class numbers (ReRAC, ISC, read for orientation only).
   timer is set to 110–270 ticks at random and `clank_fidget` plays a random idle row on
   both over 7 ticks, if the pack is on 1. The timer starts at 0 and counts only while he
   could fidget, so Clank looks about almost all the time Ratchet stands.
+- **The Hydro-Pack in the water** [code, UYA NTSC, 2026-12-06; read in our sewers
+  image]. `hero_item_mobys_update` (0x4AE980) swaps the back slot to item 4 while
+  `hero_in_water` (0x4ACD78) holds: state type 0x11 or 0x12 (under water, on the
+  surface), or states 108 (drowning), 119, 120 or 132.
+  - Going in, it saves the back item (`hero_slot_saved_item`, slot 3) and asks for item
+    4 (`hand_item_request`, one s32 per slot, the hand's first). Out of the water, unless in the water jump (18), it puts
+    the saved item back (`hero_slot_restore`). The heli-pack moby goes and the Hydro-Pack's
+    comes, and back.
+  - Item 4's class is 0x261, in the core with Clank (0x259), the heli-pack (0x25F) and
+    the thruster-pack (0x260); in the sewers image the back moby is that class. It has
+    10 joints and 5 sequences: 0 (7 keyframes, 14 ticks, scaling joints 0 and 9), 1 (one
+    keyframe, its rest), 2 (6 ticks), and 3 and 4 (70 ticks each). It has no update of
+    its own in `class_update_table`, unlike the heli-pack.
+  - Its back table (0x1DBE30) has two rows, both for hero sequence 82, the surface swim:
+    (3, 15) and (4, 16). Every other sequence, the underwater ones included, sends pack
+    and Clank back to 1.
 - **Not read yet:** Clank's blink and glow (0x4DCC10, a timer of 50–200 ticks while he is
-  on sequence 1), the thruster-pack's flames (0x2FC8E8) and table (0x1DBE00), and item
-  4's (0x1DBE30, with hero sequence 82, the surface swim).
+  on sequence 1), the thruster-pack's flames (0x2FC8E8) and table (0x1DBE00), and how the
+  slot's change itself runs (instantly, or with a blend).
 
 ## DL's skins [verified 2026-10-15]
 

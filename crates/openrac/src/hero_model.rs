@@ -43,8 +43,8 @@ use rac_formats::{DiscReader, FormatError};
 use rac_rig::{AttachmentData, ModelData, Paint, RigModels, SkeletonMap, Surface, joint, model};
 
 use crate::hero_anims::{
-    BACK_PARTS, WRENCH_PART, binds, joint_positions, rest_orientation, skeleton_map, skinning,
-    to_bevy,
+    BACK_PARTS, WATER_PACK, WRENCH_PART, binds, joint_positions, rest_orientation, skeleton_map,
+    skinning, to_bevy,
 };
 
 /// The hero joint the game puts the wrench on.
@@ -527,7 +527,7 @@ impl Kit {
         };
 
         let mut attachments = Vec::new();
-        for (name, class) in BACK_PARTS {
+        for (name, class) in BACK_PARTS.into_iter().chain([WATER_PACK]) {
             let textures = match core.header.moby_class(class) {
                 Some(entry) if entry.texture_group == CLANK_TEXTURE_GROUP => {
                     vec![table.read_clank_texture(disc, 0)?]
@@ -1397,10 +1397,11 @@ mod disc_tests {
         };
         assert_eq!(textures(&imported.paints), 2, "the armor's two");
         // Clank and the heli-pack ride on his upper back, in Clank's texture and the
-        // level's two, and the wrench in his hand, in its own.
+        // level's two, the Hydro-Pack in the heli-pack's place in the water, and the wrench
+        // in his hand, in its own.
         let attachments = &imported.data.attachments;
         let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["heli-pack", "clank", "wrench"]);
+        assert_eq!(names, ["heli-pack", "clank", "hydro-pack", "wrench"]);
         assert_eq!(model::hero().joints[BACK_ON].uya, Some(5));
         assert_eq!(attachments[0].binds.len(), 36);
         assert_eq!(attachments[1].binds.len(), 33);
@@ -1414,14 +1415,18 @@ mod disc_tests {
         let chrome = chromed(&clank.mesh(PacketKind::High).unwrap(), &metal);
         assert_eq!(chrome.iter().filter(|c| **c).count(), metal.triangles.len());
         assert!(imported.attachment_paints[1].iter().any(|p| p.chrome));
-        let wrench = &attachments[2];
+        let hydro = &attachments[2];
+        assert_eq!(hydro.binds.len(), 10);
+        assert!(triangles(&hydro.surfaces) > 0);
+        assert!(textures(&imported.attachment_paints[2]) > 0);
+        let wrench = &attachments[3];
         assert_eq!(wrench.on, joint::WRENCH);
         assert_eq!(wrench.binds.len(), 16);
         assert!(wrench.surfaces.iter().all(|s| s.wrench));
         assert!(!imported.data.surfaces.iter().any(|s| s.wrench));
-        assert_eq!(textures(&imported.attachment_paints[2]), 1);
+        assert_eq!(textures(&imported.attachment_paints[3]), 1);
         assert!(
-            imported.attachment_paints[2].iter().any(|p| p.chrome),
+            imported.attachment_paints[3].iter().any(|p| p.chrome),
             "the wrench's head is chrome"
         );
         // He stands about as tall as the open model.

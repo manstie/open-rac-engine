@@ -2495,6 +2495,24 @@
                 )),
             )),
         ),
+        // The Refractor's beam (0x367D38; weapons.md, "The Refractor") [code, data]: from the
+        // muzzle to where it ends, by `fx_beam_rings` (0x409448) with its numbers at
+        // 0x2B38F0: half its width (0.08 at a beamer's charge) either way, in (0x40, 0x20,
+        // 0xFF) and (0x20, 0x10, 0x7F) [data; the table's other numbers not read]; drawn as
+        // two strips here. Where it ends, three billboards a tick, 2, 2.5 and 3 times its
+        // width: 57 in (0x40, 0x20, 0xFF) at 0xFF and at 0x4F, and 49 in (0x60, 0x40,
+        // 0xFF) at 0x60, each at a random roll.
+        "refractor": (
+            ray: Some([
+                (texture: Effect(69), width: 0.16, end_width: Some(0.16), ticks: 1, colour: (0.5, 0.25, 1.992, 1.992)),
+                (texture: Effect(14), width: 0.5, end_width: Some(0.5), ticks: 1, colour: (0.25, 0.125, 0.992, 0.5)),
+            ]),
+            ray_end: Some([
+                Glow(texture: Effect(57), size: 0.16, end_size: 0.16, ticks: 1, colour: (0.5, 0.25, 1.992, 1.992), end_alpha: 1.992, roll: Some((0.0, 360.0))),
+                Glow(texture: Effect(57), size: 0.2, end_size: 0.2, ticks: 1, colour: (0.5, 0.25, 1.992, 0.617), end_alpha: 0.617, roll: Some((0.0, 360.0))),
+                Glow(texture: Effect(49), size: 0.24, end_size: 0.24, ticks: 1, colour: (0.75, 0.5, 1.992, 0.75), end_alpha: 0.75, roll: Some((0.0, 360.0))),
+            ]),
+        ),
         "shield": (
             arc: Some([]),
             shell: Some((

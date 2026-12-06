@@ -1395,6 +1395,29 @@ fn the_swim_turns_fast_after_20_ticks_with_crouch_held() {
 }
 
 #[test]
+fn without_the_hydro_pack_crouch_does_nothing_in_the_water() {
+    // UYA's R1 and R2 do nothing in the water with Clank away: no dive from surface idle,
+    // a dive into the plain swim, and no fast swim from it or from the idle.
+    let mut rig = floating();
+    rig.hero.abilities.hydro_pack = false;
+    rig.tick(&input(None, &[Action::Crouch], &[Action::Crouch]));
+    assert_eq!(rig.hero.state, HeroState::SurfaceIdle);
+    rig.tick(&input(FORWARD, &[Action::Crouch], &[Action::Melee]));
+    assert_eq!(rig.hero.state, HeroState::UnderwaterSwim);
+    let fast = input(FORWARD, &[Action::Crouch], &[]);
+    for _ in 0..120 {
+        rig.tick(&fast);
+        assert_ne!(rig.hero.state, HeroState::UnderwaterFast);
+    }
+    rig.until(120, &input(None, &[Action::Crouch], &[]), |hero| {
+        hero.state == HeroState::UnderwaterIdle
+    });
+    rig.ticks(30, &input(None, &[Action::Crouch], &[]));
+    assert_eq!(rig.hero.state, HeroState::UnderwaterIdle);
+    assert!(rig.hero.speed < 3.0 + 1e-4, "{}", rig.hero.speed);
+}
+
+#[test]
 fn jump_leaves_the_surface_about_1_5_u_up_and_falls_back_in() {
     // State 18: target 1.95-1.98 u, hold 10, push-off 5, gravity 29.7. As with every jump
     // the target isn't the apex ("Jump heights"), and the push-off presses him down into

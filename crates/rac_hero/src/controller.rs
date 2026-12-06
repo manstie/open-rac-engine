@@ -300,6 +300,10 @@ pub struct Abilities {
     /// The Gravity Boots (UYA's item 0x0D): magnetic floors hold him whichever way they
     /// face.
     pub gravity_boots: bool,
+    /// Clank's Hydro-Pack (UYA's item 0x04): the fast swim and diving into it. UYA never
+    /// checks the item, only that Clank is with him (`hero-controller.md`, "The fast swim
+    /// needs Clank, not the Hydro-Pack").
+    pub hydro_pack: bool,
 }
 
 impl Abilities {
@@ -309,6 +313,7 @@ impl Abilities {
         grind_boots: true,
         hypershot: true,
         gravity_boots: true,
+        hydro_pack: true,
     };
     pub const NONE: Abilities = Abilities {
         heli_pack: false,
@@ -316,6 +321,7 @@ impl Abilities {
         grind_boots: false,
         hypershot: false,
         gravity_boots: false,
+        hydro_pack: false,
     };
 }
 
@@ -3273,9 +3279,9 @@ pub fn game_spring(value: f32, target: f32, spring: Spring, cap: f32, rate: &mut
     next
 }
 
-/// Swimming fast: R1 or R2 in the games, crouch or strafe here.
-fn fast_swim_held(input: &PlayerInput) -> bool {
-    input.held(Action::Crouch) || input.held(Action::Strafe)
+/// Swimming fast: R1 or R2 in the games, crouch or strafe here, with the Hydro-Pack.
+fn fast_swim_held(hero: &HeroMotion, input: &PlayerInput) -> bool {
+    hero.abilities.hydro_pack && (input.held(Action::Crouch) || input.held(Action::Strafe))
 }
 
 /// Gets the hero into the water, or up to its surface from under it (`hero_enter_water`).
@@ -3418,12 +3424,13 @@ fn surface_tick(
         return;
     }
     let window = swim.dive_press_window;
-    let fast_pressed = hero.crouch_press.within(window) || hero.strafe_press.within(window);
+    let fast_pressed = hero.abilities.hydro_pack
+        && (hero.crouch_press.within(window) || hero.strafe_press.within(window));
     if hero.melee_press.within(window) || (idle && fast_pressed) {
         hero.melee_press.used = true;
         hero.crouch_press.used = true;
         hero.strafe_press.used = true;
-        start_dive(hero, fast_swim_held(input), profile);
+        start_dive(hero, fast_swim_held(hero, input), profile);
         underwater_tick(hero, input, stick, wish, profile);
         return;
     }
@@ -3550,7 +3557,7 @@ fn underwater_tick(
     let rise = input.held(Action::Jump);
     let sink = input.held(Action::Melee);
     let pitching = rise || sink;
-    let fast = fast_swim_held(input);
+    let fast = fast_swim_held(hero, input);
 
     let diving = hero.dive_left > 0;
     match hero.state {

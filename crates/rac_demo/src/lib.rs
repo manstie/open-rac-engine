@@ -18,6 +18,7 @@ mod guns;
 pub mod hud;
 mod hypershot;
 mod level;
+mod refractor;
 pub mod sfx;
 mod spectator;
 mod sync;
@@ -186,6 +187,7 @@ impl Plugin for DemoPlugin {
                 hide_hero_in_first_person,
                 fade_vendor_screens,
                 hypershot::turn,
+                refractor::show,
             ),
         )
         .add_systems(

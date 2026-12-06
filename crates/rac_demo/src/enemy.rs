@@ -25,7 +25,8 @@ use bevy::{ecs::entity::EntityHashMap, prelude::*};
 use rac_combat::pickups::{self, BoltBank, BoltMultiplier, PickupTuning};
 use rac_combat::{
     Afflicted, Affliction, Armory, Arsenal, Destroyed, Hitpoints, Hostile, Hurtbox, KillXp, Struck,
-    target_bundle, weapons::block_shot,
+    target_bundle,
+    weapons::{block_shot, catch_beam, refractor_up},
 };
 use rac_hero::{AimTarget, CollisionScene, Hero, HeroBody, HeroState, HeroTuning, HurtHero};
 use rac_sim::{
@@ -364,18 +365,34 @@ fn fly_shots(
     shots.sort_by_key(|(_, id, ..)| **id);
     let mut arsenals: Vec<_> = arsenals.iter_mut().collect();
     arsenals.sort_by_key(|(hero, _)| hero.player);
+    // Beams don't hurt a hero with the Refractor up in his hand (`weapons.md`, "The
+    // Refractor").
+    let unguarded: Vec<_> = views
+        .iter()
+        .filter(|view| {
+            !arsenals
+                .iter()
+                .any(|(hero, arsenal)| hero.player == view.player && refractor_up(arsenal, &armory))
+        })
+        .copied()
+        .collect();
     for (entity, _, shot, transform) in &mut shots {
         let motion = shot.0.velocity * brain::TICK;
         let blocked = arsenals
             .iter_mut()
             .find_map(|(_, arsenal)| block_shot(arsenal, &armory, shot.0.position, motion));
-        if shot.0.anchor.is_some() {
+        if let Some(hand) = shot.0.anchor {
             // A shield stops a beam's tip where it meets it; the beam stays.
             if let Some(t) = blocked {
                 shot.0.position += motion * t;
                 shot.0.velocity = Vec3::ZERO;
             }
-            let step = shot::step_beam(&mut shot.0, &views, &shape, &others, &scene.0);
+            // A Refractor's sphere cuts its line and takes its charge.
+            let tip = shot.0.position + motion;
+            let cut = arsenals.iter_mut().find_map(|(_, arsenal)| {
+                catch_beam(arsenal, &armory, hand, tip, shot::BEAM_CHARGE)
+            });
+            let step = shot::step_beam(&mut shot.0, &unguarded, &shape, &others, &scene.0, cut);
             **transform = shot_transform(&shot.0);
             for strike in step.hits {
                 hurt.write(HurtHero {

@@ -19,6 +19,7 @@ mod ducks;
 pub mod fire;
 mod grab;
 mod hand;
+mod refractor;
 pub mod ring;
 mod seekers;
 pub mod shots;
@@ -40,6 +41,7 @@ pub use def::{
     Armory, Crosshair, FireMode, GunArt, Mark, Mods, Scope, Showing, Sight, WeaponDef, WeaponId,
 };
 pub use fire::{Afflict, GunInput, Hit, Outcome, View};
+pub use refractor::{RefractorView, catch_beam, refractor_up};
 pub use ring::{OpenRing, QuickSelect, RingRules};
 pub use shots::{
     AgentMode, AgentState, BarrierState, Drift, DuckMood, DuckState, Hovering, RiftState, Shot,
@@ -119,7 +121,7 @@ pub enum Sustain {
     /// The scope zooming in, and out.
     ZoomingIn,
     ZoomingOut,
-    /// The Qwack-O-Ray's beam on, held.
+    /// The Qwack-O-Ray's beam on, held; the Refractor's beam firing.
     Beaming,
 }
 

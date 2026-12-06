@@ -429,6 +429,10 @@ fn bolts(app: &mut App) -> u32 {
 /// is rolled back 7 ticks and run again, and that the route did what it is for.
 fn sync_test(rules: Rules) -> Seen {
     let guns = rules.armory.weapons.len();
+    // UYA's Refractor fires nothing by the button.
+    let quiet: Vec<bool> = (rules.armory.weapons.iter())
+        .map(|def| matches!(def.fire, rac_combat::weapons::FireMode::Refractor(_)))
+        .collect();
     let mut app = demo_app(rules, 0);
     let crates_before = crates(&mut app);
     let sync_test = Session::sync_test(2, 7).unwrap().with_local_input(scripted);
@@ -450,7 +454,7 @@ fn sync_test(rules: Rules) -> Seen {
     let seen = app.world_mut().remove_resource::<Seen>().unwrap();
     for player in 0..2 {
         let missed: Vec<_> = (0..guns)
-            .filter(|&gun| !seen.fired.contains(&(player, gun)))
+            .filter(|&gun| !seen.fired.contains(&(player, gun)) && !quiet[gun])
             .collect();
         assert!(missed.is_empty(), "player {player} never fired {missed:?}");
     }

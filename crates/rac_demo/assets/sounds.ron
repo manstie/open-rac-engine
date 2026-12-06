@@ -86,6 +86,9 @@
         "bouncer": { Fire: "pop", Impact: "boom" },
         "turret": { Fire: "clank" },
         "shield": { Fire: "charge_up" },
+        // The Refractor fires nothing by the button: its beam is heard as its loop, and a
+        // new target it hits.
+        "refractor": { Fire: "", Beam: "hum", Impact: "zap" },
     },
     // Crates, pickups and the vendor's menu (`rac_combat::pickups::PickupSound`).
     pickups: {

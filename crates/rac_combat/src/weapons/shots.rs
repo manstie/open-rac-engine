@@ -670,7 +670,10 @@ pub(crate) fn step(
             }
             FireMode::Whip(fire) => hand::wave(shot, fire, &flight, out),
             FireMode::Beam(fire) => ducks::duck_shot(shot, fire, &flight, rng, out, &mut born),
-            FireMode::Hitscan(_) | FireMode::Shield(_) | FireMode::Cone(_) => false,
+            FireMode::Hitscan(_)
+            | FireMode::Shield(_)
+            | FireMode::Cone(_)
+            | FireMode::Refractor(_) => false,
         }
     });
     for mut shot in born {

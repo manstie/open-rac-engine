@@ -133,18 +133,28 @@ pub fn step(
     (shot.ticks_left == 0).then_some(ShotEnd::Fizzled)
 }
 
+/// What a beam gives a Refractor that catches it (`rac_combat::weapons::catch_beam`): its
+/// caster's damage record's byte +0x16, 2 for every beamer in Veldin's images (`weapons.md`,
+/// "The Refractor"). Only beamers cast beams here.
+pub const BEAM_CHARGE: f32 = 2.0;
+
 /// One tick of a beam: its tip moves on to the world, stopping there, and its line hurts
 /// each hero it crosses once, or, fired at another enemy, the first enemy but its caster.
+/// A Refractor that caught it this tick puts its tip at `cut`, where it entered the
+/// Refractor's sphere, and it keeps its velocity, to be cut again next tick.
 pub fn step_beam(
     beam: &mut ShotMotion,
     heroes: &[HeroView],
     hero_shape: &HeroShape,
     enemies: &[EnemyView],
     world: &dyn CollisionWorld,
+    cut: Option<Vec3>,
 ) -> BeamStep {
     let mut step = BeamStep::default();
     let motion = beam.velocity * TICK;
-    if motion != Vec3::ZERO {
+    if let Some(at) = cut {
+        beam.position = at;
+    } else if motion != Vec3::ZERO {
         // The game lays the tip where its line meets the ground; it stays there.
         if let Some(wall) = world.cast_sphere(BEAM_TIP, beam.position, motion) {
             beam.position += motion * wall.fraction;
@@ -326,7 +336,7 @@ mod tests {
         let mut hits = 0;
         let mut over = None;
         for tick in 1..=60 {
-            let step = step_beam(&mut beam, &[hero], &SHAPE, &[], &world);
+            let step = step_beam(&mut beam, &[hero], &SHAPE, &[], &world, None);
             hits += step.hits.len();
             if step.over {
                 over = Some(tick);
@@ -356,7 +366,7 @@ mod tests {
         );
         let hits: usize = (0..30)
             .map(|_| {
-                step_beam(&mut beam, &[hero], &SHAPE, &[], &world)
+                step_beam(&mut beam, &[hero], &SHAPE, &[], &world, None)
                     .hits
                     .len()
             })

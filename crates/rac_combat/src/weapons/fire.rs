@@ -22,7 +22,7 @@ use super::{
         AimAssist, Armory, Cone, FireMode, Hitscan, Homing, Lance, Lobbed, Mods, Projectile, Scope,
         Stream, Timing, WeaponDef, WeaponId,
     },
-    grab, hand,
+    grab, hand, refractor,
     ring::RingInput,
     seekers,
     shots::{self, Shot, ShotKind, TICK},
@@ -154,6 +154,8 @@ pub(crate) struct Trigger {
     /// A round has gone since the last click of an empty gun, so holding the button on
     /// clicks once more.
     pub(super) dry: bool,
+    /// The Refractor's state, once it has had a tick in his hand.
+    pub(super) refractor: Option<super::refractor::RefractorState>,
 }
 
 /// The states a gun fires in: all but those that set UYA's no-firing flag (0x1A71CD,
@@ -282,6 +284,9 @@ pub fn step(
                 hitscan(arsenal, armory, &gun, fire, gun_input, rng, &mut out)
             }
             FireMode::Cone(fire) => cone(arsenal, armory, &gun, fire, gun_input, &mut out),
+            FireMode::Refractor(fire) => {
+                refractor::refractor(arsenal, &gun, fire, gun_input, rng, &mut out);
+            }
             FireMode::Projectile(fire) => {
                 projectile(arsenal, armory, &gun, fire, gun_input, rng, &mut out);
             }
@@ -348,7 +353,9 @@ pub fn step(
         // An empty gun clicks when the button is pressed, and once when it is held on past
         // the last round (each gun's `no ammo` sound; `effects.md`, "Sounds").
         let empty = arsenal.gun(weapon).is_none_or(|owned| owned.ammo == 0);
-        if ready && empty && input.held(Action::Fire) && !fired {
+        // The Refractor fires nothing by the button.
+        let clicks = !matches!(def.fire, FireMode::Refractor(_));
+        if ready && empty && clicks && input.held(Action::Fire) && !fired {
             if input.pressed(Action::Fire) || arsenal.trigger.dry {
                 out.event(weapon, GunEventKind::Empty { at: muzzle });
             }

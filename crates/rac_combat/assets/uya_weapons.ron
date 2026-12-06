@@ -1726,5 +1726,66 @@
             )),
             effects: "shield",
         ),
+        // "The Refractor (item 0x12; class 0x185E, update 0x365678)" [code, data]: a
+        // gadget, held in both hands (row +0x18 = 2), with no ammo, levels or price; its
+        // damage is the charge the beams it catches give it.
+        (
+            name: "Refractor",
+            upgraded_name: "Refractor",
+            item: 0x12,
+            // Its row's name, description and icon; it has no vendor pictures (0xFFFF)
+            // [data].
+            art: Some((
+                names: [0xA80],
+                about: [0xAD5],
+                picture: 0xFFFF,
+                mega_picture: 0xFFFF,
+                ammo_picture: 0xFFFF,
+                icon: 0xEABD,
+            )),
+            crate_ammo: false,
+            held: false,
+            steady: false,
+            ready_ticks: 0, // its own wait, below [code]
+            fire_ticks: 0,
+            look_wait_ticks: 0,
+            pose: (hold: TwoHands),
+            // Its joint 0, which isn't read: as the Qwack-O-Ray's [guess].
+            muzzle: [(0, (0.21, 0.6))],
+            levels: [
+                (damage: 0.0, ammo: 0, xp: 0),
+            ],
+            mods: (),
+            fire: Refractor((
+                wait_ticks: 12,
+                radius: (0.75, 1.2),
+                grow: 0.04,
+                rings: (1.0, 14.0),
+                rings_grow: 0.4,
+                rings_shrink: 0.7,
+                cut_inside: 0.07, // refractor_cut_line
+                // refractor_sphere_place (0x365F48), refractor_first_person_blend
+                middle: 0.5,
+                share: 0.4,
+                look_share: 0.4,
+                look_back: 0.55,
+                look_ticks: 40,
+                charge_ticks: 10, // refractor_charge
+                // refractor_spin (0x366120): pi / 10 a tick at full power
+                power_rise: 0.045,
+                power_rest: 0.1,
+                power_up: 0.01,
+                power_down: 0.006,
+                spin: 0.31415927,
+                // refractor_beam_update (0x3669F8); 80 u on level 0xB
+                reach: 40.0,
+                width: (0.08, 2.0, 0.05, 1.0),
+                ball: 1.2,
+                ahead: 0.5,
+                push: (0.15, 0.3),
+                sound_again_ticks: 59,
+            )),
+            effects: "refractor",
+        ),
     ],
 )

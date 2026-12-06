@@ -459,9 +459,11 @@ mod tests {
                 "{} has no sounds",
                 def.effects
             );
-            // The Lava Gun's stream is heard as its loop.
+            // The Lava Gun's stream is heard as its loop, and the Refractor's beam.
             let fire = layout.clip(&def.effects, Cue::Fire);
-            assert!(fire.or(layout.clip(&def.effects, Cue::Flow)).is_some());
+            let flow = layout.clip(&def.effects, Cue::Flow);
+            let beam = layout.clip(&def.effects, Cue::Beam);
+            assert!(fire.or(flow).or(beam).is_some(), "{}", def.effects);
         }
         // Every pickup sound has one.
         for kind in PickupSoundKind::ALL {

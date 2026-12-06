@@ -47,8 +47,8 @@ use bevy::prelude::*;
 use rac_hero::{Health, HeroBody};
 
 pub use clips::{
-    BackAnimations, BackHold, BackRow, FidgetRule, FlipSide, HoldAnimations, JumpTiming, Landing,
-    RUN_BELOW, RigAnimations, RigClip, RigKeyframe, RigMove, SET_OFF_BELOW, Sample,
+    BackAnimations, BackHold, BackRow, BackSwap, FidgetRule, FlipSide, HoldAnimations, JumpTiming,
+    Landing, RUN_BELOW, RigAnimations, RigClip, RigKeyframe, RigMove, SET_OFF_BELOW, Sample,
     WrenchAnimations,
 };
 pub use guns::{GunData, GunMotion, GunSkeleton, Recoil, RigGuns, SpawnedGun, open_guns};
@@ -577,9 +577,24 @@ fn animate(
                 rig.back
                     .step(back, director.current, director.rate, seconds)
             });
+            // The swap and the lead it stands in for: one of them shows.
+            let swap = back.and_then(|b| b.swap.as_ref());
+            let lead = back.and_then(|b| b.parts.first());
+            let worn = rig.back.swapped();
             for attached in &rig.attachments {
                 if let Ok(mut transform) = transforms.get_mut(attached.root) {
                     *transform = placed_on(&rig.skeleton, &locals, attached.on);
+                }
+                let is_swap = swap.is_some_and(|s| s.part == attached.name);
+                let is_lead = swap.is_some() && lead == Some(&attached.name);
+                if (is_swap || is_lead)
+                    && let Ok(mut visibility) = visibilities.get_mut(attached.root)
+                {
+                    visibility.set_if_neq(if is_swap == worn {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    });
                 }
                 let own_wrench = animations
                     .as_deref()
@@ -587,6 +602,12 @@ fn animate(
                     .is_some_and(|w| w.part == attached.name);
                 let pose = if own_wrench {
                     animator.wrench.shown.as_ref()
+                } else if is_swap || is_lead {
+                    // The back's lead pose is whichever of the two is worn.
+                    poses
+                        .first()
+                        .and_then(Option::as_ref)
+                        .filter(|_| is_swap == worn)
                 } else {
                     back.and_then(|b| b.parts.iter().position(|p| *p == attached.name))
                         .and_then(|part| poses.get(part))
@@ -1353,6 +1374,88 @@ mod tests {
         assert!(root.translation.distance(Vec3::Y * 2.0) < 1e-5);
         assert!(root.scale.distance(Vec3::splat(3.0)) < 1e-5);
         assert_eq!(transform("attachment (pack)").scale, Vec3::ONE);
+    }
+
+    #[test]
+    fn a_swap_worn_shows_in_place_of_the_lead_and_plays_its_clips() {
+        let mut app = app();
+        let mut model = open_model();
+        model.name = "packed".into();
+        let pack = wear::tests::attachment();
+        let water = AttachmentData {
+            name: "water-pack".into(),
+            ..pack.clone()
+        };
+        model.attachments.extend([pack, water]);
+        app.world_mut()
+            .resource_scope(|world, mut models: Mut<RigModels>| {
+                world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                    let mut bindposes = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
+                    models.add(model, &mut meshes, &mut bindposes).unwrap();
+                });
+                models.choose("packed");
+            });
+        // The swap's rest raises its root 2 m; the lead's lowers it.
+        let clip = |y: f32| {
+            let keyframe = RigKeyframe {
+                ticks: 10.0,
+                frame: 0.0,
+                rotations: vec![Quat::IDENTITY; 2],
+                offsets: vec![Vec3::Y * y, Vec3::X * 0.5],
+                scales: vec![Vec3::ONE; 2],
+            };
+            RigClip {
+                keyframes: vec![keyframe.clone(), keyframe],
+                looping: true,
+                start: 0,
+            }
+        };
+        let standing = [
+            RigMove::Idle,
+            RigMove::IdleHurt,
+            RigMove::Fidget(0),
+            RigMove::Fidget(1),
+        ];
+        app.insert_resource(RigAnimations {
+            back: Some(BackAnimations {
+                parts: vec!["pack".into()],
+                clips: vec![[(1, clip(-2.0))].into()],
+                rest: vec![1],
+                swap: Some(BackSwap {
+                    part: "water-pack".into(),
+                    clips: [(1, clip(2.0))].into(),
+                    rest: 1,
+                    during: standing.to_vec(),
+                    ..default()
+                }),
+                ..default()
+            }),
+            ..default()
+        });
+        app.world_mut().spawn((
+            HeroBody(HeroMotion::new(Vec3::ZERO, 0.0)),
+            RigLook::for_player(0),
+        ));
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut named = app
+            .world_mut()
+            .query::<(&Name, &Transform, Option<&Visibility>)>();
+        let mut find = |name: &str| {
+            named
+                .iter(app.world())
+                .find(|(n, ..)| n.as_str() == name)
+                .map(|(_, t, v)| (*t, v.copied()))
+                .unwrap()
+        };
+        assert_eq!(find("attachment (pack)").1, Some(Visibility::Hidden));
+        assert_eq!(
+            find("attachment (water-pack)").1,
+            Some(Visibility::Inherited)
+        );
+        let root = find("water-pack joint 0").0;
+        assert!(root.translation.distance(Vec3::Y * 2.0) < 1e-5, "{root:?}");
     }
 
     /// A clip of a two-joint wrench from frame `from` to `to`, its root raised by the

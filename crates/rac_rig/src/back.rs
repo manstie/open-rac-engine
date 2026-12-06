@@ -8,8 +8,12 @@
 //!   of them play one of the idle's fidgets.
 //! - A change blends from where the part is to the new sequence's first pose, which then
 //!   plays on; every sequence loops, as a moby's does.
+//! - During some moves another part is worn in place of the lead, with its own clips and
+//!   rows (UYA's Hydro-Pack in the water, [`BackSwap`]).
 
-use crate::clips::{BackAnimations, RigMove, Sample, mix};
+use std::collections::BTreeMap;
+
+use crate::clips::{BackAnimations, BackRow, BackSwap, RigClip, RigMove, Sample, mix};
 
 /// Ticks to blend back to rest (UYA `hero_back_follow_anim`), and after a hold, such as
 /// the glide's.
@@ -43,6 +47,8 @@ struct Blend {
 pub(crate) struct BackDirector {
     parts: Vec<Part>,
     previous: Option<RigMove>,
+    /// Whether the back's swap is worn in the lead's place.
+    swapped: bool,
     /// Ticks the hero has stood idle, and to the next fidget.
     idle_ticks: u32,
     fidget_timer: u32,
@@ -57,6 +63,7 @@ impl BackDirector {
         Self {
             parts: Vec::new(),
             previous: None,
+            swapped: false,
             idle_ticks: 0,
             fidget_timer: 0,
             pending: 0.0,
@@ -90,6 +97,24 @@ impl BackDirector {
         self.pending -= whole;
         let whole = whole as u32;
 
+        let worn = back.swap.as_ref().is_some_and(|swap| {
+            current.is_some_and(|c| {
+                swap.during.contains(&c) || (self.swapped && swap.keeps.contains(&c))
+            })
+        });
+        if worn != self.swapped {
+            // Another moby: it comes on at rest, where the move's rows take it from.
+            self.swapped = worn;
+            let rest = self.rest_of(back, 0);
+            if let Some(lead) = self.parts.first_mut() {
+                *lead = Part {
+                    sequence: rest,
+                    ticks: 0.0,
+                    blend: None,
+                };
+            }
+            self.previous = None;
+        }
         if current != self.previous {
             self.follow(back, current);
             if !is_idle(self.previous) {
@@ -135,7 +160,18 @@ impl BackDirector {
 
     /// The hero's move changed to `current`.
     fn follow(&mut self, back: &BackAnimations, current: Option<RigMove>) {
-        if let Some(row) = back.follow.iter().find(|r| Some(r.movement) == current) {
+        let rows: Vec<&BackRow> = self
+            .rows(back)
+            .iter()
+            .filter(|r| Some(r.movement) == current)
+            .collect();
+        // UYA picks one of a sequence's rows at random (`hero_back_pick`); drawing only
+        // between several keeps the fidgets' draws as they were.
+        let pick = match rows.len() {
+            0 | 1 => 0,
+            n => ((self.random() * n as f32) as usize).min(n - 1),
+        };
+        if let Some(row) = rows.get(pick).copied() {
             let lead = row.sequences.first().copied();
             if self.parts.first().map(|p| p.sequence) != lead {
                 for (part, &sequence) in row.sequences.iter().enumerate() {
@@ -163,24 +199,20 @@ impl BackDirector {
     fn idle(&mut self, back: &BackAnimations, ticks: u32) {
         for _ in 0..ticks {
             for part in 0..self.parts.len() {
-                let rest = back.rest.get(part).copied();
-                let played = back
-                    .clips
-                    .get(part)
+                let rest = self.rest_of(back, part);
+                let played = self
+                    .clips_of(back, part)
                     .and_then(|c| c.get(&self.parts[part].sequence));
                 let through = played.is_some_and(|clip| {
                     self.parts[part].blend.is_none() && clip.finished(self.parts[part].ticks)
                 });
-                if through && Some(self.parts[part].sequence) != rest {
-                    self.start(back, part, rest.unwrap_or_default(), RETURN_TICKS);
+                if through && self.parts[part].sequence != rest {
+                    self.start(back, part, rest, RETURN_TICKS);
                 }
             }
             self.idle_ticks = self.idle_ticks.saturating_add(1);
-            let resting = self
-                .parts
-                .iter()
-                .zip(&back.rest)
-                .all(|(part, &rest)| part.sequence == rest);
+            let resting = (0..self.parts.len())
+                .all(|part| self.parts[part].sequence == self.rest_of(back, part));
             if self.idle_ticks <= FIDGET_AFTER_TICKS || !resting || back.fidgets.is_empty() {
                 continue;
             }
@@ -202,10 +234,46 @@ impl BackDirector {
     }
 
     fn rest(&mut self, back: &BackAnimations, blend: f32) {
-        for (part, &rest) in back.rest.iter().enumerate() {
-            if self.parts.get(part).is_some_and(|p| p.sequence != rest) {
+        for part in 0..self.parts.len() {
+            let rest = self.rest_of(back, part);
+            if self.parts[part].sequence != rest {
                 self.start(back, part, rest, blend);
             }
+        }
+    }
+
+    /// Whether the back's swap is worn in the lead part's place.
+    pub fn swapped(&self) -> bool {
+        self.swapped
+    }
+
+    /// The swap, while it is worn.
+    fn worn<'a>(&self, back: &'a BackAnimations) -> Option<&'a BackSwap> {
+        back.swap.as_ref().filter(|_| self.swapped)
+    }
+
+    /// The rows the back follows: the swap's while it is worn.
+    fn rows<'a>(&self, back: &'a BackAnimations) -> &'a [BackRow] {
+        self.worn(back).map_or(&back.follow, |swap| &swap.rows)
+    }
+
+    /// The sequence `part` rests in.
+    fn rest_of(&self, back: &BackAnimations, part: usize) -> u8 {
+        match self.worn(back) {
+            Some(swap) if part == 0 => swap.rest,
+            _ => back.rest.get(part).copied().unwrap_or_default(),
+        }
+    }
+
+    /// `part`'s clips.
+    fn clips_of<'a>(
+        &self,
+        back: &'a BackAnimations,
+        part: usize,
+    ) -> Option<&'a BTreeMap<u8, RigClip>> {
+        match self.worn(back) {
+            Some(swap) if part == 0 => Some(&swap.clips),
+            _ => back.clips.get(part),
         }
     }
 
@@ -227,7 +295,7 @@ impl BackDirector {
     /// Where `part` is now.
     fn pose(&self, back: &BackAnimations, part: usize) -> Option<Sample> {
         let state = self.parts.get(part)?;
-        let clip = back.clips.get(part)?.get(&state.sequence)?;
+        let clip = self.clips_of(back, part)?.get(&state.sequence)?;
         let pose = clip.at_time(state.ticks)?;
         Some(match &state.blend {
             Some(blend) => mix(&blend.from, &pose, (blend.done / blend.length).min(1.0)),
@@ -238,7 +306,7 @@ impl BackDirector {
     /// Whether the hero's move has rows in the game's table: its own, or the idle's
     /// fidgets.
     fn has_rows(&self, back: &BackAnimations, current: Option<RigMove>) -> bool {
-        back.follow.iter().any(|r| Some(r.movement) == current)
+        self.rows(back).iter().any(|r| Some(r.movement) == current)
             || (current == Some(RigMove::Idle) && !back.fidgets.is_empty())
     }
 
@@ -272,7 +340,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::clips::{BackHold, BackRow, RigClip, RigKeyframe};
+    use crate::clips::{BackHold, RigKeyframe};
     use bevy::math::{Quat, Vec3};
 
     /// A looping clip of one joint, `count` keyframes 10 ticks apart, its translation's x
@@ -330,7 +398,30 @@ mod tests {
                 sequence: 6,
                 blend: 10.0,
             }],
+            swap: None,
         }
+    }
+
+    /// The heli-pack's table with UYA's Hydro-Pack worn in the water: its rest (1) and its
+    /// two surface-swim rows, (3, 15) and (4, 16).
+    fn with_hydro_pack() -> BackAnimations {
+        let mut back = back();
+        back.clips[1].insert(15, clip(15, 7));
+        back.clips[1].insert(16, clip(16, 7));
+        let row = |pack, clank| BackRow {
+            movement: RigMove::SurfaceSwim,
+            sequences: vec![pack, clank],
+            blend: 7.0,
+        };
+        back.swap = Some(BackSwap {
+            part: "hydro-pack".into(),
+            clips: [(1, clip(41, 1)), (3, clip(43, 7)), (4, clip(44, 7))].into(),
+            rest: 1,
+            rows: vec![row(3, 15), row(4, 16)],
+            during: vec![RigMove::SurfaceSwim, RigMove::SurfaceIdle, RigMove::Swim],
+            keeps: vec![RigMove::WaterJump],
+        });
+        back
     }
 
     const TICK: f32 = 1.0 / 60.0;
@@ -370,6 +461,44 @@ mod tests {
         assert_eq!(director.sequences(), [5, 11]);
         run(&mut director, &back, RigMove::Run, 1);
         assert_eq!(director.sequences(), [1, 1]);
+    }
+
+    #[test]
+    fn in_the_water_the_hydro_pack_stands_in_for_the_heli_pack_with_its_own_rows() {
+        let back = with_hydro_pack();
+        let mut director = BackDirector::new(5);
+        run(&mut director, &back, RigMove::HeliJump, 3);
+        assert!(!director.swapped());
+        // Into the water: the Hydro-Pack comes on at its rest, a new moby with no blend.
+        let poses = director.step(&back, Some(RigMove::SurfaceIdle), 1.0, TICK);
+        assert!(director.swapped());
+        assert_eq!(director.sequences()[0], 1);
+        assert_eq!(x(&poses[0]), 4100.0);
+        // The surface swim plays one of its two rows, chosen at random.
+        let mut seen = Vec::new();
+        for _ in 0..20 {
+            run(&mut director, &back, RigMove::SurfaceSwim, 1);
+            seen.push(director.sequences());
+            run(&mut director, &back, RigMove::Swim, 1);
+            assert_eq!(director.sequences(), [1, 1]);
+        }
+        assert!(
+            seen.contains(&vec![3, 15]) && seen.contains(&vec![4, 16]),
+            "{seen:?}"
+        );
+        // The water jump keeps it on; landing out of the water takes it off.
+        run(&mut director, &back, RigMove::WaterJump, 5);
+        assert!(director.swapped());
+        let poses = director.step(&back, Some(RigMove::Fall), 1.0, TICK);
+        assert!(!director.swapped());
+        let at = x(&poses[0]);
+        assert!(
+            (100.0..100.2).contains(&at),
+            "the heli-pack back at rest: {at}"
+        );
+        // And the water jump alone doesn't put it on.
+        run(&mut director, &back, RigMove::WaterJump, 1);
+        assert!(!director.swapped());
     }
 
     #[test]

@@ -3289,6 +3289,58 @@ kind = "data"
 confidence = "medium"
 note = "The back slot's item when its pack moby was made: the saved one, else 2 (the heli-pack), or 3 when 0x142691 is set."
 
+# 2026-12-06, the Hydro-Pack (PLAN.md P1.24): item 4 is never checked; the fast swim needs
+# Clank, and in the water the back slot holds item 4's moby. Read in the sewers image.
+
+[[symbol]]
+name = "hero_clank_away"
+address = 0x001A7464
+kind = "data"
+confidence = "medium"
+note = "s16, hero+0x2884: set while Ratchet goes without Clank. While set, R1 and R2 do nothing in the water (no fast swim 52, no fast dive) and the heli jump, long jump and glide are off."
+
+[[symbol]]
+name = "hero_clank_leaves"
+address = 0x004471C8
+kind = "function"
+confidence = "low"
+note = "Sets hero_clank_away and swaps in another set of quick-select items (0x1D54B0, 0x1D5468, 0x1D5498)."
+
+[[symbol]]
+name = "hero_clank_returns"
+address = 0x004A2F80
+kind = "function"
+confidence = "low"
+note = "Clears hero_clank_away and gives item 2 (the heli-pack), with the hero's settings put back."
+
+[[symbol]]
+name = "hero_in_water"
+address = 0x004ACD78
+kind = "function"
+confidence = "high"
+note = "1 in state types 0x11 and 0x12 (under water, on the surface) and states 108 (drowning), 119, 120 and 132."
+
+[[symbol]]
+name = "hero_item_mobys_update"
+address = 0x004AE980
+kind = "function"
+confidence = "medium"
+note = "(slot): keeps a slot's item moby; for slot 3 (the back) asks for item 4, the Hydro-Pack, while hero_in_water, (hand_item_request, an s32 per slot, at slot 3), saving the item it had, and puts that back out of the water unless in the water jump (18)."
+
+[[symbol]]
+name = "hero_slot_saved_item"
+address = 0x001A7210
+kind = "data"
+confidence = "medium"
+note = "s32 per item slot: the item to put back, saved when the back slot changed to item 4 in the water."
+
+[[symbol]]
+name = "hero_slot_restore"
+address = 0x001A722C
+kind = "data"
+confidence = "medium"
+note = "s32 per item slot: set out of the water to put hero_slot_saved_item back."
+
 [[symbol]]
 name = "hero_back_tables"
 address = 0x001DBE00
@@ -6742,7 +6794,7 @@ name = "beamer_beam_update"
 address = 0x003A81F0
 kind = "function"
 confidence = "high"
-note = "Class 0x1939's update: 30 frames (20 below damage 2) at width 0.4, then shrinking by 0.015 a frame to a burst; the tip moves by its velocity; the hero's shield cuts it; coll_line from the hand to the tip hurts what it crosses and lays the tip on the ground."
+note = "Class 0x1939's update: 30 frames (20 below damage 2) at width 0.4, then shrinking by 0.015 a frame to a burst; the tip moves by its velocity; the Refractor's sphere cuts it and the hero can't be hit while it is up; coll_line from the hand to the tip hurts what it crosses and lays the tip on the ground."
 
 [[symbol]]
 name = "beamer_beam_draw"
@@ -6759,25 +6811,25 @@ confidence = "high"
 note = "Gives a moby another class's model and class data (moby +0xAA, +0x22, +0x24) unless it has it; used by the grunt and the beamer for their levels' variants."
 
 [[symbol]]
-name = "shield_cut_line"
+name = "refractor_cut_line"
 address = 0x003662F8
 kind = "function"
 confidence = "medium"
-note = "Cuts a line (from, to) at the hero's shield sphere (0x366290, its radius less 0.07); returns 2 or 3 when cut."
+note = "Cuts a line (from, to) where it enters the Refractor's sphere (refractor_sphere, its radius less 0.07), and where it leaves; 1 entering, 2 leaving, 3 both, 0 a miss."
 
 [[symbol]]
-name = "shield_mark_hit"
+name = "refractor_beam_mark"
 address = 0x003664D8
 kind = "function"
 confidence = "medium"
-note = "Records (or clears) a beam's contact with the hero's shield for drawing, in four slots at 0x1E1BE0."
+note = "(source, index, mode, from, to, colour): records a beam caught by the Refractor for drawing, in four slots at 0x1E1BE0 (sources), 0x1E1BF0 (indices), 0x1E1C00 (modes 1-6, 0 free), 0x1E1C10 (ends), 0x1E1C50 (ways), 0x1E1C90 (colours); mode 0 clears the source's slots."
 
 [[symbol]]
-name = "shield_shake"
+name = "refractor_charge"
 address = 0x003666A8
 kind = "function"
 confidence = "medium"
-note = "Shakes the hero's shield by a hit's damage."
+note = "(charge, source): charges the Refractor (0x1E1CA0, its source 0x1E1CA4) for 10 frames (0x1E1D50), if above 0 or from the same source, and at least the charge held or the first this frame; sets the beam's width (0x2B3904): 0.08, or 0.08 + (charge - 2) x 0.05 up to 1 above 2."
 
 # Veldin's flyer (class 6317, 0x18AD) and its shot (0x18F6) (PLAN RE.11;
 # docs/research/enemies.md, "Class 6317"). Read in Ghidra from Veldin's image, 2026-12-01.
@@ -7317,3 +7369,69 @@ address = 0x001E2B40
 kind = "data"
 confidence = "medium"
 note = "Camera 0's up (GameCamera +0x80), +z unless the gravity boots turn the hero; its target at 0x1E2B50."
+
+# The Refractor (item 0x12, class 0x185E; PLAN P1.24, docs/research/weapons.md, "The
+# Refractor"), read in Crash Site's build (uya-swing) and found in Veldin's, 2026-12-06.
+
+[[symbol]]
+name = "refractor_update"
+address = 0x00365678
+kind = "function"
+confidence = "high"
+note = "Class 0x185E's update (class_update_table). States (+0x20): 0 start, 1 wait 12 frames (0x1E1CEC), 2 grow (radius 0x1E1CA8 +0.04 to 1.2, rings 0x1E1CE8 +0.4 to 14), 3 out, 4 shrink (rings -0.7 to 1), 5 down. Hero states 0x17-0x1A take it down. Then the spin, first-person blend, muzzle, sphere, beam and looks."
+
+[[symbol]]
+name = "refractor_up"
+address = 0x00366240
+kind = "function"
+confidence = "high"
+note = "1 when held_item is 0x12 and its moby's state is neither 1 nor 5."
+
+[[symbol]]
+name = "refractor_sphere"
+address = 0x00366290
+kind = "function"
+confidence = "high"
+note = "(centre out, radius out): the Refractor's sphere (0x1E1CB0, radius 0x1E1CA8) when refractor_up."
+
+[[symbol]]
+name = "refractor_spin"
+address = 0x00366120
+kind = "function"
+confidence = "high"
+note = "(power, angle, pose, joint, charged): power rises 0.045 a frame to 1 when charged, else eases to 0.1 (+0.01, -0.006); the angle grows by power x pi/10 and turns the joint about its x."
+
+[[symbol]]
+name = "refractor_first_person_blend"
+address = 0x00366058
+kind = "function"
+confidence = "high"
+note = "Counts 0x1E1CE0 up to 40 in hero state 1 (the look), else down to 0; 0x1E1CE4 = count / 40."
+
+[[symbol]]
+name = "refractor_muzzle"
+address = 0x00365E58
+kind = "function"
+confidence = "high"
+note = "The muzzle (0x1E1CC0) is the gadget's joint 0, its aim (0x1E1CD0) the joint's -Y; over 5 u from the hero, his feet + 1.5 x his up and his facing."
+
+[[symbol]]
+name = "refractor_sphere_place"
+address = 0x00365F48
+kind = "function"
+confidence = "high"
+note = "The sphere's centre (0x1E1CB0): from his feet + 0.5 x gravity_up, 0.4 of the way to the muzzle; in the first person 0.4 + 0.4 x blend of the way, then 0.55 x blend back along the aim."
+
+[[symbol]]
+name = "refractor_beam_update"
+address = 0x003669F8
+kind = "function"
+confidence = "high"
+note = "Charged at full power: the beam (0x1E1D60 to 0x1E1D70) 40 u (80 on level 0xB) along the aim, or at the camera's point in the first person (0x366900); coll_line without the hero; a hit moby with +0x34 bit 0x4000 takes ball_damage of the charge, radius 1.2 x width; class 0x1860 from a 0x11C1 source passes it on. 0x1E1D80: 0 off, 1 on, 2 stopped."
+
+[[symbol]]
+name = "refractor_draw"
+address = 0x00367D38
+kind = "function"
+confidence = "medium"
+note = "The Refractor's draw callback: ring fans round the sphere, its beam (0x409448, parameters 0x2B38F0), billboards at the beam's end, the caught beams (0x3679D0)."

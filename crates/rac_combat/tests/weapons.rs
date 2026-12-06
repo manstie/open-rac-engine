@@ -7,7 +7,7 @@ use bevy::{ecs::message::MessageCursor, prelude::*, time::TimeUpdateStrategy};
 use rac_combat::{
     Afflicted, Affliction, Armory, Arsenal, Burns, CombatPlugin, CombatTuning, Destroyed, GunEvent,
     GunEventKind, Hitpoints, Hostile, KillXp, Sustain, WeaponId, target_bundle,
-    weapons::{Hand, Mods, Shot, ShotKind, TurretState, block_shot},
+    weapons::{Hand, Mods, Shot, ShotKind, TurretState, block_shot, catch_beam, refractor_up},
 };
 use rac_hero::{
     CameraSetting, Collider, FollowCamera, GunPose, Health, HeroBody, HeroPlugin, HeroProfile,
@@ -37,6 +37,7 @@ const COIL: WeaponId = WeaponId(16);
 const BOUNCER: WeaponId = WeaponId(17);
 const TURRET: WeaponId = WeaponId(18);
 const SHIELD: WeaponId = WeaponId(19);
+const REFRACTOR: WeaponId = WeaponId(20);
 
 struct Yard {
     app: App,
@@ -2782,4 +2783,78 @@ fn from_v10_a_dual_raptors_bullet_lives_longer_and_goes_on_from_the_world_four_t
     // It flies 70 u/s.
     let speed = yard.arsenal().shots[0].velocity.length();
     assert!((speed - 70.0).abs() < 0.01, "{speed}");
+}
+
+/// A beam from 8 u ahead of the Refractor's sphere through its middle, caught by it: where
+/// it now ends.
+fn catch(yard: &mut Yard, charge: f32) -> Option<Vec3> {
+    let armory = yard.app.world().resource::<Armory>().clone();
+    let centre = yard.arsenal().refractor(&armory).unwrap().centre;
+    let mut arsenal = yard.app.world_mut().get_mut::<Arsenal>(yard.hero).unwrap();
+    catch_beam(
+        &mut arsenal,
+        &armory,
+        centre + Vec3::new(0.0, 0.0, -8.0),
+        centre + Vec3::new(0.0, 0.0, 2.0),
+        charge,
+    )
+}
+
+#[test]
+fn the_refractor_comes_up_catches_beams_and_sends_them_on_at_what_is_ahead() {
+    // `weapons.md`, "The Refractor".
+    let mut yard = Yard::new(&[(REFRACTOR, 0)]);
+    let armory = yard.app.world().resource::<Armory>().clone();
+    let enemy = yard.enemy(Vec3::new(0.0, 1.0, -8.0), 1000.0);
+    // It waits 12 ticks before it comes up: till then it catches nothing.
+    let view = yard.arsenal().refractor(&armory).unwrap();
+    assert!(!view.up && view.radius == 0.75, "{view:?}");
+    assert_eq!(catch(&mut yard, 2.0), None);
+    yard.idle(11);
+    assert!(!refractor_up(yard.arsenal(), &armory));
+    yard.idle(1);
+    assert!(refractor_up(yard.arsenal(), &armory));
+    // It grows to 1.2 and 14 rings in 33 ticks.
+    yard.idle(33);
+    let view = yard.arsenal().refractor(&armory).unwrap();
+    assert!(
+        (view.radius - 1.2).abs() < 1e-4 && view.rings == 14.0,
+        "{view:?}"
+    );
+    // Before him, from his middle 0.4 of the way to the muzzle.
+    assert!(view.centre.z < 0.0 && view.centre.y > 0.5, "{view:?}");
+    // A beam through it ends where it enters, a little inside.
+    let at = catch(&mut yard, 2.0).unwrap();
+    assert!(
+        (at.distance(view.centre) - (1.2 - 0.07)).abs() < 1e-3,
+        "{at} {view:?}"
+    );
+    // Charged, it spins up from rest (0.1) to full in 20 ticks, then fires along his aim
+    // and hurts the enemy ahead by the charge.
+    let mut fired_after = None;
+    for tick in 1..=30 {
+        yard.idle(1);
+        catch(&mut yard, 2.0);
+        if fired_after.is_none() && yard.arsenal().refractor(&armory).unwrap().beam.is_some() {
+            fired_after = Some(tick);
+        }
+    }
+    assert_eq!(fired_after, Some(20));
+    let (from, to, width) = yard.arsenal().refractor(&armory).unwrap().beam.unwrap();
+    assert!(width == 0.08 && from.z < to.z + 7.0, "{from} {to}");
+    assert!(yard.hitpoints(enemy) < 1000.0);
+    assert!(
+        yard.events
+            .iter()
+            .any(|event| matches!(event.kind, GunEventKind::Ray { .. }))
+    );
+    // Its charge lasts 10 ticks after the last beam it caught: its beam fires on each,
+    // and then not.
+    yard.idle(9);
+    assert!(yard.arsenal().refractor(&armory).unwrap().charged);
+    yard.idle(1);
+    let view = yard.arsenal().refractor(&armory).unwrap();
+    assert!(!view.charged && view.beam.is_some(), "{view:?}");
+    yard.idle(1);
+    assert_eq!(yard.arsenal().refractor(&armory).unwrap().beam, None);
 }

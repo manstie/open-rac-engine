@@ -3160,6 +3160,19 @@ The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
     same items.
 - **The glide** needs the same global flag, and no item 4 in the back slot. Deadlocked
   never glides: its own flag is set for good ("Deadlocked's moves").
+- **The fast swim needs Clank, not the Hydro-Pack** [code, UYA NTSC, 2026-12-06; read
+  in our sewers image]. Item 4 is never checked: it isn't owned in any of our
+  savestates, the sewers one where the fast swim was traced included. What gates the
+  fast swim (52) is `hero_clank_away` (hero+0x2884, 0x1A7464) being clear:
+  - With it set, R1 and R2 do nothing in the water: 50 and 51 never go to 52, a dive on
+    Square goes to 50, and R1 or R2 alone doesn't dive from surface idle.
+  - It is set when Ratchet goes on without Clank (0x4471C8, which also swaps in another
+    set of quick-select items) and cleared when Clank comes back (0x4A2F80, which also
+    gives item 2, the heli-pack). The heli jump, long jump and glide need it clear too,
+    as well as no item 4 in the back slot.
+  - What item 4 does is look: in the water the back slot holds it, the Hydro-Pack moby
+    on his back in place of the heli-pack ([`moby-format.md`](moby-format.md), "The
+    Hydro-Pack in the water").
 - **Grinding** needs the grind boots: `hero_find_rail` checks a global flag
   (0x142CAE) before looking for a rail. **Zip lines need no item.**
 - **The Hypershot** (item 0x0B) swings from and pulls to targets ("The Hypershot").

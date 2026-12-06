@@ -2645,6 +2645,76 @@ The gun uses no ammo.
   far 1.396 by 1.222. In the kit: the strike, 124 ticks after the volley, along his aim as it
   fired (`VolleySun`); no bolts on a kill.
 
+### The Refractor (item 0x12; class 0x185E, update 0x365678) [code, data, UYA NTSC, 2026-12-06]
+
+A gadget in his hand (slot 0, held in both hands, row +0x18 = 2; no ammo, no levels), put
+there from the quick select like a gun. While it is out, a sphere before him catches
+beams fired at him, and what it catches it sends on as a beam of its own along his aim.
+Read in Crash Site's and Veldin's images (`class_update_table` gives 0x365678 for 0x185E
+in both); its state lives in globals from 0x1E1BE0. Not seen on screen.
+
+- **Its states** (the gadget moby's +0x20). 0 starts it: the sphere at radius 0.75 with 1
+  ring, no charge, and sound 0; then 1, which waits 12 frames before 2. In 2 the sphere
+  grows by 0.04 a frame to 1.2, and its rings by 0.4 to 14 (33 frames). 3 holds it out.
+  4 takes the rings down by 0.7 a frame to 1, the radius back to 0.75; then 5, which
+  goes back to 1. Hero states 0x17–0x1A (on a ledge) send 2 and 3 to 4, and hold 1 and 5
+  in 5, so it is down while he hangs. Whenever the hand is changing (`hand_state` 3) or
+  he is in state 0x74, it stops its sounds and does nothing else.
+- **Up** (`refractor_up`, 0x366240): held, and its state neither 1 nor 5. While it is up,
+  a beamer's beam (class 0x1939, `enemies.md`, "The beam") never hurts him: its update
+  takes his collision away (hero moby +0x98 = 0) around its own line test.
+- **The sphere** (0x365F48, each frame): its centre is 0.4 of the way from his middle
+  (his feet plus 0.5 u along his up, `gravity_up`) to the muzzle. In the first person
+  (state 1), a blend counting to 40 frames (0x366058) moves it to 0.4 + 0.4 × blend of
+  the way and 0.55 × blend back along the aim. Its radius is the state's (0.75 to 1.2).
+- **The muzzle and aim** (0x365E58): the gadget's joint 0, and the way its −Y axis
+  points. If the joint is over 5 u from his feet (not posed yet), his feet plus 1.5 u up
+  and his facing instead.
+- **Catching** (0x3662F8, from the beam's update): the beam's line from its hand to its
+  next tip is cut where it enters the sphere (radius less 0.07), and the tip is kept
+  there, so the beam ends at the sphere while he holds it in its way. The beam then
+  registers itself for drawing (0x3664D8: up to four incoming beams, each its source,
+  mode and colour; a beam that ends or misses clears its slot) and charges the Refractor
+  (0x3666A8) with its caster's damage record's byte +0x16 (2 for every beamer in
+  Veldin's images). A charge is taken if it is above 0 (or from the same beam) and at
+  least the charge held (or the first this frame). It lasts 10 frames after the last
+  catch (timer 0x1E1D50).
+- **The beam's width** (0x2B3904) is 0.08, or for charges above 2, 0.08 + (charge − 2) ×
+  0.05, at most 1 (0.08 whatever the charge on level 0x10).
+- **Spinning up** (0x366120): its power (0x1E1CF0) rises by 0.045 a frame to 1 while it
+  is charged, else eases to 0.1 (by 0.01 up, 0.006 down); its dish (joint 1) spins by
+  power × 18° a frame.
+- **Firing** (0x3669F8): charged, at full power (so 20 frames after the first catch from
+  rest), its beam leaves the muzzle along the aim, 40 u long (80 on level 0xB). In the
+  first person it aims at what the camera's line meets within 40 u (0x366900), still 40
+  u long from the muzzle. `coll_line`, without him, ends it at the first thing it meets.
+  A moby with +0x34 bit 0x4000 (not class 0x185F or 0x1B92) takes a ball of damage each
+  frame: at the hit plus half the width along the aim, radius 1.2 × width, damage the
+  charge (scaled per level in challenge mode, 0x2F1550), flags 0x210000, pushed sideways
+  (the aim × Z, random 0.15–0.3 either way). Sound 0x1937 plays for a new target, or the
+  same one after 59 frames. Class 0x1860 hit by a beam caught from class 0x11C1 passes it
+  on through their class functions (a level's beam puzzle; not read). With no charge it
+  stops; the frame it stops it is laid once more and then not drawn.
+- **Looks** (0x367158, draw 0x367D38): fans of rings round the sphere (14 at full),
+  cyan-blue (0x38B43264 to 0x38801028, pulsing over 180 frames), fainter in the first
+  person; a glow at the muzzle, blue (0x28FF2020) at rest and violet (0x38D020FF)
+  charged; the beam itself (0x409448 with the parameters at 0x2B38F0); three billboards
+  at its end, 2, 2.5 and 3 times the width (textures 0x39 and 0x31); ring fans along each
+  incoming beam to the sphere (0x3679D0).
+- **Sounds:** 0 as it comes out, 1 looping while out, 2 while its beam fires, 3 while it
+  catches.
+- **On the hero:** no fidgets while it is in his hand (`hero_idle_update`); it is
+  otherwise held as a two-handed gun. The Hypershot's shock on Dynamo platforms plays its
+  firing animation (`hero_fire_anim(0x12)`, "The Hypershot" in `hero-controller.md`).
+- **In the kit** (`rac_combat::weapons::refractor`, P1.24): an entry in UYA's armory
+  (`FireMode::Refractor`), out by the quick select, its states, sphere, spin, charge and
+  beam as above. The demo's beamer beams are cut at its sphere (`catch_beam`) and charge
+  it by 2, and spare a hero holding it up. Differences: the muzzle is the kit's gun muzzle
+  (its joint 0 isn't read) and the aim his facing; its beam meets a target's hurtbox grown
+  by the damage ball rather than its shape; the challenge-mode scaling, level 0xB's reach,
+  the beam puzzle (classes 0x1860, 0x11C1) and the caught beams' rings aren't built; the
+  sphere is drawn as a glowing ball, not the game's ring fans.
+
 ### Gun aim assist (0x44D930, 0x44CF68) [code, UYA NTSC, 2026-10-16]
 
 Guns that aim for themselves (the N60 Storm, Disc Blade Gun, Annihilator, Spitting Hydra,

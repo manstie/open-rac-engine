@@ -206,7 +206,10 @@ impl HudLayout {
     pub fn icon(&self, def: &WeaponDef) -> (Shape, Rgb, String) {
         // The other guns take the shape of the archetype nearest how they fire.
         let by_mode = match def.fire {
-            FireMode::Hitscan(_) | FireMode::Beam(_) | FireMode::Cone(_) => self.shapes.hitscan,
+            FireMode::Hitscan(_)
+            | FireMode::Beam(_)
+            | FireMode::Cone(_)
+            | FireMode::Refractor(_) => self.shapes.hitscan,
             FireMode::Projectile(_) | FireMode::Rift(_) => self.shapes.projectile,
             FireMode::Lobbed(_)
             | FireMode::Cluster(_)
