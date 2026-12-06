@@ -863,7 +863,7 @@ fn beyond_10_u_the_gunboat_turns_and_sweeps_the_ground_short_of_and_past_him() {
 }
 
 #[test]
-fn on_its_route_the_gunboat_slides_along_it_and_faces_along_it() {
+fn on_its_route_the_gunboat_faces_across_it_and_slides_along_it_toward_him() {
     let (def, rules) = gunboat();
     let slide = rules
         .turret
@@ -871,29 +871,81 @@ fn on_its_route_the_gunboat_slides_along_it_and_faces_along_it() {
         .expect("it slides");
     let world = open();
     let mut rng = SimRng::default();
+    // Its route's way reversed: from its last point (+x) to its first (−x), so it faces +z.
     let (first, last) = (Vec3::new(-8.0, 5.0, 0.0), Vec3::new(8.0, 5.0, 0.0));
     let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, vec![first, last]);
-    let heroes = [hero(0.0, -9.5)];
+    // Ahead of it and off toward its route's last point.
+    let heroes = [hero(5.0, 8.0)];
     let mut fastest: f32 = 0.0;
     for _ in 0..240 {
         let before = enemy.position;
         tick(&mut enemy, &def, &heroes, &world, &mut rng);
         fastest = fastest.max(before.distance(enemy.position) * 60.0);
         assert!((enemy.position.y - 5.0).abs() < 1e-4);
-        assert!(
-            enemy.position.x.abs() <= 8.0 - slide.stop + 0.6,
-            "{}",
-            enemy.position
-        );
+        assert!(enemy.position.x.abs() <= 8.0 - slide.stop + 0.6);
         assert!(enemy.position.z.abs() < 1e-3);
     }
-    // Abeam, it slid to an end at up to its top speed, facing along its route (reversed:
-    // from its last point to its first).
-    assert!(fastest > 10.0 && fastest <= slide.speed + 0.5, "{fastest}");
-    assert!(
-        (enemy.position.x.abs() - (8.0 - slide.stop)).abs() < 0.6,
-        "{}",
-        enemy.position
+    // It made for the end he is toward, slowing as he came abreast of it, and settled
+    // facing across its route.
+    assert!(fastest > 5.0 && fastest <= slide.speed + 0.5, "{fastest}");
+    assert!((enemy.position.x - 5.0).abs() < 1.5, "{}", enemy.position);
+    assert!(enemy.facing().dot(Vec3::Z) > 0.999);
+}
+
+fn picket() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().picket;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("the picket follows its class's rules");
+    };
+    (def, rules)
+}
+
+#[test]
+fn the_picket_fires_without_pause_the_way_it_faces_pitched_down_to_him() {
+    let (def, rules) = picket();
+    let picket = rules.picket.expect("the picket has a gun");
+    let world = open();
+    let mut rng = SimRng::default();
+    // Facing −z; he stands ahead of it and off to one side.
+    let mut enemy = EnemyMotion::new(Vec3::Y * 5.0, 0.0, Vec::new());
+    let heroes = [hero(4.0, -12.0)];
+    tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Fire,
+        60,
     );
-    assert!(enemy.facing().dot(Vec3::NEG_X) > 0.999);
+    let mut shots = Vec::new();
+    for t in 0..600 {
+        let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
+        shots.extend(outcome.shots.iter().map(|shot| (t, *shot)));
+        assert_eq!(state(&enemy), GruntState::Fire, "it never stops");
+        assert!(enemy.position.distance(Vec3::Y * 5.0) < 1e-4, "nor moves");
+        assert!(enemy.yaw.abs() < 1e-4, "nor turns to him");
+    }
+    // Its countdown ran on the state's first tick too, before these.
+    assert_eq!(shots[0].0 + 2, picket.every);
+    assert_eq!(shots.len() as u32, 600 / picket.every);
+    for pair in shots.windows(2) {
+        assert_eq!(pair[1].0 - pair[0].0, picket.every);
+    }
+    for (_, shot) in &shots {
+        assert!((shot.velocity.length() - picket.shot.speed).abs() < 1e-3);
+        // Straight ahead, and down to the ground as far off as he is.
+        assert!(shot.velocity.x.abs() < 1e-4);
+        let down = -shot.position.y / shot.velocity.y;
+        let ground = shot.position + shot.velocity * down;
+        let off = |at: Vec3| Vec3::new(at.x - shot.position.x, 0.0, at.z - shot.position.z);
+        let (reach, his) = (off(ground).length(), off(heroes[0].position).length());
+        assert!((reach - his).abs() < 1e-3, "{reach} {his}");
+    }
+    // He goes: it stops and calms.
+    for _ in 0..20 {
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+    }
+    assert_eq!(state(&enemy), GruntState::Stand);
 }

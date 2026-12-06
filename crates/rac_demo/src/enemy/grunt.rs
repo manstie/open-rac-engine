@@ -80,6 +80,9 @@ pub struct Grunt {
     /// What it does once it notices is the gunboat's, not the grunt's states.
     #[serde(default)]
     pub turret: Option<super::gunboat::Turret>,
+    /// What it does once it notices is the picket's (the gunboat's kin).
+    #[serde(default)]
+    pub picket: Option<super::picket::Picket>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -370,7 +373,8 @@ pub enum GruntState {
     StepBack,
     /// 0xC: hops back; the gunner's 0x14.
     Hop,
-    /// The gunner's 0xC, 0xD and 0xE: raising its gun, firing, lowering it.
+    /// The gunner's 0xC, 0xD and 0xE: raising its gun, firing, lowering it; the picket's
+    /// 4 is its `Fire`.
     Aim,
     Fire,
     Lower,
@@ -447,7 +451,7 @@ pub struct GruntMind {
     pub push: [f32; 3],
     /// Off the ground in a hit's flight.
     pub flying: bool,
-    /// The gunboat's gun.
+    /// The gunboat's gun, and the picket's.
     #[serde(default)]
     pub turret: super::gunboat::TurretMind,
 }
@@ -672,6 +676,10 @@ pub fn step(
     let state = if let Some(turret) = &rules.turret {
         let state = mind.state;
         super::gunboat::think(enemy, &mut mind, rules, turret, around, &mut outcome);
+        state
+    } else if let Some(picket) = &rules.picket {
+        let state = mind.state;
+        super::picket::think(enemy, &mut mind, rules, picket, around, &mut outcome);
         state
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);

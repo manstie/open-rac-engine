@@ -172,6 +172,7 @@ pub struct EnemyModel {
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
     pub moby: Arc<MobySkeleton>,
     pub held: Vec<HeldModel>,
+    pub riders: Vec<RiderModel>,
 }
 
 /// Another class's model held on one of its joints, in the joint's axes, as the gunner's
@@ -180,6 +181,17 @@ pub struct EnemyModel {
 pub struct HeldModel {
     pub joint: usize,
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+}
+
+/// Another kind's model riding on one of its joints, looping one sequence, as Veldin's
+/// gunboat carries a gunner and grunts on its points 1 to 5 (`moby_hold_on_point`). Carried,
+/// a rider's own update doesn't run (`docs/research/enemies.md`, "The riders"), so it is
+/// only a look: it can't notice, fight or be hurt, and goes with its carrier.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RiderModel {
+    pub joint: usize,
+    pub kind: EnemyKind,
+    pub sequence: u8,
 }
 
 /// The classes' models by kind; a kind without one wears the demo's shapes.
@@ -197,6 +209,54 @@ pub(crate) struct EnemyRig {
     plays: Option<u32>,
 }
 
+/// A rider's model looping its sequence.
+#[derive(Component, Debug, Clone)]
+pub(crate) struct RiderRig {
+    moby: Arc<MobySkeleton>,
+    joints: Vec<Entity>,
+    player: SequencePlayer,
+}
+
+/// Spawns `model` under `parent`: an origin, its joints, its skinned parts and what it
+/// holds. Gives the origin and the joints.
+fn spawn_model(
+    commands: &mut Commands,
+    model: &EnemyModel,
+    parent: Entity,
+) -> (Entity, Vec<Entity>) {
+    let origin = commands
+        .spawn((Transform::default(), Visibility::default(), ChildOf(parent)))
+        .id();
+    let joints = model.moby.spawn_joints(commands, origin);
+    for (mesh, material) in &model.parts {
+        commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::default(),
+            SkinnedMesh {
+                inverse_bindposes: model.moby.inverse_bindposes.clone(),
+                joints: joints.clone(),
+            },
+            DynamicSkinnedMeshBounds,
+            ChildOf(origin),
+        ));
+    }
+    for held in &model.held {
+        let Some(&joint) = joints.get(held.joint) else {
+            continue;
+        };
+        for (mesh, material) in &held.parts {
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::default(),
+                ChildOf(joint),
+            ));
+        }
+    }
+    (origin, joints)
+}
+
 /// Gives new enemies, shots and bursts their looks.
 pub(crate) fn dress(
     looks: Res<EnemyLooks>,
@@ -208,36 +268,22 @@ pub(crate) fn dress(
 ) {
     for (owner, enemy) in &enemies {
         commands.entity(owner).insert(Visibility::default());
-        if let Some(model) = models.as_ref().and_then(|models| models.0.get(&enemy.kind)) {
-            let origin = commands
-                .spawn((Transform::default(), Visibility::default(), ChildOf(owner)))
-                .id();
-            let joints = model.moby.spawn_joints(&mut commands, origin);
-            for (mesh, material) in &model.parts {
-                commands.spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
-                    Transform::default(),
-                    SkinnedMesh {
-                        inverse_bindposes: model.moby.inverse_bindposes.clone(),
-                        joints: joints.clone(),
-                    },
-                    DynamicSkinnedMeshBounds,
-                    ChildOf(origin),
-                ));
-            }
-            for held in &model.held {
-                let Some(&joint) = joints.get(held.joint) else {
+        if let Some(models) = &models
+            && let Some(model) = models.0.get(&enemy.kind)
+        {
+            let (origin, joints) = spawn_model(&mut commands, model, owner);
+            for rider in &model.riders {
+                let (Some(&joint), Some(carried)) =
+                    (joints.get(rider.joint), models.0.get(&rider.kind))
+                else {
                     continue;
                 };
-                for (mesh, material) in &held.parts {
-                    commands.spawn((
-                        Mesh3d(mesh.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::default(),
-                        ChildOf(joint),
-                    ));
-                }
+                let (origin, joints) = spawn_model(&mut commands, carried, joint);
+                commands.entity(origin).insert(RiderRig {
+                    moby: carried.moby.clone(),
+                    joints,
+                    player: SequencePlayer::new(rider.sequence),
+                });
             }
             commands.entity(owner).insert(EnemyRig {
                 moby: model.moby.clone(),
@@ -258,9 +304,11 @@ pub(crate) fn dress(
             .id();
         let parts = match enemy.kind {
             EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer => &looks.charger,
-            EnemyKind::Shooter | EnemyKind::Gunner | EnemyKind::Flyer | EnemyKind::Gunboat => {
-                &looks.shooter
-            }
+            EnemyKind::Shooter
+            | EnemyKind::Gunner
+            | EnemyKind::Flyer
+            | EnemyKind::Gunboat
+            | EnemyKind::Picket => &looks.shooter,
         };
         for part in parts {
             commands.spawn((
@@ -417,8 +465,19 @@ pub(crate) fn stretch_beams(
 pub(crate) fn play_enemy_rigs(
     bestiary: Res<Bestiary>,
     mut enemies: Query<(&Enemy, &EnemyBody, &mut EnemyRig)>,
+    mut riders: Query<&mut RiderRig>,
     mut joints: Query<&mut Transform>,
 ) {
+    for mut rig in &mut riders {
+        let rig = &mut *rig;
+        rig.player.tick(&rig.moby.clips);
+        let pose = rig.player.pose(&rig.moby.clips);
+        for (joint, &entity) in rig.joints.iter().enumerate() {
+            if let Ok(mut transform) = joints.get_mut(entity) {
+                *transform = rig.moby.local(pose.as_ref(), joint);
+            }
+        }
+    }
     for (enemy, body, mut rig) in &mut enemies {
         let rig = &mut *rig;
         let clips = &rig.moby.clips;

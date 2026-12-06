@@ -29,6 +29,9 @@ pub enum EnemyKind {
     /// UYA's class 6577, Veldin's gunboat: hovering on its route, sweeping the ground with
     /// shots ([`super::gunboat`]).
     Gunboat,
+    /// UYA's class 6836, the gunboat's kin: keeping its place and firing without pause the
+    /// way it faces ([`super::picket`]).
+    Picket,
 }
 
 /// Every archetype's definition.
@@ -43,6 +46,7 @@ pub struct Bestiary {
     pub beamer: EnemyDef,
     pub flyer: EnemyDef,
     pub gunboat: EnemyDef,
+    pub picket: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -63,6 +67,7 @@ impl Bestiary {
             EnemyKind::Beamer => &self.beamer,
             EnemyKind::Flyer => &self.flyer,
             EnemyKind::Gunboat => &self.gunboat,
+            EnemyKind::Picket => &self.picket,
         }
     }
 }

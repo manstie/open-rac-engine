@@ -18,6 +18,7 @@ pub mod def;
 pub mod grunt;
 pub mod gunboat;
 mod looks;
+pub mod picket;
 pub mod shot;
 
 use bevy::{ecs::entity::EntityHashMap, prelude::*};
@@ -39,7 +40,7 @@ use brain::{EnemyMotion, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundin
 use def::{Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel};
+pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel, RiderModel};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]

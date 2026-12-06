@@ -566,4 +566,82 @@
         respawn_ticks: 600,
         drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
     ),
+    picket: (
+        // Class 6836, the gunboat's kin (docs/research/enemies.md, "Class 6836"): the
+        // gunboat's model, so its body.
+        radius: 2.5, // [placeholder]
+        height: 3.4,
+        hitpoints: 12.0, // pvar +0x30 on Veldin
+        kill_xp: 80, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 15.0, run_speed: 15.0, accel: 100.0, turn_degrees_per_second: 15.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2F4
+            sight: 32.0, // +0x2FC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 0),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            // It never wanders, walks, swings or hops: `picket` runs it once it notices.
+            wander: (near: 0.0, far: 0.0, arrived: 0.75, ticks: (1, 1), walker: (accel: 100.0, speed: 0.0, turn_accel_degrees: 0.0, turn_degrees: 0.0, facing_degrees: 20.0, arrive: 0.5), body_turn_accel_degrees: 0.0, body_turn_degrees: 0.0),
+            // Its set-up's walker_set_params from pvars +0x338 (100) and +0x334 (15): u/s²
+            // and u/s, and the same numbers in degrees for its turn. Its braking.
+            chase: (accel: 100.0, speed: 15.0, turn_accel_degrees: 100.0, turn_degrees: 15.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // The reaction block, pvar +0x160: state 8, sequence 2, no launch.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 0.0,
+                drift_ease: 2.0,
+            ),
+            // Its walker's flag 4: no gravity; it holds its height.
+            flight: Some((hover: None, climb_accel: 25.1, climb_speed: 12.6, origin: 1.34)),
+            picket: Some((
+                // State 4: sequence 0; a shot every 5 frames (+0x32C), the first 5 in.
+                sequence: 0,
+                every: 5,
+                // angle_approach(0.0278, 1.667) to the yaw it was set at (+0x318).
+                turn_accel_degrees: 5730.0,
+                turn_degrees: 5730.0,
+                // +0x2D4, from 0 to 90°.
+                pitch_degrees: 90.0,
+                // [placeholder: its point 0xB]
+                muzzle_height: 1.8,
+                muzzle_ahead: 2.5,
+                // The gunboat's shot, class 0x1B33, from 0x3BCA68: 0.583 u a frame; damage
+                // pvar +0x44, 1 on Veldin.
+                shot: (speed: 35.0, radius: 0.3, life_ticks: 80, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1AB4's 3 sequences and their ticks.
+            sequences: (
+                stand: 1,
+                idle: (1, 1), // calm (state 2)
+                walk: 1, // unused
+                run: 0, // unused
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a kill breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 2, // the reaction block's +0x171
+                swing: 0, // unused
+                ticks: [18, 60, 80], // sequence 1 is a still pose
+            ),
+        )),
+        hurt_ticks: 0,
+        // Its death: sound 2, its pieces, moby_killed and an explosion (2 u), at once [not
+        // drawn].
+        death_ticks: 2,
+        respawn_ticks: 600,
+        drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
+    ),
 )

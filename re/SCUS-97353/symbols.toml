@@ -6915,6 +6915,48 @@ confidence = "medium"
 note = "(damage, owner, from, velocity, flag): a moby of class 0x1B33 with ten sparks and seven glows; also called from 0x3BCA68."
 
 [[symbol]]
+name = "gunboat_shot_update"
+address = 0x003CB2C0
+kind = "function"
+confidence = "medium"
+note = "Class 0x1B33's update: moves by its velocity (pvar +0x00), tests the line crossed (gunboat_shot_hit), removed when its frames (+0x10) run out or the frame after a hit."
+
+[[symbol]]
+name = "gunboat_shot_hit"
+address = 0x003CB628
+kind = "function"
+confidence = "medium"
+note = "(shot, from): coll_line to its position; a hittable moby (+0x34 & 0x4000) not its shooter takes damage_queue_add of pvar +0x1C, flags 0x10001, pushed 3 along its way (1.5 with pvar +0x24 0) and 0.5 up; bursts (gunboat_shot_burst); class 0x186D hit goes to state 4."
+
+[[symbol]]
+name = "gunboat_shot_burst"
+address = 0x003CB998
+kind = "function"
+confidence = "low"
+note = "(at, size, count, on a moby, shot): the gunboat shot's burst; 10, 2, 1 on a moby, 15, 5, 0 on the world [not read]."
+
+[[symbol]]
+name = "streak_shot_update"
+address = 0x003AFB88
+kind = "function"
+confidence = "low"
+note = "Class 0x19C5's update (class_update_table): a shot drawn as a growing streak, its tail moving 1/3 u/frame for 15 frames then 2/3, its length growing 1/3 a frame; coll_line from its last head, a hit's damage fading over frames 84-90, removed at 90. Who fires it isn't known."
+
+[[symbol]]
+name = "moby_set_triggered"
+address = 0x00452F40
+kind = "function"
+confidence = "high"
+note = "(moby, on): sets or clears moby +0xBE bit 4, the 'triggered' flag that waiting enemies poll (moby_triggered)."
+
+[[symbol]]
+name = "moby_triggered"
+address = 0x00452F60
+kind = "function"
+confidence = "high"
+note = "moby +0xBE & 4."
+
+[[symbol]]
 name = "damage_queue_self"
 address = 0x00443A90
 kind = "function"

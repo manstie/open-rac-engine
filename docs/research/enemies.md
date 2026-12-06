@@ -670,8 +670,10 @@ flag 4 (no ground or gravity, as the flyer's).
 ### Set-up (`gunboat_init`, on its first frame in state 0)
 
 Its walker and reaction block (state 0xD; +0x3E 3), health 4 if unset. With a route, it is
-put at the route's middle, facing along it (reversed by +0x34C); its yaw is kept (+0x328)
-as the way it turns to. With a drop-in area (+0x2F0), it is hidden 5 u below where it
+put at the route's middle, facing across it: its facing is up × the route's way (from
+its first point to its last, or from its last to its first with +0x34C; the cross product
+by `0x40BF20`'s `vopmula`/`vopmsub`), so the route lies along its left side (its matrix's
+second row, +0xD0). That yaw is kept (+0x328) as the way it turns to. With a drop-in area (+0x2F0), it is hidden 5 u below where it
 stands. Then state 1; with an approach route (+0x344), state 0xB.
 
 ### Each frame
@@ -696,7 +698,7 @@ stands. Then state 1; with an approach route (+0x344), state 0xB.
 |---|---|
 | 0 calm | On its first frame, state 2. With a drop-in area (+0x2F0) not yet used (+0x2F4 0): the hero in the area, it drops in (state 9). Otherwise a target (or +0x358): state 1, sub-mode 2 with a route, 1 without |
 | 1 fighting | On its first frame: state 4 (turn to its target), or with a route to fly first (+0x340, unused): state 0xC. A target within 10 u across the ground: **burst** (state 7). In state 5 (facing): **sweep** (state 6). No target: from states 4, 5 and 8, state 1 and calm. With +0x358 it also searches with a sight of 100 u |
-| 2 on its route | On its first frame: state 6. Each frame (no guard): it slides along its route toward the end on its target's side (`walker_push`, by a speed eased (0x4459B0) toward the cosine of its target's way off its side axis in u/frame, 0.0278 u/frame², top 0.5 u/frame: 100 u/s², 30 u/s) while more than +0xA4 (1 u) from that end, and turns its yaw to the route's (`angle_approach`, 0.0278, top 1.667 rad/frame). Facing the route within 2° with its target behind it (along its forward axis), it records a hit of 500 on itself (`damage_queue_add`, flags 0x10000) [read; why not known]. Then as sub-mode 1: within 10 u, a burst; no target, calm |
+| 2 on its route | On its first frame: state 6. Each frame (no guard): it slides along its route toward the end its target is toward (`walker_push`, by a speed eased (0x4459B0) toward the cosine of its target's way off its left side (+0xD0, along the route; the cosine's sign flipped by +0x34C, so either way it makes for its target's end) in u/frame, 0.0278 u/frame², top 0.5 u/frame: 100 u/s², 30 u/s) while more than +0xA4 (1 u) from that end, and turns its yaw to the route's (`angle_approach`, 0.0278, top 1.667 rad/frame). Facing the route within 2° with its target behind it (along its forward axis), it records a hit of 500 on itself (`damage_queue_add`, flags 0x10000) [read; why not known]. Then as sub-mode 1: within 10 u, a burst; no target, calm |
 
 ### States (+0x20)
 
@@ -711,13 +713,39 @@ stands. Then state 1; with an approach route (+0x344), state 0xB.
 | 0xB, 0xC | flies a route (+0x344, +0x340) from its nearer end (0x458E48, `path_valid`), steering in three dimensions (walker flag 0x400) | the route's end: 0xC sets +0x2F4 and state 1 |
 | 0xD | the hit's reaction (`enemy_effects_update`); dead (or health 0): `gunboat_die`; over: state 1 | |
 
+### The riders [verified on UYA NTSC, 2026-12-06, by writing memory]
+
+In `uyantsc-veldin-play.p2s` the active gunboat (moby 0x1F2, the guarded one) carries its
+gunner (0x1B7, state 3, sub-mode 0) on point 1 and the four grunts of its group 30
+(0x196–0x199, state 1, sub-mode 0) on points 2 to 5; every rider's trigger moby (grunt
++0x334, gunner +0x344) is its gunboat. Their code would set them going when the gunboat is
+triggered (moby +0xBE & 4) and throw them off (`grunt_drop_out`, `gunner_drop_out`) when
+their group is alerted (+0x2E8, +0x2F8, which `0x352B58` sets for a hit grunt's group), but
+the hold (`moby_hold_on_point`) puts them back on their points every frame regardless.
+With the hero put beside the boat on a private instance (layout
+`uyantsc-veldin-riders.toml`; traces in `cache/pcsx2/riders-*.trace`), nothing moved them:
+not the four grunts' group alert, not the gunboat's trigger bit, and not a grunt written
+into sub-mode 1, state 2 (it held those 300 frames). So **a rider's own update doesn't run
+while it is carried**; the hold sets its +0x34 bits 0x2 and 0x4, of which 0x4 is the one
+free grunts lack [which bit stops it not confirmed]. Their animation runs on: the gunner
+loops sequence 5 and the grunts sequence 0, and they bob with the boat. With their update
+stopped they can't take hits (`enemy_take_hit` is in it) [inferred]; the gunboat's death
+removes them. On Veldin they are passengers.
+
 ### The shot (class 0x1B33)
 
 `gunboat_fire` (0x3AF630) fires along its barrel: from its point 0xB, half way toward the
 camera (0x1E2A40) [so it shows], along point 0xC to 0xB at 0.583 u/frame (35 u/s), with its
-damage (+0x44, 0 while guarded). The spawn (0x3CB388, also called from 0x3BCA68) makes a
-moby of class 0x1B33 (pvar +0x10 80, its lifetime it seems) with ten sparks and seven
-glows [its update not read].
+damage (+0x44, 0 while guarded) and a flag (0 in the sweep, 1 in the burst). The spawn
+(0x3CB388, also called from 0x3BCA68) makes a moby of class 0x1B33 with ten sparks and
+seven glows: pvar +0x00 its velocity, +0x10 its frames left (80), +0x1C its damage, +0x20
+its shooter, +0x24 the flag. Its update (0x3CB2C0) moves it by its velocity each frame and
+tests the line it crossed (0x3CB628, `coll_line` against everything but itself): on a moby
+other than its shooter that takes hits (+0x34 & 0x4000) it queues its damage
+(`damage_queue_add`, flags 0x10001) pushing along its way by 3 (1.5 without the flag) and
+up by 0.5, with a small burst (0x3CB998); on anything else a bigger burst; either way it is
+gone the next frame. A moby of class 0x186D it hits goes to state 4. Its 80 frames out, it
+is removed.
 
 ### Death (`gunboat_die`)
 
@@ -727,16 +755,18 @@ riders removed; its pieces (0x44F090) and `moby_killed` (0x3AF408); an explosion
 
 ### Not read yet
 
-- The shot's update, what the guard (class 0xF6E) and +0x2C0/+0x2C8 are, why it hurts
-  itself with its target behind it, how its gun's aim (+0x2A4, +0x2A8) reaches its joints,
-  the riders' own states while carried, and a trace.
+- What the guard (class 0xF6E) and +0x2C0/+0x2C8 are, why it hurts itself with its
+  target behind it, how its gun's aim (+0x2A4, +0x2A8) reaches its joints,
+  which +0x34 bit stops a carried rider's update, and a trace.
 
 ## Class 6836 (0x1AB4), the gunboat's kin [code, data, UYA NTSC, 2026-12-02; not traced]
 
 The gunboat's model (the same mesh, scale and sequences: 0 18 ticks, 1 still, 2 80 ticks)
 with a simpler mind: it keeps to its route and, while it has a target, slides along it as
-the gunboat does and fires without pause. It carries riders as the gunboat does (+0x324 on point
-1, +0x328's grunts and gunners on points 2 and up; 0x3BBDC0). Its update is 0x3BB5B0,
+the gunboat does and fires without pause the way it faces. The kit calls it the picket. It
+carries riders as the gunboat does (+0x324 on point 1, +0x328's grunts and gunners on points
+2 and up; 0x3BBDC0), and unlike the gunboat sets their states as it holds them: the point-1
+rider and gunners to 5, grunts to 0 [not read what those are while carried]. Its update is 0x3BB5B0,
 pre-update 0x3BBF90, set-up 0x3BC160, its gun 0x3BCA68 (the gunboat's shot, class 0x1B33,
 from its point 0xB pushed toward the camera by 0x1DEAA4, along 0xC to 0xB at 35 u/s, damage
 +0x44), its death's pieces 0x3BC6C8, its removal 0x3BC440.
@@ -747,7 +777,8 @@ from its point 0xB pushed toward the camera by 0x1DEAA4, along 0xC to 0xB at 35 
   them, its turns in degrees the same numbers); no route (+0x320 −1), no riders, no
   spawner (+0x240 −1).
 - **Set-up:** health 4 if unset; reaction state 8; walker flag 4 (no ground or gravity). With
-  a route, at its first point facing along it (reversed by +0x32E), that yaw kept (+0x318).
+  a route, at its first point facing across it as the gunboat does (up × the route's way,
+  reversed by +0x32E), that yaw kept (+0x318).
   With a spawner (+0x240), it waits hidden (`spawn_wait`'s interface); else state 1.
 - **Each frame:** `enemy_take_hit` and its riders held while alive; a reaction of 2 removes
   it; its height its route's first point's; signed up as a target and the search (calm
@@ -756,10 +787,13 @@ from its point 0xB pushed toward the camera by 0x1DEAA4, along 0xC to 0xB at 35 
   1. **Sub-mode 1:** a target: state 4; none: its fire's sound stopped, state 1, calm.
 - **State 2:** sequence 1; with a route, it moves toward the route's first point (by its
   speed and acceleration, `approach_signed`, `walker_push`); at the sequence's end, state 3.
-- **State 4 fire:** sequence 0, its sound 0. With a route, it slides toward the end on its
-  target's side, as the gunboat does, at its own speed and acceleration. It turns to its
-  yaw (+0x318; with no route, the level's 0) and pitches its gun to the target (+0x2D4,
-  0–90°). A shot every 5 frames (the first 5 in), for as long as the state lasts.
+- **State 4 fire:** sequence 0, its sound 0. With a route, it slides along it as the gunboat
+  does, at its own speed and acceleration, but with no flip by +0x32E: reversed, it makes
+  for the end away from its target. It turns to its yaw (+0x318; with no route, the level's
+  0), never to its target, and pitches its gun down (+0x2D4: the angle below level from its
+  point 0 to its target, less its own pitch +0xF4, held to 0–90°), so its shots fly the
+  way it faces and come down about as far off as its target. A shot every 5 frames (the
+  countdown +0x32C, the first 5 in), for as long as the state lasts.
 - **State 8:** the hit's reaction (`enemy_effects_update`); dead (or health 0): sound 2, its
   pieces and `moby_killed`, an explosion (2 u), and removal, its riders with it (or, with a
   spawner, back to waiting).

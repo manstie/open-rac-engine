@@ -413,12 +413,14 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     breakable.
   - Done: class 6577 (0x19B1), Veldin's gunboat (`enemies.md`, "Class 6577"): a hovering
     craft carrying a gunner and grunts on its points, holding its route's height and
-    sliding along it toward its target's side, firing 330-frame sweeps of shots (class
-    0x1B33, 35 u/s) or a burst of eleven within 10 u; dropping in, guarded by a level flag
-    (class 0xF6E). And class 6836 (0x1AB4), its kin on the same model, firing without pause
-    from its route. Not traced.
+    facing across it and sliding along it toward its target, firing 330-frame sweeps of
+    shots (class 0x1B33, 35 u/s, its update read) or a burst of eleven within 10 u;
+    dropping in, guarded by a level flag (class 0xF6E). And class 6836 (0x1AB4), its kin on
+    the same model, firing without pause from its route. Not traced, but its riders are, by
+    writing memory on a private instance: carried, their own update doesn't run, so on
+    Veldin they are passengers (`enemies.md`, "The riders").
   - Next step: the model-less classes 0x194C (update 0x3A8ED0; the gunboat's death flags
-    them) and 0x1B78 (0x3320A0), then the shot class 0x1B33's update.
+    them) and 0x1B78 (0x3320A0).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -880,17 +882,30 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     on the grunt's brain and the flyer's flight with its own thinking (`grunt.turret`,
     `enemy/gunboat.rs`): turning to its prey, the 330-tick sweep over the ground short of
     and past where its prey stood, the burst of eleven within 10 u, and on a route of two
-    points (its spawn's patrol) the slide along it. One flies 5 u up on a 16 u route
-    north-west of the start (x −30 to −14, z 36). Seen on Xvfb with the disc
-    (`kitdemo-arena-gunboat.orin`).
-  - Not done for the gunboat: its riders (a gunner on its point 1, grunts on 2 and up),
-    its gun's point and turret reach (placeholders), leading the hero in a burst (the
-    kit's heroes carry no velocity), the shot's look (class 0x1B33, its update not read),
-    the drop-in, the level guard, the hit of 500 it gives itself, which side of its route
-    is which (not traced), its glows, death's pieces and explosion, and its sounds.
-  - Next step: the gunboat's kin (class 6836: `turret` with a constant fire state), or its
-    riders (another enemy held on its model's point, as `HeldModel` holds the gunner's
-    gun).
+    points (its spawn's patrol) facing across it and sliding along it toward its prey. One
+    flies 5 u up on a 16 u route north-west of the start (x −30 to −14, z 36), facing the
+    start. Seen on Xvfb with the disc (`kitdemo-arena-gunboat.orin`).
+  - Not done for the gunboat: its gun's point and turret reach (placeholders), leading
+    the hero in a burst (the kit's heroes carry no velocity), the shot's look and push
+    (class 0x1B33: 3 along its way in a burst, 1.5 in a sweep, 0.5 up), the drop-in, the level guard, the hit of 500 it gives itself, its glows, death's
+    pieces and explosion, and its sounds.
+  - It first faced along its route: `gunboat_init`'s facing is a cross product with up
+    (0x40BF20), so it faces across it, the route along its left (+0xD0).
+  - Done: class 6836, the gunboat's kin, as the picket (`EnemyKind::Picket`,
+    `enemies.ron`'s `picket`, `grunt.picket`, `enemy/picket.rs`): on the grunt's brain and
+    the flyer's flight, it holds its place and yaw and, while it has prey, fires every 5
+    ticks the way it faces, its gun pitched down to its prey's distance. One flies 5 u up
+    west of the gunboat's route (−42, 36), facing the start. Seen on Xvfb with the disc
+    (`kitdemo-arena-picket.orin`).
+  - Not done for the picket: its route and slide (Veldin's has none), its riders, its
+    spawner, its gun's points (placeholders), the shot's look, its death's pieces and
+    explosion, and its sounds.
+  - Done: the gunboat's riders, as the game has them a look only (`RiderModel`,
+    `enemy_models.rs`'s `RIDERS`): with the disc, a gunner on its point 1 looping sequence
+    5 and grunts on points 2 to 5 looping sequence 0, going with it; a disc test checks
+    the points against the trace. Without the disc it carries none.
+  - Next step: the shot's look (class 0x1B33's sparks and bursts) and the gun on its
+    points 0xB and 0xC with the disc, or RE.11's next classes.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
@@ -1100,7 +1115,7 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Done: class 6317's model (class 0x18AD), its origin raised 1.1 u off the bottom of its
     body (`Flight::origin`); the same from both discs. Seen on Xvfb.
   - Done: class 6577's model (class 0x19B1), its origin 1.34 u up; the same from both
-    discs. Seen on Xvfb.
+    discs. Seen on Xvfb. And class 6836's (class 0x1AB4), the same way.
   - Done: class 6306's model as Veldin's variant wears it (class 0x1F02, `moby_set_class`),
     the same from both discs. Seen on Xvfb.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its

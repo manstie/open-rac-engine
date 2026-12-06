@@ -3,11 +3,13 @@
 //! ([`super::grunt`]): its search, sequences, hit reactions, death and flight are the
 //! grunt's and the flyer's; what it does once it notices is its own. It turns to its prey
 //! and fires a long sweep of shots over the ground about where its prey stood, or, with its
-//! prey near, a quick burst at it; on a route it slides along it toward the end on its
-//! prey's side (which side is which in the game isn't traced).
+//! prey near, a quick burst at it; on a route it faces across it and slides along it toward
+//! its prey (read in code; not traced).
 //!
-//! Left out for now: the gunner and grunts it carries on its points, its drop-in and level
-//! guard, its approach routes, the hit of 500 it gives itself with its prey behind it on its
+//! The gunner and grunts it carries on its points are only a look (`looks::RiderModel`):
+//! carried, their own update doesn't run in the game either.
+//!
+//! Left out for now: its drop-in and level guard, its approach routes, the hit of 500 it gives itself with its prey behind it on its
 //! route, leading the hero in a burst (the kit's heroes carry no velocity for it), and the
 //! gun's aim held within its turret's reach.
 
@@ -72,7 +74,7 @@ pub struct Burst {
 
 /// Sliding along its route toward the end on its prey's side, at a speed eased toward the
 /// cosine of its prey's way off its side (`approach_signed`), stopping `stop` short of the
-/// end, and turning to face along its route.
+/// end, and turning to face across its route (up × the route's way), its side along it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Slide {
     pub accel: f32,
@@ -80,7 +82,8 @@ pub struct Slide {
     pub stop: f32,
     pub turn_accel_degrees: f32,
     pub turn_degrees: f32,
-    /// It faces from the route's last point to its first (pvar +0x34C).
+    /// Its route's way is from its last point to its first (pvar +0x34C), so it faces the
+    /// other side of it.
     pub reversed: bool,
 }
 
@@ -302,7 +305,7 @@ fn fire(enemy: &EnemyMotion, turret: &Turret, aim: Vec3) -> ShotMotion {
 }
 
 /// Sliding along its route toward the end on its prey's side, the faster the more its prey
-/// is abeam, and turning to face along it.
+/// is abeam (along the route, which lies along its side), and turning to face across it.
 fn slide(
     enemy: &mut EnemyMotion,
     mind: &mut GruntMind,
@@ -317,6 +320,8 @@ fn slide(
         last - first
     };
     let ahead = enemy.facing();
+    // Its left, its matrix's second row (+0xD0): along the route, toward its first point
+    // (its last, reversed), so it makes for the end its prey is toward.
     let side = Vec3::new(ahead.z, 0.0, -ahead.x);
     let to = flat(at - enemy.position).normalize_or_zero();
     let across = side.dot(to) * if slide.reversed { -1.0 } else { 1.0 };
@@ -330,7 +335,8 @@ fn slide(
         *speed = (*speed + (wanted - *speed).clamp(-accel, accel)).min(slide.speed);
         enemy.velocity = way.normalize() * *speed;
     }
-    let goal = yaw_of(flat(along));
+    // `gunboat_init` faces it across its route (up × along), so the route lies along its side.
+    let goal = yaw_of(across_route(along));
     grunt::turn(
         enemy,
         mind,
@@ -338,6 +344,12 @@ fn slide(
         slide.turn_accel_degrees,
         slide.turn_degrees,
     );
+}
+
+/// The way across a route running along `along`, to its left: up × along, as
+/// `gunboat_init` and the kin's set-up face it.
+fn across_route(along: Vec3) -> Vec3 {
+    Vec3::new(along.z, 0.0, -along.x)
 }
 
 /// `cosine_ease`: `a` at `t` 0 to `b` at 1.

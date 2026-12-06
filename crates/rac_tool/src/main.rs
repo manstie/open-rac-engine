@@ -426,6 +426,18 @@ fn describe(address: u32, class: &MobyClass, list_sequences: bool) {
         class.sequences.len(),
         class.packets.len() - high,
     );
+    if !class.points.is_empty() {
+        let points: Vec<String> = class
+            .points
+            .iter()
+            .enumerate()
+            .map(|(point, joint)| match joint {
+                Some(joint) => format!("{point}: joint {joint}"),
+                None => format!("{point}: none"),
+            })
+            .collect();
+        println!("  points (moby_point_position): {}", points.join(", "));
+    }
     if !list_sequences {
         return;
     }
