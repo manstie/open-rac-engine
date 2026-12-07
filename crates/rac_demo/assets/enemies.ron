@@ -125,8 +125,9 @@
                 // Frames 6 to 10 of sequence 12, two ticks a frame.
                 hit_ticks: (12, 20),
                 radius: 0.5,
-                ahead: 0.6, // [placeholder: its point 1]
-                height: 0.8, // [placeholder]
+                // Its point 1 at frame 8, at size 1 [disc: its model].
+                ahead: 0.25,
+                height: 0.28,
                 // The hero takes at most 7 u/s from a hit (hero-controller.md, "Getting hit").
                 hit: (damage: 1, knockback: 7.0, lift: 3.0), // pvar +0x44; the push [placeholder]
             ),
@@ -205,8 +206,9 @@
                 // Past frame 2, to the end.
                 hit_ticks: (6, 26),
                 radius: 0.75,
-                ahead: 0.6, // [placeholder: its point 0]
-                height: 0.8, // [placeholder]
+                // Its point 0 at frame 5 [disc: its model].
+                ahead: 0.17,
+                height: 0.64,
                 hit: (damage: 1, knockback: 7.0, lift: 3.0), // a constant 1; the push [placeholder]
                 // Frames 2 to 10 forward at 0.125 u a frame, sprung 0.5 u up.
                 lunge: Some((ticks: (5, 26), speed: 7.5, height: 0.5)),
@@ -231,8 +233,10 @@
                 fire_tick: 3,
                 fire_rate: 0.5,
                 lower: Some(17),
-                muzzle_height: 1.0, // [placeholder: the gun's point 0]
-                muzzle_ahead: 0.6, // [placeholder]
+                // The gun's point 0, the gun on its point 1 at frame 1 [disc: their models].
+                muzzle_height: 1.0,
+                muzzle_ahead: 1.49,
+                muzzle_across: 0.24,
                 // Class 0x1B3C: 0.333 u a frame for 20 frames, pvar +0x44's damage.
                 shot: (speed: 20.0, radius: 0.2, life_ticks: 20, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
             )),
@@ -307,8 +311,8 @@
                 sequence: 8,
                 ticks: ((16, 27), (35, 39)),
                 radius: 0.5,
-                ahead: 0.9, // [placeholder: its points 0 and 1]
-                height: 0.6, // [placeholder]
+                // Its points 0 at frame 9.5 and 1 at frame 16.5 [disc: its model].
+                balls: ((ahead: -0.22, across: 0.74, height: 0.49), (ahead: 0.02, across: -0.77, height: 0.06)),
                 hit: (damage: 1, knockback: 5.0, lift: 3.0), // the push [placeholder]
             )),
             // It never swings or hops.
@@ -332,10 +336,10 @@
                 again_tick: Some(69),
                 fire_rate: 1.0,
                 lower: None,
-                // The hand of one beam in Veldin's image, 2.2 u up [placeholder: its points].
-                muzzle_height: 2.2,
-                muzzle_ahead: 1.8,
-                muzzle_across: 0.7,
+                // Its points 3 (its left hand) at frame 1 and 2 at frame 31 [disc: its model].
+                muzzle_height: 2.19,
+                muzzle_ahead: 0.84,
+                muzzle_across: -1.59,
                 // Class 0x1939, the variant's: 0.25 u a frame, 30 frames and 27 more as it
                 // shrinks, pvar +0x44's damage. The game hurts each frame it crosses; this,
                 // once a beam.
@@ -435,10 +439,10 @@
                 // Then it hovers (state 0xD, sequence 2, blend 3) for 45–75 frames, and
                 // chases playing sequence 0, blend 5.
                 hover: Some((sequence: 2, blend: 3, ticks: (45, 75), then: 0)),
-                // [placeholder: its points 1 and 0]
-                muzzle_height: 1.0,
-                muzzle_ahead: 1.0,
-                muzzle_across: 1.2,
+                // Its points 1 and 0 at frame 0, 0.71 over its origin [disc: its model].
+                muzzle_height: 1.81,
+                muzzle_ahead: 0.35,
+                muzzle_across: 1.94,
                 // Class 0x18F6: 0.25 u a frame at the target's place, for 240 frames, then
                 // a 0.6 u burst. Its damage is pvar +0x44, 0 on Veldin, so Veldin's are
                 // harmless: 1 here, the grunt's swing's, so it shows [stand-in].
@@ -537,9 +541,9 @@
                 // stopping +0xA4 (1 u) from the end; angle_approach(0.0278, 1.667) to the
                 // route's yaw; pvar +0x34C 1 on Veldin.
                 slide: Some((accel: 100.0, speed: 30.0, stop: 1.0, turn_accel_degrees: 5730.0, turn_degrees: 5730.0, reversed: true)),
-                // [placeholder: its point 0xB]
-                muzzle_height: 1.8,
-                muzzle_ahead: 2.5,
+                // Its point 0xB, 1.1 under its origin [disc: its model].
+                muzzle_height: 0.24,
+                muzzle_ahead: 2.75,
                 // Class 0x1B33: 0.583 u a frame; pvar +0x10 80, its lifetime it seems [its
                 // update not read]; damage pvar +0x44, 1 on Veldin.
                 shot: (speed: 35.0, radius: 0.3, life_ticks: 80, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
@@ -614,9 +618,11 @@
                 turn_degrees: 5730.0,
                 // +0x2D4, from 0 to 90°.
                 pitch_degrees: 90.0,
-                // [placeholder: its point 0xB]
-                muzzle_height: 1.8,
-                muzzle_ahead: 2.5,
+                // Its point 0xB, 1.1 under its origin; the gun kicks back from 2.68 ahead to
+                // 2.24 and comes forward again each 18 ticks, 2.43 on the whole [disc: its
+                // model].
+                muzzle_height: 0.24,
+                muzzle_ahead: 2.43,
                 // The gunboat's shot, class 0x1B33, from 0x3BCA68: 0.583 u a frame; damage
                 // pvar +0x44, 1 on Veldin.
                 shot: (speed: 35.0, radius: 0.3, life_ticks: 80, hit: (damage: 1, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]

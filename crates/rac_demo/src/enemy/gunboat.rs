@@ -35,7 +35,7 @@ pub struct Turret {
     /// On a route of two points (its spawn's patrol): sliding along it (sub-mode 2).
     #[serde(default)]
     pub slide: Option<Slide>,
-    /// Where its shots leave, from its feet [placeholder: the game's is its point 0xB].
+    /// Where its shots leave, from its feet: its model's point 0xB, the gun's muzzle.
     pub muzzle_height: f32,
     pub muzzle_ahead: f32,
     pub shot: ShotDef,

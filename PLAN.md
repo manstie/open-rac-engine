@@ -420,8 +420,15 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     the same model, firing without pause from its route. Not traced, but its riders are, by
     writing memory on a private instance: carried, their own update doesn't run, so on
     Veldin they are passengers (`enemies.md`, "The riders").
-  - Next step: the model-less classes 0x194C (update 0x3A8ED0; the gunboat's death flags
-    them) and 0x1B78 (0x3320A0).
+  - Done: class 6476 (0x194C), the dropship's pilot (`enemies.md`, "Class 6476"): it
+    takes a dropship (class 0x1A90) from a pool, flies it along its paths, drops a group's
+    troops at each stop through their spawner interface, and leaves; it is triggered by a
+    flag, a group's or a moby's end, or a gunboat's death. Veldin's first brings two
+    beamers, and none fire. Class 7032 (0x1B78) is the rangers' brains, allies (team 1),
+    not enemies.
+  - Next step: the dropship's own class 0x1A90 (its update, vehicle description, death and
+    shot 0x3CCE70) and the spawner interface (class 0x19E1) its cargo goes through, so
+    P1.22 can bring a dropship in; then Veldin's 6776/7303 (0x3B7330).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -847,12 +854,10 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     within 7 u, one shot of 20 u/s for 20 ticks, lowered at the fire's 0.5. Two stand
     behind the grunts (x 60). Seen on Xvfb with the disc (`kitdemo-arena-grunts.orin`, from
     the start): grunts and gunners notice the hero, close in and fight.
-  - Not done for the grunt: where its swing's ball is (its model's point 1, a
-    placeholder ahead of it), its reaction sequences below a kill (10, a placeholder),
+  - Not done for the grunt: its reaction sequences below a kill (10, a placeholder),
     its XP and drops (placeholders); the group's alert on a death, triggers, hiding until
     spawned and the dropship's drop, paths and jump links, and its sounds.
-  - Not done for the gunner: its muzzle and lunge ball on its model's points
-    (placeholders ahead of it), its shot's look (class 0x1B3C's trails and glows; it wears
+  - Not done for the gunner: its shot's look (class 0x1B3C's trails and glows; it wears
     the shooter's ball), what its shot does on a hit (push placeholders), the class's
     hit reactions below a kill (sequence 0 from its block), the group alert, the drop-in,
     paths, and its sounds.
@@ -862,8 +867,7 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     casting (`fires_through`). Beams are tethered `EnemyShot`s (`shot::step_beam`), drawn as
     green cylinders. Two stand east of the gunners (x 70). Seen on Xvfb with the disc
     (`kitdemo-arena-beamers.orin`).
-  - Not done for the beamer: its hands and body balls on its model's points (placeholders),
-    the beam's look (0x3A8998) and sparks, the hurt each frame a beam crosses (once a beam
+  - Not done for the beamer: the beam's look (0x3A8998) and sparks, the hurt each frame a beam crosses (once a beam
     here), the path home on giving up (it walks straight), staying put (+0x3A8), the
     group's turns, level points and paths, its death's pieces and explosion, and its sounds.
   - Done: class 6317, Veldin's flyer (`EnemyKind::Flyer`, `enemies.ron`'s `flyer`), on the
@@ -875,7 +879,7 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the start (−50, 20 and −62, 28). Seen on Xvfb with the disc
     (`kitdemo-arena-flyers.orin`).
   - Not done for the flyer: its shot hurts for 1, a stand-in (Veldin's pvar is 0, so
-    harmless); its points (placeholders), the shot's sparks and burst, routes, the drop of
+    harmless); the shot's sparks and burst, routes, the drop of
     grunts, level points, the group's alert, the bob and sway, its death's pieces and
     explosion, and its sounds.
   - The beamer walks home on giving up too (`goes_home`, then sequence 1).
@@ -886,7 +890,7 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     points (its spawn's patrol) facing across it and sliding along it toward its prey. One
     flies 5 u up on a 16 u route north-west of the start (x −30 to −14, z 36), facing the
     start. Seen on Xvfb with the disc (`kitdemo-arena-gunboat.orin`).
-  - Not done for the gunboat: its gun's point and turret reach (placeholders), leading
+  - Not done for the gunboat: its turret reach (a placeholder), leading
     the hero in a burst (the kit's heroes carry no velocity), the shot's look and push
     (class 0x1B33: 3 along its way in a burst, 1.5 in a sweep, 0.5 up), the drop-in, the level guard, the hit of 500 it gives itself, its glows, death's
     pieces and explosion, and its sounds.
@@ -899,14 +903,20 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     west of the gunboat's route (−42, 36), facing the start. Seen on Xvfb with the disc
     (`kitdemo-arena-picket.orin`).
   - Not done for the picket: its route and slide (Veldin's has none), its riders, its
-    spawner, its gun's points (placeholders), the shot's look, its death's pieces and
+    spawner, the shot's look, its death's pieces and
     explosion, and its sounds.
   - Done: the gunboat's riders, as the game has them a look only (`RiderModel`,
     `enemy_models.rs`'s `RIDERS`): with the disc, a gunner on its point 1 looping sequence
     5 and grunts on points 2 to 5 looping sequence 0, going with it; a disc test checks
     the points against the trace. Without the disc it carries none.
-  - Next step: the shot's look (class 0x1B33's sparks and bursts) and the gun on its
-    points 0xB and 0xC with the disc, or RE.11's next classes.
+  - Done: the classes' balls and muzzles where their models' points are, measured on the
+    disc (`enemies.md`, "Where the attacks' points are"), held where the point is halfway
+    through rather than moving with it; a disc test checks `enemies.ron` against the
+    models. The beamer's feet are at its sides, so its stomp hurts only a hero beside or
+    under it, and Veldin's beamer's beams, aimed 4 u low from its hands, land short of a
+    hero 5 u or more away.
+  - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
+    RE.11's next classes (0x194C and 0x1B78).
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the

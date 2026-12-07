@@ -28,7 +28,7 @@ pub struct Picket {
     pub turn_degrees: f32,
     /// Its gun pitches down to its prey (+0x2D4) by up to this.
     pub pitch_degrees: f32,
-    /// Where its shots leave, from its feet [placeholder: the game's is its point 0xB].
+    /// Where its shots leave, from its feet: its model's point 0xB, the gun's muzzle.
     pub muzzle_height: f32,
     pub muzzle_ahead: f32,
     pub shot: ShotDef,

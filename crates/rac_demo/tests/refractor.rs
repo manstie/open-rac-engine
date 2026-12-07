@@ -90,9 +90,10 @@ fn run(app: &mut App, hero: Entity, enemy: Entity, ticks: usize) -> Seen {
 
 #[test]
 fn the_refractor_up_takes_the_beamers_beams_and_sends_them_back() {
-    // Veldin's beamer aims 4 u low, so its beams land on the ground just before him; but
-    // their lines cross the sphere.
-    let (mut app, hero, enemy) = yard(6.0, true);
+    // Veldin's beamer aims 4 u low, so its beams land on the ground before him; from its
+    // hands (1.6 u to its sides) 4 u away, their lines cross the sphere, but from 5 u or
+    // more they land short of it.
+    let (mut app, hero, enemy) = yard(4.0, true);
     let seen = run(&mut app, hero, enemy, 600);
     assert!(!seen.hurt);
     // They end at the sphere before him (1.2 round, its middle 0.24 u ahead of him).

@@ -38,8 +38,8 @@ per-second values beside them where the kit will want them.
 - **Veldin's classes with an update** (counts in the image; [data]). Which are enemies
   isn't read beyond those below. The enemies are the classes whose code calls
   `enemy_find_target`: besides 5821, 5860, 6306, 6317, 6577 (0x19B1) and 6836 (0x1AB4),
-  classes 0x194C (3, 0x3A8ED0, no model; flagged by the gunboat's death) and 0x1B78 (27,
-  0x3320A0, no model) [not read]. Each class's update is in the level's table of (class,
+  classes 0x194C (3, 0x3A8ED0, no model: the dropship's pilot, below) and 0x1B78 (27,
+  0x3320A0, no model: the rangers' brains, below, allies). Each class's update is in the level's table of (class,
   update, …) triples (0x2F6A00–0x2F7A00 in the image):
 
   | Class | Count | Update | Note |
@@ -87,6 +87,37 @@ Every enemy read so far is built from the same engine functions:
   of some state) and `enemy_take_hit` (0x44FCD0), which picks the reaction.
 - **Dying:** `moby_killed` (0x4412D0) pays XP and bolts. 0x3154D8 hands the moby to the
   shared death list (0x271BC0, up to 64), which runs the death effect and then a callback.
+
+## Where the attacks' points are [data, UYA NTSC, 2026-12-07]
+
+The hits' balls and the shots leave from points of the models (`moby_point_position`), so
+they move with the animation. Measured on Veldin's models as the kit plays their sequences
+(joints composed from the root, unscaled), in each model's own axes from its origin: ahead,
+left, up. The kit's numbers in `enemies.ron` come from these, and a disc test
+(`openrac`'s `enemy_models.rs`) checks them against the models.
+
+| Class | What | Point (joint) | Sequence, frame | Ahead, left, up |
+|---|---|---|---|---|
+| 0x16BD grunt | swing ball | 1 (18) | 12, frames 6 / 8 / 10 | (−0.07, 0, 0.37) / (0.25, 0, 0.28) / (0.15, 0, 0.28) |
+| 0x16E4 gunner | lunge ball | 0 (57) | 3, frames 2 / 5 / 8 | (0.04, 0, 0.65) / (0.17, −0.02, 0.64) / (−0.01, −0.02, 0.67) |
+| 0x16E4 gunner | the gun's hold | 1 (47) | 16, frame 1 | (1.00, −0.46, 0.67) |
+| 0x1AA2 gun | muzzle | 0 | in the gun's axes | (0.24, −0.54, −0.13); on the gunner at frame 1: (1.49, −0.24, 1.00) |
+| 0x1F02 beamer | stomp ball | 0 (22) | 8, frames 7 / 9.5 / 12 | (−0.49, −0.72, 0.42) / (−0.22, −0.74, 0.49) / (0.04, −0.79, 0.54) |
+| 0x1F02 beamer | stomp ball | 1 (29) | 8, frames 15 / 16.5 | (0.16, 0.78, 0.09) / (0.02, 0.77, 0.06) |
+| 0x1F02 beamer | first beam | 3 (107) | 4, frame 1 | (0.79, 1.61, 2.19) |
+| 0x1F02 beamer | second beam | 2 (108) | 4, frame 31 | (0.90, −1.56, 2.18) |
+| 0x18AD flyer | shots | 0 (103), 1 its mirror | 3, frames 0 / 2 | (0.35, ±1.94, 0.71) / (−0.85, ±1.95, 0.75) |
+| 0x19B1 gunboat | muzzle | 0xB (22) | 0, and at rest | (2.75, 0, −1.10) |
+| 0x19B1 gunboat | pitch's point | 0 (2) | 0 | (1.69, 0, −0.84) |
+| 0x1AB4 picket | muzzle | 0xB | 0, its 18 ticks | from (2.68, 0, −1.10) kicking back to 2.24 ahead and forward again; 2.43 on the whole |
+
+- The grunt's model is scaled by its size (1.25 to 1.5 on Veldin), its points with it.
+- The beamer's feet are at its sides, so its stomp hurts only what stands beside or under
+  it, not what is in front.
+- The beamer's first beam leaves from its left hand, the flyer's first shot from its
+  right (point 1).
+- The kit's flyers and boats have their feet `flight.origin` under the model's origin
+  (the flyer's 1.1, the boats' 1.34), so the boats' muzzles are 0.24 u over their feet.
 
 ## Class 5821, Veldin's grunt [code, data, UYA NTSC, 2026-11-30]
 
@@ -799,3 +830,100 @@ from its point 0xB pushed toward the camera by 0x1DEAA4, along 0xC to 0xB at 35 
   pieces and `moby_killed`, an explosion (2 u), and removal, its riders with it (or, with a
   spawner, back to waiting).
 - **Not read:** why Veldin's has no route (so it only turns to yaw 0), and a trace.
+
+## Class 6476 (0x194C), the dropship's pilot [code, data, UYA NTSC, 2026-12-07; not traced]
+
+No model of its own: it takes a dropship (class 0x1A90: 33 joints, scale 0.3125, three
+sequences of 0, 22 and 122 ticks) from a pool and flies it. It flies the dropship along up
+to four paths, dropping troops at the end of each, then along a last path and away. Its
+update is `dropship_pilot_update` (0x3A8ED0); the names are in `symbols.toml`.
+
+### Numbers on Veldin [data]
+
+Three in the image. All draw from one pool, group 72: four dropships parked at z 100
+(x 335–348, y 431–442), in state 1.
+
+- **The first**, at (400, 276, 90), is in state 0 with no spawner (+0x50 0). It waits for
+  flag 45 (+0xC20). It has one path (+0xC70 121) with stop 17 (+0xC80), then the last path
+  62 (+0xC50). At the stop it drops group 6: two beamers (class 0x18A2), waiting in state
+  0x10.
+- **The other two** wait under a spawner (state 0xFD, +0x50 −2), for flag 23. Neither has
+  cargo of its own (+0xC90 all −1).
+- **Shared numbers:** the target search reaches 50 u (+0xC34). Speed scales are 1.2 on the
+  way in (+0xC64) and 0.8 on the way out (+0xC68). At each stop it waits 60 frames
+  (+0xCB0) before the first drop, 40 between drops (+0xCC0) and 120 after the last
+  (+0xCD0).
+- **No guns:** the burst count (+0xCE0) is 0, so it never fires. Between bursts it would
+  wait 150–180 frames (+0xCE4, +0xCE8).
+
+### How it runs
+
+- **Set-up** (`dropship_pilot_init`, 0x3A96F8):
+  - It draws its bob's phases.
+  - With a spawner (+0x50 > 0), it hands itself to class 0x19E1's interface, as the
+    grunts do.
+  - Otherwise it waits in state 1. With +0xD2E set, it boards at once and holds for 120
+    frames in state 2.
+- **Waiting (state 1):** it goes when `dropship_pilot_triggered` (0x3A9CE8) is true. That is
+  any of these:
+  - a flag is set (+0xC20, +0xC24);
+  - a group is down to +0xD2C members (+0xD28);
+  - a gunboat's death flagged it (+0xD24, `gunboat_die`);
+  - a moby (+0xC28) is dead or gone;
+  - a group (+0xC2C) is all gone.
+- **Boarding:** it takes the first dropship in state 1 from its pool (+0x60) and holds it at
+  +0x64.
+  - Its class's vehicle description (interface 3, 8) goes at +0x68.
+  - The dropship is put in state 2 and given the pilot's health and team.
+  - The dropship's place and facing are the pilot's every frame.
+- **Flying a path (state 3)** (`dropship_pilot_fly`, 0x3AA878):
+  - **Speed:** it eases toward 20 u/s × the scale (`approach_eased`). It gathers speed at
+    5–10 u/s², more when the path ahead lies along its facing (the cosine × 1.3).
+  - **Pitch:** up to 25°.
+  - **Yaw:** eased by `angle_approach` at 200°/s² up to 250°/s.
+  - **Roll:** banks against its turn by up to 45°.
+  - On the last points of a path (+0xCA0: 10 for Veldin's first, else 4), it eases to the
+    stop's facing (the stop's record at 0x1E0180, +0x70 to +0x78).
+  - At the path's end it plays a sound and stops (state 4).
+- **At a stop (state 4):**
+  - It waits +0xCB0 frames.
+  - Then, while a member of the stop's cargo group (+0xC90) is ready
+    (`dropship_cargo_ready`), it drops one at the dropship's next drop point and yaw
+    (`dropship_cargo_drop`, through the cargo class's spawner interface). It waits +0xCC0
+    frames between drops, or +0xCD0 after the last.
+  - Then it flies the next path (`dropship_pilot_next_path`). With none left it takes its
+    last path (state 5), and at that path's end it is gone. It may first count itself in
+    the level's saved bits (+0xC5C).
+- **Bob** (`dropship_pilot_bob`): eased in over a second. It rises and falls 0.3 u (a sine
+  at 150°/s), with small pitch and roll sways of 0.02 to 0.03 rad.
+- **Sub-modes:**
+  - 1: cruising, the vehicle's sequence +0x68.
+  - 2: firing, the sequence +0x6C. Entered when the target is within the turrets' arc and
+    the wait +0xC60 is out (`dropship_turrets_aim`). Its guns fire bursts
+    (`dropship_fire`); the dropship's own guns go through 0x3CCE70.
+  - 3: hit, the sequence +0x70 and its sound, then back to 1.
+- **Hits:** `dropship_pilot_hits` (0x3AB5B0) runs `enemy_take_hit` on the dropship.
+  - A reaction of 2–3 plays sub-mode 3.
+  - 4–5 kills it (`dropship_pilot_die`): `moby_killed`, then the dropship's death through
+    its interface, then `dropship_pilot_release`. The release hands any undropped cargo to
+    the spawner.
+  - Each frame it signs up as a target, and every 8th frame it searches +0xC34.
+
+### Not read yet
+
+- The dropship's own class (0x1A90): its update, its death, its vehicle description
+  (drop points, turrets, guns, exhausts), and its shot (0x3CCE70).
+- The spawner interface (class 0x19E1) that the cargo goes through.
+- What flags 23 and 45 are.
+- A trace.
+
+## Class 7032 (0x1B78), the rangers' brains [code, data, UYA NTSC, 2026-12-07]
+
+No model. Each drives a ranger (class 0x1AE6) through that class's interface (4, 0x9C),
+and is not an enemy. Its update is `ranger_brain_update` (0x3320A0).
+
+- **Data:** 27 in the image, in pairs, threes and a block of ten at z 100. Three hold
+  rangers (pvar +0x50), each at its ranger's place, under a parent of class 0x1B77.
+- **Code:** they sign up as targets on team 1, the heroes' side (`enemy_roster_add`);
+  enemies are team 3.
+- **Not read:** their states (2 to 7 at least), and the rangers themselves.

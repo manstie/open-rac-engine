@@ -432,7 +432,7 @@ fn the_beamer_walks_up_winds_up_and_casts_a_beam_from_each_hand() {
 }
 
 #[test]
-fn the_beamer_hurts_what_it_walks_into_once_a_step() {
+fn the_beamer_hurts_what_is_at_its_feet_once_a_step() {
     let (mut def, mut rules) = beamer();
     rules.gun = None;
     def.attack = Attack::Grunt(rules);
@@ -440,17 +440,26 @@ fn the_beamer_hurts_what_it_walks_into_once_a_step() {
     let world = open();
     let mut rng = SimRng::default();
     let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
-    let heroes = [hero(0.0, -8.0)];
+    let mut heroes = [hero(0.0, -8.0)];
     let mut hits = Vec::new();
     for t in 0..600 {
+        // Its feet are at its sides: once it gives chase, the hero stands among them.
+        if enemy
+            .grunt
+            .as_ref()
+            .is_some_and(|mind| mind.state == GruntState::Chase)
+        {
+            heroes[0].position = enemy.position;
+        }
         let outcome = tick(&mut enemy, &def, &heroes, &world, &mut rng);
         hits.extend(outcome.hits.iter().map(|hit| (t, hit.damage)));
     }
     assert!(hits.len() >= 4, "{hits:?}");
     assert!(hits.iter().all(|&(_, damage)| damage == stomp.hit.damage));
-    // At most one hit each ball's turn: two in a time round its walk.
+    // At most one hit each ball's turn: two in a time round its walk. The first can come
+    // late in its ball's turn, when the hero came.
     let round = rules.sequences.length(stomp.sequence) as usize;
-    for window in hits.windows(3) {
+    for window in hits[1..].windows(3) {
         assert!(window[2].0 - window[0].0 >= round - 1, "{hits:?}");
     }
 }

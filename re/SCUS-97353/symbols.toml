@@ -7466,3 +7466,116 @@ address = 0x00477330
 kind = "function"
 confidence = "medium"
 note = "With the Nano-pak owned, scales a HUD element (0x90008) by nano_pak_stored / nano_pak_size."
+
+
+[[symbol]]
+name = "dropship_pilot_update"
+address = 0x003A8ED0
+kind = "function"
+confidence = "medium"
+note = "Class 0x194C's update (no model): flies a dropship (a class 0x1A90 it takes from its pool group, pvar +0x60, held at +0x64) along up to four paths (+0xC70), dropping a group's members (+0xC90) at the end of each, then a last path (+0xC50) and away. States 1 waiting, 2 holding, 3 flying, 4 at a stop, 5 leaving."
+
+[[symbol]]
+name = "dropship_pilot_init"
+address = 0x003A96F8
+kind = "function"
+confidence = "medium"
+note = "Class 0x194C's set-up: without stops faces its last path's start; draws its bob's phases, then with a spawner (+0x50 > 0) hands itself to class 0x19E1's interface; else state 1, or with +0xD2E boards at once and holds 120 frames (state 2)."
+
+[[symbol]]
+name = "dropship_pilot_triggered"
+address = 0x003A9CE8
+kind = "function"
+confidence = "medium"
+note = "True when a waiting dropship pilot should go: a flag (+0xC20, +0xC24), a group down to +0xD2C members (+0xD28), flagged by a gunboat's death (+0xD24), a moby (+0xC28) dead or gone, or a group (+0xC2C) all gone."
+
+[[symbol]]
+name = "dropship_pilot_take_body"
+address = 0x003A9630
+kind = "function"
+confidence = "medium"
+note = "Takes the first member of the pilot's pool group (+0x60) in state 1 as its dropship (dropship_pilot_board)."
+
+[[symbol]]
+name = "dropship_pilot_board"
+address = 0x003A9428
+kind = "function"
+confidence = "medium"
+note = "(pilot, pvars, body): holds the body at +0x64, its class's vehicle description (interface 3, 8) at +0x68, sets the body's state 2, health and team, and averages its drop points (+0xD90)."
+
+[[symbol]]
+name = "dropship_pilot_next_path"
+address = 0x003AA008
+kind = "function"
+confidence = "medium"
+note = "The next of the pilot's paths with a stop (+0xC80), state 3 at speed scale +0xC64; none left: its last path (+0xC50, scale +0xC68) and state 5, counting it in the level's saved bits if +0xC5C."
+
+[[symbol]]
+name = "dropship_pilot_fly"
+address = 0x003AA878
+kind = "function"
+confidence = "medium"
+note = "Moves the pilot along its path: speed eased toward 20 u/s x the scale, pitch held to 25 degrees, yaw and a roll from the turn eased by angle_approach; at a stop eases to the stop's facing. Returns 2 on arriving."
+
+[[symbol]]
+name = "dropship_pilot_bob"
+address = 0x003A9E48
+kind = "function"
+confidence = "medium"
+note = "The dropship's bob, eased in over a second: 0.3 u up and down at 150 degrees/s, and small pitch and roll sways (0.02 to 0.03 rad)."
+
+[[symbol]]
+name = "dropship_pilot_hits"
+address = 0x003AB5B0
+kind = "function"
+confidence = "medium"
+note = "The body's hits (enemy_take_hit on +0x64): a reaction 2-3 plays sub-mode 3, 4-5 kills it (dropship_pilot_die); signs up as a target, and every 8th frame searches +0xC34 (50 u on Veldin)."
+
+[[symbol]]
+name = "dropship_pilot_die"
+address = 0x003AB550
+kind = "function"
+confidence = "medium"
+note = "moby_killed, the body's death through its interface, then dropship_pilot_release."
+
+[[symbol]]
+name = "dropship_pilot_release"
+address = 0x003AB348
+kind = "function"
+confidence = "medium"
+note = "(pilot, gone): lets the body go, hands the undropped cargo to class 0x19E1's interface, and with a spawner hands itself back; else removes itself."
+
+[[symbol]]
+name = "dropship_cargo_ready"
+address = 0x003AC2E0
+kind = "function"
+confidence = "medium"
+note = "The next member of the stop's cargo group (+0xC90) ready to drop, asked through its class's spawner interface (2, 0xC), or 0."
+
+[[symbol]]
+name = "dropship_cargo_drop"
+address = 0x003AC458
+kind = "function"
+confidence = "medium"
+note = "Drops a cargo moby at the body's next drop point (vehicle +0x38, 0x30 each, cycling over +0x34) and its yaw, through the cargo's spawner interface."
+
+[[symbol]]
+name = "dropship_fire"
+address = 0x003ABC90
+kind = "function"
+confidence = "medium"
+note = "In sub-mode 2, the body's guns (vehicle +0x10, +0x14) fire: class 0x1A90's by 0x3CCE70, others by 0x3039E8; bursts of +0xCE0 shots, then a wait of +0xCE4 to +0xCE8 frames."
+
+[[symbol]]
+name = "dropship_turrets_aim"
+address = 0x003AB888
+kind = "function"
+confidence = "medium"
+note = "Turns the body's turret joints (vehicle +0x08, +0x0C) to its target, and enters sub-mode 2 (firing) when it is within the arc (vehicle +0x20) and the wait +0xC60 is out; with no bursts (+0xCE0 0) they stay still."
+
+[[symbol]]
+name = "ranger_brain_update"
+address = 0x003320A0
+kind = "function"
+confidence = "medium"
+note = "Class 0x1B78's update (no model): drives a ranger (class 0x1AE6, the moby at pvar +0x50) through its class's interface (4, 0x9C), under a parent of class 0x1B77; signs it up as a target on team 1."

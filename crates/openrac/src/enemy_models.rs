@@ -199,6 +199,7 @@ mod tests {
     use super::*;
     use crate::discs;
     use crate::hero_anims::{self, to_bevy};
+    use rac_rig::SequencePlayer;
 
     #[test]
     #[ignore = "needs game discs"]
@@ -228,5 +229,197 @@ mod tests {
             let turned = rotation.angle_between(Quat::IDENTITY).to_degrees();
             assert!(turned < 5.0, "point {point} is turned {turned}°");
         }
+    }
+
+    /// Each joint's place from the model's origin in `pose`.
+    fn world(moby: &MobySkeleton, pose: Option<&rac_rig::Sample>) -> Vec<Transform> {
+        let mut out: Vec<Transform> = Vec::new();
+        for (joint, parent) in moby.parents.iter().enumerate() {
+            let local = moby.local(pose, joint);
+            out.push(match parent {
+                Some(parent) => out[*parent].mul_transform(local),
+                None => local,
+            });
+        }
+        out
+    }
+
+    /// From Bevy's axes to the kit's numbers for a point: ahead, to the right, up.
+    fn ahead_right_up(b: Vec3) -> Vec3 {
+        Vec3::new(-b.z, b.x, b.y)
+    }
+
+    /// A model's point through one round of a sequence, a tick at a time: the frame, and
+    /// where the point is from the model's origin.
+    fn through(
+        core: &Core,
+        assets: &mut Assets<SkinnedMeshInverseBindposes>,
+        class: u32,
+        point: usize,
+        sequence: u8,
+    ) -> Vec<(f32, Transform)> {
+        let model = core.moby_class(class).expect("the class");
+        let joint = model.points[point].expect("the point");
+        let parents = model.joints.iter().map(|joint| joint.parent).collect();
+        let moby = MobySkeleton::new(parents, &binds(&model), part_clips(&model), assets);
+        let ticks = moby
+            .clips
+            .get(&sequence)
+            .expect("the sequence")
+            .cycle()
+            .ceil() as usize;
+        let mut player = SequencePlayer::new(sequence);
+        (0..ticks)
+            .map(|_| {
+                let pose = player.pose(&moby.clips);
+                let at = (
+                    player.frame(&moby.clips),
+                    world(&moby, pose.as_ref())[joint],
+                );
+                player.tick(&moby.clips);
+                at
+            })
+            .collect()
+    }
+
+    /// Where the point is at `frame`: at the first tick on or past it.
+    fn at_frame(round: &[(f32, Transform)], frame: f32) -> Transform {
+        let (reached, at) = round
+            .iter()
+            .find(|(reached, _)| *reached >= frame)
+            .expect("the frame");
+        assert!(
+            reached - frame < 0.6,
+            "it reaches frame {reached}, not {frame}"
+        );
+        *at
+    }
+
+    #[test]
+    #[ignore = "needs game discs"]
+    fn the_points_in_enemies_ron_are_where_the_models_put_them() {
+        use rac_demo::enemy::def::{Attack, Bestiary, ENEMIES_RON};
+
+        let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
+        let (_, mut disc) =
+            discs::find(std::path::Path::new(&folder), discs::Release::UyaNtsc).expect("the disc");
+        let core = Core::read_uya(&mut disc, hero_anims::LEVEL).expect("Veldin");
+        let bestiary = Bestiary::from_ron(ENEMIES_RON).expect("enemies.ron");
+        let rules = |kind| match &bestiary.get(kind).attack {
+            Attack::Grunt(rules) => *rules,
+            _ => panic!("{kind:?} is a UYA class"),
+        };
+        let mut assets = Assets::<SkinnedMeshInverseBindposes>::default();
+        let mut point = |class, index, sequence, frame| {
+            at_frame(&through(&core, &mut assets, class, index, sequence), frame)
+        };
+        let check = |name: &str, at: Vec3, kit: Vec3, near: f32| {
+            let at = ahead_right_up(at);
+            assert!(
+                at.distance(kit) < near,
+                "{name}: the model's {at}, the kit's {kit}"
+            );
+        };
+
+        let grunt = rules(EnemyKind::Grunt);
+        let at = point(0x16BD, 1, 12, 8.0).translation;
+        check(
+            "the grunt's swing",
+            at,
+            Vec3::new(grunt.swing.ahead, 0.0, grunt.swing.height),
+            0.05,
+        );
+
+        let gunner = rules(EnemyKind::Gunner);
+        let at = point(0x16E4, 0, 3, 5.0).translation;
+        check(
+            "the gunner's lunge",
+            at,
+            Vec3::new(gunner.swing.ahead, 0.0, gunner.swing.height),
+            0.05,
+        );
+        let gun = gunner.gun.expect("its gun");
+        let held = point(0x16E4, 1, 16, 1.0);
+        let model = core.moby_class(0x1AA2).expect("the gun");
+        let muzzle =
+            binds(&model)[model.points[0].expect("its muzzle")].transform_point3(Vec3::ZERO);
+        let kit = Vec3::new(gun.muzzle_ahead, gun.muzzle_across, gun.muzzle_height);
+        check(
+            "the gunner's muzzle",
+            held.transform_point(muzzle),
+            kit,
+            0.05,
+        );
+
+        let beamer = rules(EnemyKind::Beamer);
+        let stomp = beamer.stomp.expect("its stomp");
+        for (ball, (index, frame)) in stomp.balls.iter().zip([(0, 9.5), (1, 16.5)]) {
+            let kit = Vec3::new(ball.ahead, ball.across, ball.height);
+            check(
+                "a beamer's foot",
+                point(0x1F02, index, 8, frame).translation,
+                kit,
+                0.1,
+            );
+        }
+        let gun = beamer.gun.expect("its beams");
+        // The first from its point 3 at its left, the other from its point 2 at its right.
+        for (index, frame, side) in [(3, 1.0, 1.0), (2, 31.0, -1.0)] {
+            let kit = Vec3::new(
+                gun.muzzle_ahead,
+                gun.muzzle_across * side,
+                gun.muzzle_height,
+            );
+            check(
+                "a beamer's hand",
+                point(0x1F02, index, 4, frame).translation,
+                kit,
+                0.1,
+            );
+        }
+
+        // The flyers' and boats' feet are `flight.origin` under their origins.
+        let flyer = rules(EnemyKind::Flyer);
+        let (gun, origin) = (
+            flyer.gun.expect("its gun"),
+            flyer.flight.expect("it flies").origin,
+        );
+        for (index, side) in [(1, 1.0), (0, -1.0)] {
+            let kit = Vec3::new(
+                gun.muzzle_ahead,
+                gun.muzzle_across * side,
+                gun.muzzle_height - origin,
+            );
+            check(
+                "a flyer's gun",
+                point(0x18AD, index, 3, 0.0).translation,
+                kit,
+                0.05,
+            );
+        }
+        let gunboat = rules(EnemyKind::Gunboat);
+        let (gun, origin) = (
+            gunboat.turret.expect("its gun"),
+            gunboat.flight.expect("it flies").origin,
+        );
+        let kit = Vec3::new(gun.muzzle_ahead, 0.0, gun.muzzle_height - origin);
+        check(
+            "the gunboat's muzzle",
+            point(0x19B1, 0xB, 0, 0.0).translation,
+            kit,
+            0.05,
+        );
+        // The picket's gun kicks back and comes forward again through each round of its
+        // sequence, and its shots leave at any time in it; the kit's is where it is on the
+        // whole.
+        let picket = rules(EnemyKind::Picket);
+        let (gun, origin) = (
+            picket.picket.expect("its gun"),
+            picket.flight.expect("it flies").origin,
+        );
+        let round = through(&core, &mut assets, 0x1AB4, 0xB, 0);
+        let mean = round.iter().map(|(_, at)| at.translation).sum::<Vec3>() / round.len() as f32;
+        let kit = Vec3::new(gun.muzzle_ahead, 0.0, gun.muzzle_height - origin);
+        check("the picket's muzzle", mean, kit, 0.05);
     }
 }

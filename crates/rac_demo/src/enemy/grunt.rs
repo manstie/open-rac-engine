@@ -143,8 +143,9 @@ pub struct Swing {
     pub face_degrees: f32,
     /// The ticks of the swing's sequence, after its blend, through which its ball hits.
     pub hit_ticks: (u32, u32),
-    /// The ball: its radius, and where it is from the feet [placeholder: the game puts it
-    /// on the model's point 1, not read].
+    /// The ball: its radius, and where it is from the feet at size 1: the game's is on a
+    /// point of its model (the grunt's 1, the gunner's 0), which moves through the swing;
+    /// the kit's stays where the point is halfway through.
     pub radius: f32,
     pub ahead: f32,
     pub height: f32,
@@ -161,12 +162,30 @@ pub struct Stomp {
     pub sequence: u8,
     /// The ticks of the sequence through which each ball hurts, once each time round.
     pub ticks: [(u32, u32); 2],
-    /// The balls: their radius, and where they are from the feet [placeholder: the game's
-    /// are the model's points 0 and 1].
+    /// The balls: their radius, and where each is from the feet at size 1: the game's are
+    /// on its model's points 0 and 1, moving with its feet; the kit's stay where the points
+    /// are halfway through.
     pub radius: f32,
-    pub ahead: f32,
-    pub height: f32,
+    pub balls: [Point; 2],
     pub hit: HeroHit,
+}
+
+/// A place on its body from its feet, along its facing, to its right and up.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    pub ahead: f32,
+    #[serde(default)]
+    pub across: f32,
+    pub height: f32,
+}
+
+impl Point {
+    /// Where it is on `enemy`, its model scaled by `size`.
+    fn on(&self, enemy: &EnemyMotion, size: f32) -> Vec3 {
+        let ahead = enemy.facing();
+        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+        enemy.position + (ahead * self.ahead + right * self.across + Vec3::Y * self.height) * size
+    }
 }
 
 /// A move through some of a sequence's ticks (after its blend): along its facing at
@@ -223,9 +242,10 @@ pub struct Gun {
     /// Hovering after it (the flyer's state 0xD).
     #[serde(default)]
     pub hover: Option<Hover>,
-    /// Where the shot leaves, from its feet: the first at its right, the other at its left
-    /// [placeholder: the game's are the gun's point 0, on the gunner's point 1, and the
-    /// beamer's points 3 and 2].
+    /// Where the shot leaves, from its feet (its classes are all size 1): the first to its
+    /// right by `muzzle_across`, the other to its left. The game's are points of its model
+    /// as the shot leaves: the gun's point 0 (on the gunner's point 1), the beamer's points
+    /// 3 and 2, the flyer's 1 and 0.
     pub muzzle_height: f32,
     pub muzzle_ahead: f32,
     #[serde(default)]
@@ -939,7 +959,12 @@ fn act(
                 && (rules.swing.hit_ticks.0..=rules.swing.hit_ticks.1).contains(&ticks)
             {
                 let swing = &rules.swing;
-                let ball = enemy.position + enemy.facing() * swing.ahead + Vec3::Y * swing.height;
+                let point = Point {
+                    ahead: swing.ahead,
+                    across: 0.0,
+                    height: swing.height,
+                };
+                let ball = point.on(enemy, mind.size);
                 strike(enemy, ball, swing.radius, &swing.hit, around, outcome);
             }
             if ended {
@@ -1265,13 +1290,13 @@ fn stomp(
     let Some(ticks) = mind.ticks_in_sequence() else {
         return;
     };
-    for &(from, to) in &stomp.ticks {
+    for (&(from, to), point) in stomp.ticks.iter().zip(&stomp.balls) {
         if ticks == from && mind.part == 0.0 {
             enemy.hit_players = 0;
             enemy.hit_foe = false;
         }
         if (from..=to).contains(&ticks) {
-            let ball = enemy.position + enemy.facing() * stomp.ahead + Vec3::Y * stomp.height;
+            let ball = point.on(enemy, mind.size);
             strike(enemy, ball, stomp.radius, &stomp.hit, around, outcome);
         }
     }
