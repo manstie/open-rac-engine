@@ -304,6 +304,9 @@ pub struct Abilities {
     /// checks the item, only that Clank is with him (`hero-controller.md`, "The fast swim
     /// needs Clank, not the Hydro-Pack").
     pub hydro_pack: bool,
+    /// The Bolt Grabber V2 (UYA's item 0x07): pickups reach him from farther
+    /// (`rac_combat::pickups`, `PickupTuning::grabber_reach`).
+    pub bolt_grabber: bool,
 }
 
 impl Abilities {
@@ -314,6 +317,7 @@ impl Abilities {
         hypershot: true,
         gravity_boots: true,
         hydro_pack: true,
+        bolt_grabber: true,
     };
     pub const NONE: Abilities = Abilities {
         heli_pack: false,
@@ -322,6 +326,7 @@ impl Abilities {
         hypershot: false,
         gravity_boots: false,
         hydro_pack: false,
+        bolt_grabber: false,
     };
 }
 

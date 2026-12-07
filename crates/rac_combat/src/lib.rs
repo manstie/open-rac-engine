@@ -179,6 +179,7 @@ impl Plugin for CombatPlugin {
                     pickups::crates::break_crates,
                     pickups::move_pickups,
                     pickups::nanotech::move_orbs,
+                    pickups::nanotech::spend_nano_paks,
                     pickups::vendor::run_vendors,
                 )
                     .chain()
@@ -206,6 +207,7 @@ fn register_rollback(app: &mut App) {
         .roll_back_component::<Vendor>()
         .roll_back_component::<Pickup>()
         .roll_back_component::<pickups::NanotechOrbs>()
+        .roll_back_component::<pickups::NanoPak>()
         .roll_back_component::<pickups::Fuse>()
         .roll_back_component::<pickups::Blast>()
         .roll_back_resource::<Burns>()

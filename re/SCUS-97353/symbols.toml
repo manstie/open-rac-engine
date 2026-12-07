@@ -7435,3 +7435,34 @@ address = 0x00367D38
 kind = "function"
 confidence = "medium"
 note = "The Refractor's draw callback: ring fans round the sphere, its beam (0x409448, parameters 0x2B38F0), billboards at the beam's end, the caught beams (0x3679D0)."
+
+# 2026-12-07, the Nano-pak and the Bolt Grabber V2 (PLAN.md P1.24), read on the Veldin
+# image.
+
+[[symbol]]
+name = "nano_pak_stored"
+address = 0x001427B3
+kind = "data"
+confidence = "high"
+note = "Byte: the Nano-pak's reserve of health. Filled by nanotech_holder_update at full health while item 0x20 is owned; spent by xp_level_check at a tenth of his most health or below."
+
+[[symbol]]
+name = "nano_pak_size"
+address = 0x001427B4
+kind = "data"
+confidence = "high"
+note = "Byte: the most nano_pak_stored holds; 30, set at each level's start (0x4C4D18)."
+
+[[symbol]]
+name = "nano_pak_pickup_update"
+address = 0x003DD1A0
+kind = "function"
+confidence = "medium"
+note = "A level moby that gives item 0x20 (the Nano-pak) when the hero comes within a radius (0x1DF588), with message 0xAF7, then waits for help line 0x1627 and goes."
+
+[[symbol]]
+name = "hud_nano_pak_bar"
+address = 0x00477330
+kind = "function"
+confidence = "medium"
+note = "With the Nano-pak owned, scales a HUD element (0x90008) by nano_pak_stored / nano_pak_size."

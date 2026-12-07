@@ -24,7 +24,7 @@ mod spectator;
 mod sync;
 
 use bevy::prelude::*;
-use rac_combat::pickups::{Blast, Fuse, NanotechOrbs};
+use rac_combat::pickups::{Blast, Fuse, NanoPak, NanotechOrbs};
 use rac_combat::{
     Armory, CombatPlugin, Crate, CrateKind, Destroyed, HitReaction, Hitpoints, KillXp, Pushable,
     Vendor, target_bundle,
@@ -614,6 +614,7 @@ pub fn spawn_demo(
             hero_bundle(player, spawn, 0.0, RESPAWN_BELOW, &tuning.0),
             demo_arsenal(&armory, *gun_level),
             Bolts::default(),
+            NanoPak::default(),
             // The rig dresses him in the chosen model, in his player's colours.
             RigLook::for_player(player),
             Visibility::default(),

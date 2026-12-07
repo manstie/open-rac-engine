@@ -18,6 +18,9 @@
     // Bolt Grabber V2, from his feet [code].
     reach: 8.7,
     reach_height: 3.0,
+    // With the Bolt Grabber V2 (item 0x07 owned) [code].
+    grabber_reach: 17.0,
+    grabber_reach_height: 4.5,
     magnet_delay_ticks: 24, // long enough to see them land
     fly_speed: 4.0,
     fly_accel: 60.0,
@@ -64,6 +67,10 @@
         life: 300,
         ring: 0.3,
         spin: 3.0,
+        // The Nano-pak: 30 set at each level's start (0x4C4D18), spent at a tenth of his
+        // most health or below (`xp_level_check`) [code].
+        reserve: 30,
+        reserve_below: 0.1,
     ),
     // The explosive crate (`crate_update`) [code]: touched, it goes off in 179 frames,
     // hit in 5-14 (a random 5 to 15, cut), set off by a blast in 1. Its blast grows over 20

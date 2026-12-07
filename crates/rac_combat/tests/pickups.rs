@@ -6,8 +6,8 @@
 
 use bevy::{ecs::message::Messages, prelude::*, time::TimeUpdateStrategy};
 use rac_combat::pickups::{
-    Blast, BoltBank, BoltMultiplier, Fuse, NanotechOrbs, OpenMenu, PickupMotion, PickupSound,
-    PickupSoundKind, PickupTuning, Row, Stage,
+    Blast, BoltBank, BoltMultiplier, Fuse, NanoPak, NanotechOrbs, OpenMenu, PickupMotion,
+    PickupSound, PickupSoundKind, PickupTuning, Row, Stage,
 };
 use rac_combat::{
     Armory, Arsenal, Bolts, CombatPlugin, Crate, CrateKind, Destroyed, Pickup, PickupKind, Vendor,
@@ -528,6 +528,31 @@ fn a_broken_nanotech_crate_heals_a_hurt_hero_near_it_a_fifth_and_waits_for_a_ful
     ticks(&mut app, 90);
     assert_eq!(health(&app, hero), most - 5 + most / 5);
     assert_eq!(orbs(&mut app), 0);
+}
+
+#[test]
+fn with_the_nano_pak_a_full_hero_stores_the_nanotech_and_it_heals_him_when_low() {
+    let mut app = app();
+    let hero = hero(&mut app, 0, Vec3::ZERO, 10, 0);
+    app.world_mut().entity_mut(hero).insert(NanoPak::default());
+    let target = crate_at(&mut app, CrateKind::Nanotech, Vec3::new(0.0, 0.45, -4.0));
+    app.update(); // Starts the clock.
+    break_crate(&mut app, target);
+    ticks(&mut app, 120);
+    // He was full: the orbs came to him all the same and went into his reserve.
+    let most = health(&app, hero);
+    let stored = |app: &App| app.world().get::<NanoPak>(hero).unwrap().stored;
+    assert_eq!(health(&app, hero), most);
+    assert_eq!(stored(&app), most / 5);
+    // Down to a tenth of his most, the reserve heals him at once, as much as it holds.
+    let low = most / 10;
+    app.world_mut().get_mut::<Health>(hero).unwrap().current = low + 1;
+    ticks(&mut app, 2);
+    assert_eq!(health(&app, hero), low + 1, "not above a tenth");
+    app.world_mut().get_mut::<Health>(hero).unwrap().current = low;
+    ticks(&mut app, 1);
+    assert_eq!(health(&app, hero), (low + most / 5).min(most));
+    assert_eq!(stored(&app), 0);
 }
 
 #[test]

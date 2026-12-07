@@ -42,7 +42,7 @@ use crate::weapons::{Armory, Arsenal, Hand, WeaponId};
 
 pub use crates::{Crate, CrateDebris, CrateKind, CrateTable, capped_coins, kill_coins};
 pub use explosive::{Blast, CrateBlast, ExplosiveTuning, Fuse};
-pub use nanotech::{NanotechOrbs, NanotechTuning, Orb, OrbCluster};
+pub use nanotech::{NanoPak, NanotechOrbs, NanotechTuning, Orb, OrbCluster};
 pub use vendor::{
     OpenMenu, Row, Said, Stage, Vendor, VendorKind, VendorMenu, VendorShop, VendorSound,
     VendorTuning,
@@ -70,6 +70,9 @@ pub struct PickupTuning {
     /// his feet.
     pub reach: f32,
     pub reach_height: f32,
+    /// The same with the Bolt Grabber V2 (`Abilities::bolt_grabber`).
+    pub grabber_reach: f32,
+    pub grabber_reach_height: f32,
     /// Bolts and nanotech: ticks after they pop out before they fly to a hero in reach.
     /// They fly at `fly_speed`, gaining `fly_accel` u/s², and are his within
     /// `collect_radius` of his middle.
@@ -375,6 +378,8 @@ pub struct Collector {
     pub alive: bool,
     /// He keeps bolts (he has [`Bolts`]).
     pub keeps_bolts: bool,
+    /// He has the Bolt Grabber V2, so pickups reach him from farther.
+    pub grabber: bool,
     /// The guns he owns, and the rounds each has room for ([`ammo_room`]); a gun not
     /// listed in `ammo_room` takes none.
     pub guns: Vec<WeaponId>,
@@ -401,9 +406,13 @@ impl Collector {
 
     /// Whether `at` is within his reach.
     pub fn reaches(&self, at: Vec3, tuning: &PickupTuning) -> bool {
+        let (reach, height) = if self.grabber {
+            (tuning.grabber_reach, tuning.grabber_reach_height)
+        } else {
+            (tuning.reach, tuning.reach_height)
+        };
         let across = Vec2::new(at.x - self.feet.x, at.z - self.feet.z);
-        across.length_squared() < tuning.reach * tuning.reach
-            && (at.y - self.feet.y).abs() < tuning.reach_height
+        across.length_squared() < reach * reach && (at.y - self.feet.y).abs() < height
     }
 }
 
@@ -702,6 +711,7 @@ pub fn move_pickups(
             moved: hero_body.0.velocity * TICK,
             alive: hero_body.0.state != HeroState::Dead,
             keeps_bolts: bolts.is_some(),
+            grabber: hero_body.0.abilities.bolt_grabber,
             guns: arsenal.as_ref().map_or_else(Vec::new, |arsenal| {
                 arsenal.guns.iter().map(|gun| gun.weapon).collect()
             }),
@@ -806,6 +816,7 @@ mod tests {
             moved: Vec3::ZERO,
             alive: true,
             keeps_bolts: true,
+            grabber: false,
             guns: room.iter().map(|(gun, _)| *gun).collect(),
             ammo_room: room.to_vec(),
         }
@@ -882,13 +893,22 @@ mod tests {
     }
 
     #[test]
-    fn a_hero_reaches_8_7_across_and_3_up_or_down_from_his_feet() {
+    fn a_hero_reaches_8_7_across_and_3_up_or_down_or_17_and_4_5_with_the_grabber() {
         let tuning = PickupTuning::default();
         let hero = hero(0, 0.0, 0.0, &[]);
         assert!(hero.reaches(Vec3::new(8.6, 2.9, 0.0), &tuning));
         assert!(hero.reaches(Vec3::new(6.0, -2.9, 6.0), &tuning));
         assert!(!hero.reaches(Vec3::new(6.2, 0.0, 6.2), &tuning));
         assert!(!hero.reaches(Vec3::new(0.0, 3.1, 0.0), &tuning));
+        // The Bolt Grabber V2's 17 u across and 4.5 up or down.
+        let hero = Collector {
+            grabber: true,
+            ..hero
+        };
+        assert!(hero.reaches(Vec3::new(16.9, 4.4, 0.0), &tuning));
+        assert!(hero.reaches(Vec3::new(12.0, -4.4, 12.0), &tuning));
+        assert!(!hero.reaches(Vec3::new(12.1, 0.0, 12.1), &tuning));
+        assert!(!hero.reaches(Vec3::new(0.0, 4.6, 0.0), &tuning));
     }
 
     #[test]

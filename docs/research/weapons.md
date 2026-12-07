@@ -221,8 +221,15 @@ Read in Ghidra on the Veldin image; names in `symbols.toml`. Nothing here is tra
   Shock Blaster 4 and 5, N60 Storm 15 and 2, Annihilator 2 and 20, Flux Rifle 1 and 50
   (never from crates), Nitro Launcher 1 and 50, Lava Gun 15 and 3 (1 at V1). The kit's
   maximum ammo matches all 48 rows.
-- Also seen [code, low confidence]: the wrench moby in its state 10 sweeps up bolts and
-  ammo within 2.7 u (`wrench_pickup_sweep`, 0x337E58).
+- Also seen [code, low confidence]: the wrench moby in its state 10, thrown, sweeps up
+  bolts and ammo within 2.7 u of itself (`wrench_pickup_sweep`, 0x337E58), or 10 u with
+  item 0x1A owned (0x142CBA). Item 0x1A's row shares the Bolt Grabber V2's class (0x1E3A)
+  and has no name of its own [data].
+- **The Bolt Grabber V2** [code, UYA NTSC, 2026-12-07]: what it does is the larger
+  `pickup_radius` and `pickup_height` above. `hero_timers_update` (0x4FAA68) sets them
+  every 4 frames from item 7's owned byte (0x142CA7): 17.0 and 4.5 with it, 8.7 and 3.0
+  without. A hero flag (0x1A71C4 set to 1, not read further) makes them 2.125 and 1.25
+  instead. In the kit: `Abilities::bolt_grabber`, with the pickups' `grabber_reach`.
 
 ### Their sounds [code, data, UYA NTSC, 2026-10-30]
 
@@ -2714,6 +2721,52 @@ in both); its state lives in globals from 0x1E1BE0. Not seen on screen.
   by the damage ball rather than its shape; the challenge-mode scaling, level 0xB's reach,
   the beam puzzle (classes 0x1860, 0x11C1) and the caught beams' rings aren't built; the
   sphere is drawn as a glowing ball, not the game's ring fans.
+
+### The Hacker (item 0x14) [code, data, UYA NTSC, 2026-12-07]
+
+- Its row: hand slot, held in one hand (+0x18 = 1), class 0x1ADF, icon 0xEA81.
+- That class's update (0x3C7568) only shows the moby, or hides it, by `game_mode` 2 (or
+  0x1D6690 = 2) (0x4B6C68), which many classes ask.
+- In our Veldin, Aquatos sewers and Florana images, the one reader of its owned byte
+  (0x142CB4) is the pause menu's item page (0x488878 on Veldin), which picks the icons
+  to show. Its puzzle starts from hacking ports in levels not imported yet.
+
+### The Map-O-Matic, Tyhrra-Guise and Warp Pad [code, data, UYA NTSC, 2026-12-07]
+
+Read on the Veldin and Aquatos sewers images: what reads each one's owned byte there.
+- **The Map-O-Matic (item 5; 0x142CA5)** works only on the map screen:
+  - The pause map (0x42B180, 0x48BC68) loads its picture by map number + 0x100 when it is
+    owned, another picture of the same level, not read.
+  - On level 13 (Holostar Studios), 0x42D8E8 adds three marks to the map, each once
+    (flags 0x1427C9–0x1427CB) and each unless its own flag is set.
+  - `hero_spawn_item_mobys` also reads it.
+- **The Tyhrra-Guise (item 0x1E; 0x142CBE)**: a hand item (one hand, class 0x1D7E). A
+  reward giver (0x329D10) gives it on level 7 (Annihilation Nation) with message 0xAF0.
+  Besides that, only `hero_spawn_item_mobys` and the item mobys' update (0x4AE980) read
+  it. What it does is in the levels it is used in, not imported.
+- **The Warp Pad (item 0x1F; 0x142CBF)**: a hand item with no hold (class 0x1676).
+  Nothing in either image reads its owned byte.
+
+### The Nano-pak (item 0x20) [code, UYA NTSC, 2026-12-07]
+
+A reserve of health. Read on the Veldin image (`nanotech_holder_update`,
+`xp_level_check`); not traced.
+- **The reserve:** `nano_pak_stored` (0x1427B3), up to `nano_pak_size` (0x1427B4),
+  which each level's start sets to 30 (0x4C4D18).
+- **Filling:** a nanotech crate's orbs, which wait for a hero with room, also come out to
+  a hero at full health who owns the Nano-pak (0x142CC0) while the reserve has room. What
+  they heal then goes into the reserve instead, capped at its size; below full health
+  they heal him as usual, and what overflows his most is lost.
+- **Spending** (`xp_level_check`, 15 frames in 16): with his health at or below a tenth of
+  his most (rounded down) and anything stored, he gets as much as it holds and he lacks
+  at once. Forty pairs of sparkles burst round his middle, and the HUD is told (0x477C20).
+- **The HUD** (0x477C28, 0x477330) swaps the health meter's art while it is owned and
+  draws the reserve's share as a bar.
+- **Getting it:** a moby in the level (update 0x3DD1A0) gives it within a radius of him,
+  with message 0xAF7, then waits for a help line (0x1627).
+- In the kit: `NanoPak` on a hero, the tuning's `reserve` and `reserve_below`
+  (`rac_combat::pickups::nanotech`). Not built: the bursts, the HUD's bar and the item's
+  moby; the 1-frame-in-16 skip.
 
 ### Gun aim assist (0x44D930, 0x44CF68) [code, UYA NTSC, 2026-10-16]
 

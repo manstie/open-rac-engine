@@ -3173,6 +3173,16 @@ The kit gates these with per-hero ability flags (PLAN.md section 5, 2026-10-12).
   - What item 4 does is look: in the water the back slot holds it, the Hydro-Pack moby
     on his back in place of the heli-pack ([`moby-format.md`](moby-format.md), "The
     Hydro-Pack in the water").
+- **The Levitator (item 8) does nothing in UYA** [code and data, UYA NTSC, 2026-12-07]:
+  - Its row makes it a back item (slot 3, matrix slot 5) of class 0x96C. No level places
+    that class, it isn't loaded with the core (the sewers image has Clank's and the three
+    packs' classes but not it), and it has no update in `class_update_table`.
+  - No code reads its owned byte (0x142CA8). The hero's moves and the back tables know
+    back items 2, 3 and 4 only. With item 8 on his back a crouch jump would be a standing
+    jump.
+  - The one place it appears is the thruster-pack's flames (0x2FC8E8), which burn for back
+    item 3 or 8. So it reads as a thruster-pack variant left over from an earlier game,
+    and the kit builds nothing for it.
 - **Grinding** needs the grind boots: `hero_find_rail` checks a global flag
   (0x142CAE) before looking for a rail. **Zip lines need no item.**
 - **The Hypershot** (item 0x0B) swings from and pulls to targets ("The Hypershot").

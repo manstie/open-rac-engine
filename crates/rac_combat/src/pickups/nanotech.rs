@@ -6,6 +6,10 @@
 //! [`step_cluster`] is a cluster's whole motion as one pure function over the heroes as it
 //! sees them ([`Healee`]); [`move_orbs`] runs it for every [`NanotechOrbs`] each tick, in
 //! entity order.
+//!
+//! A hero with UYA's Nano-pak ([`NanoPak`]) keeps a reserve: orbs come out to him at full
+//! health while it has room and fill it, and [`spend_nano_paks`] empties it into his
+//! health when that runs low.
 
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -37,6 +41,17 @@ pub struct NanotechTuning {
     /// Waiting, they circle the crate's middle this far out, turning `spin` degrees a tick.
     pub ring: f32,
     pub spin: f32,
+    /// The Nano-pak's reserve holds this much, and heals him once his health is at this
+    /// share of his most or below.
+    pub reserve: u32,
+    pub reserve_below: f32,
+}
+
+/// UYA's Nano-pak (item 0x20; `weapons.md`, "The Nano-pak"): a hero with one keeps a
+/// reserve of health, `stored` of the tuning's `reserve`.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct NanoPak {
+    pub stored: u32,
 }
 
 /// One orb.
@@ -143,7 +158,8 @@ pub struct Healee {
     pub player: usize,
     pub feet: Vec3,
     pub alive: bool,
-    /// His health, with what orbs already let out to him carry, is under his most.
+    /// His health, with what orbs already let out to him carry, is under his most; or
+    /// he is at his most with room in his Nano-pak.
     pub room: bool,
 }
 
@@ -240,7 +256,7 @@ pub(crate) fn move_orbs(
     hero_tuning: Res<HeroTuning>,
     help: Res<HelpMeasure>,
     mut rng: ResMut<SimRng>,
-    mut heroes: Query<(&Hero, &HeroBody, &mut Health)>,
+    mut heroes: Query<(&Hero, &HeroBody, &mut Health, Option<&mut NanoPak>)>,
     mut clusters: Query<(Entity, &SimId, &mut NanotechOrbs, &mut SimTransform)>,
     mut sounds: MessageWriter<PickupSound>,
     mut commands: Commands,
@@ -263,7 +279,7 @@ pub(crate) fn move_orbs(
     };
     for (_, _, orbs, _) in &clusters {
         if let Some(released) = orbs.0.released.filter(|released| !released.healed)
-            && let Some((_, _, health)) = heroes
+            && let Some((_, _, health, _)) = heroes
                 .iter()
                 .find(|(hero, ..)| hero.player == released.player)
         {
@@ -273,11 +289,13 @@ pub(crate) fn move_orbs(
     for (entity, _, orbs, transform) in &mut clusters {
         let mut healees: Vec<Healee> = heroes
             .iter()
-            .map(|(hero, body, health)| Healee {
+            .map(|(hero, body, health, pak)| Healee {
                 player: hero.player,
                 feet: body.0.position,
                 alive: body.0.state != HeroState::Dead,
-                room: health.current + carrying(&carried, hero.player) < health.max,
+                room: health.current + carrying(&carried, hero.player) < health.max
+                    || (health.current >= health.max
+                        && pak.is_some_and(|pak| pak.stored < tuning.reserve)),
             })
             .collect();
         healees.sort_by_key(|healee| healee.player);
@@ -297,22 +315,58 @@ pub(crate) fn move_orbs(
         match event {
             None => {}
             Some(OrbEvent::Released(player)) => {
-                if let Some((_, _, health)) = heroes.iter().find(|(hero, ..)| hero.player == player)
+                if let Some((_, _, health, _)) =
+                    heroes.iter().find(|(hero, ..)| hero.player == player)
                 {
                     carried.push((player, heal(player, health.max)));
                 }
             }
             Some(OrbEvent::Healed(player)) => {
-                if let Some((_, _, mut health)) =
+                if let Some((_, _, mut health, pak)) =
                     heroes.iter_mut().find(|(hero, ..)| hero.player == player)
                 {
                     let gain = heal(player, health.max);
-                    health.current = health.current.saturating_add(gain).min(health.max);
+                    // At full health it goes into his Nano-pak, while that has room
+                    // (`nanotech_holder_update`).
+                    match pak {
+                        Some(mut pak)
+                            if health.current >= health.max && pak.stored < tuning.reserve =>
+                        {
+                            pak.stored = pak.stored.saturating_add(gain).min(tuning.reserve);
+                        }
+                        _ => health.current = health.current.saturating_add(gain).min(health.max),
+                    }
                 }
             }
             Some(OrbEvent::Gone) => commands.entity(*entity).retire(),
         }
     }
+}
+
+/// Heals each hero whose health has run down to the Nano-pak's share of his most from
+/// its reserve, as much as it holds and he lacks (`xp_level_check`).
+pub(crate) fn spend_nano_paks(
+    tuning: Res<PickupTuning>,
+    mut heroes: Query<(&HeroBody, &mut Health, &mut NanoPak)>,
+) {
+    for (body, mut health, mut pak) in &mut heroes {
+        if body.0.state == HeroState::Dead || health.current == 0 {
+            continue;
+        }
+        spend(&mut health, &mut pak, &tuning.nanotech);
+    }
+}
+
+/// [`spend_nano_paks`] for one hero.
+pub fn spend(health: &mut Health, pak: &mut NanoPak, tuning: &NanotechTuning) {
+    let low = (health.max as f32 * tuning.reserve_below) as u32;
+    if pak.stored == 0 || health.current > low {
+        return;
+    }
+    let lack = health.max.saturating_sub(health.current);
+    let given = pak.stored.min(lack);
+    pak.stored -= given;
+    health.current += given;
 }
 
 #[cfg(test)]
@@ -399,6 +453,29 @@ mod tests {
         assert_eq!(amount(80, 100, &tuning), 20);
         assert_eq!(amount(80, 299, &tuning), 26);
         assert_eq!(amount(80, 5000, &tuning), 26);
+    }
+
+    #[test]
+    fn the_nano_pak_gives_what_it_holds_and_he_lacks_at_a_tenth_or_below() {
+        let tuning = PickupTuning::default().nanotech;
+        let mut health = Health {
+            current: 3,
+            max: 30,
+        };
+        let mut pak = NanoPak { stored: 10 };
+        spend(&mut health, &mut pak, &tuning);
+        assert_eq!((health.current, pak.stored), (13, 0));
+        // Held back above a tenth; most of it kept when he lacks less than it holds.
+        let mut health = Health {
+            current: 4,
+            max: 30,
+        };
+        let mut pak = NanoPak { stored: 30 };
+        spend(&mut health, &mut pak, &tuning);
+        assert_eq!((health.current, pak.stored), (4, 30));
+        health.current = 3;
+        spend(&mut health, &mut pak, &tuning);
+        assert_eq!((health.current, pak.stored), (30, 3));
     }
 
     #[test]

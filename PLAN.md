@@ -964,8 +964,11 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   thing the item grants, as the Hypershot is (P1.23). Of UYA's items
   (`weapons.md`, "Items"), the kit has the Heli-Pack's and Thruster-Pack's moves, the
   Grindboots, the Glider, the Charge Boots (DL's numbers), the Hypershot, the Gravity
-  Boots, the Refractor and the Hydro-Pack. Left: the Levitator, Hacker, Tyhrra-Guise, Warp
-  Pad, Bolt Grabber V2, Map-O-Matic and Nano-pak.
+  Boots, the Refractor, the Hydro-Pack, the Bolt Grabber V2 (`weapons.md`, "The Bolt
+  Grabber V2"; `Abilities::bolt_grabber`) and the Nano-pak (`weapons.md`, "The
+  Nano-pak"; `NanoPak`); the Levitator does nothing in UYA
+  (`hero-controller.md`, "The Levitator (item 8) does nothing in UYA"). Left: the
+  Hacker, Tyhrra-Guise, Warp Pad and Map-O-Matic, which belong to levels and menus.
   - The Gravity Boots (item 0x0D) are read and built (`hero-controller.md`, "The Gravity
     Boots"). They have no state of their own: on a magnetic floor (materials 2, 17 and
     18; the kit's `Material::Magnetic`), the game runs his movement code in his own
@@ -1012,7 +1015,22 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     - Not done: drowning (108) and states 119, 120 and 132, which `hero_in_water` counts,
       have no rig move; how the slot's change itself runs (instantly here); Clank away
       (`hero_clank_away`) as a state of its own rather than the ability.
-  - Next: the Levitator. The beamer above when the demo's enemies are free to change.
+  - The Bolt Grabber V2's thrown-wrench side isn't built: the kit's thrown wrench takes no
+    pickups (2.7 u round it, 10 u with item 0x1A).
+  - The Hacker (item 0x14): no code in our Veldin, sewers or Florana images reads its
+    owned byte but the pause menu's item page, and its class (0x1ADF) shows only in
+    `game_mode` 2. Its puzzle runs from hacking ports in other levels; reading it needs
+    a savestate in one.
+  - The Nano-pak's bursts, HUD bar and pickup moby aren't built (`weapons.md`, "The
+    Nano-pak").
+  - The Map-O-Matic, Tyhrra-Guise and Warp Pad aren't moves (`weapons.md`, "The
+    Map-O-Matic, Tyhrra-Guise and Warp Pad"). The Map-O-Matic changes the map screen,
+    which the demo hasn't got. The disguise, the Warp Pad and the Hacker work through
+    the levels they are used in, none imported.
+  - Next: with the hero's gadgets done, take each of those four with the level it is
+    used in: a savestate there (`warp.sh`), imported into Ghidra, to read the level's
+    side. Until then, §0's next actions. The beamer above when the demo's enemies are
+    free to change.
 
 ### Phase 2: Disc layer
 
