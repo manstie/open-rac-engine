@@ -1,0 +1,153 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in Florana's image.
+# Format: re/README.md. Found 2026-12-08 by static analysis in Ghidra (project
+# `uya-florana`) of `uyantsc-florana-play.p2s` (docs/re-setup.md), for its enemies
+# (PLAN.md RE.11; docs/research/enemies.md, "Florana's enemies").
+
+release = "SCUS-97353"
+image = "Florana (level 2), warped to from Veldin; uyantsc-florana-play.p2s (2026-10-15)"
+notes = """
+Florana's level overlay puts its code, and the shared enemy functions with it, at other
+addresses than Veldin's (symbols.toml), so these hold only in Florana's image. The core
+globals sit 0x1680 lower than Veldin's. Names already in symbols.toml are Veldin's
+functions, matched here by their code.
+"""
+
+[[symbol]]
+name = "thrower_update"
+address = 0x00347610
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x16AD (5805), the thrower: sub-modes 0-4 then about 40 states; throws its blade (state 0xD), steps aside (0x11, 0x12), catches it (0x13), swings it (0x14)."
+
+[[symbol]]
+name = "thrower_pre_update"
+address = 0x0034AFD0
+kind = "function"
+confidence = "medium"
+note = "The thrower's first frame runs thrower_init; then hits (enemy_take_hit, alerting its group), its blade held on its point 0, and the target search from home (16 u calm, 32 u otherwise)."
+
+[[symbol]]
+name = "thrower_init"
+address = 0x0034B348
+kind = "function"
+confidence = "medium"
+note = "The thrower's set-up: home, reaction block, walker 0.0111 u/frame2 and 0x1DCFB0 (7 u/s), its blade (class 0x175C), then state 4 (wander) or 1 (sitting, sequence 0x1C) by pvar +0xA34."
+
+[[symbol]]
+name = "thrower_post_update"
+address = 0x0034B878
+kind = "function"
+confidence = "medium"
+note = "The thrower's timers (+0x2D0, +0x2D4), frames in state, its two joint layers (+0x970, +0x8F0)."
+
+[[symbol]]
+name = "thrower_die"
+address = 0x0034B7D8
+kind = "function"
+confidence = "medium"
+note = "Frees the thrower's blade and the blade's two copies, then moby_killed."
+
+[[symbol]]
+name = "thrower_alert_group"
+address = 0x0034B958
+kind = "function"
+confidence = "medium"
+note = "Hit, a thrower sets pvar +0x2D8 on every thrower of its moby group, which wakes those waiting in sub-mode 0."
+
+[[symbol]]
+name = "thrower_drop_ahead"
+address = 0x0034BA10
+kind = "function"
+confidence = "medium"
+note = "1 when the ground 2 u ahead is more than pvar +0x7C below it and there is ground within 5 u below 3.5 u ahead (the hop, state 0x1F); 2 for a drop without; else 0."
+
+[[symbol]]
+name = "blade_update"
+address = 0x00351308
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x175C, the thrower's blade: state 0 homes in on the target at 0.4167 u/frame, turning a share of its angle a frame; state 1 swings back to the thrower's point 0; a 0.35 u ball hurts for the thrower's pvar +0x45."
+
+[[symbol]]
+name = "blade_trail_add"
+address = 0x00351210
+kind = "function"
+confidence = "medium"
+note = "Adds the blade's place to its thrower's ring of 16 (pvars +0x2E8 index, +0x2EC count, +0x2F0 places)."
+
+[[symbol]]
+name = "blade_trail_clear"
+address = 0x003512C0
+kind = "function"
+confidence = "medium"
+note = "Empties the blade's trail, as its thrower catches it."
+
+[[symbol]]
+name = "blade_trail_draw"
+address = 0x003510F8
+kind = "function"
+confidence = "low"
+note = "Draw callback for the blade's trail (registered by blade_update through 0x3DB378); not read further."
+
+[[symbol]]
+name = "vec_turn_toward"
+address = 0x00420738
+kind = "function"
+confidence = "medium"
+note = "(share, out, v, to): v turned share of the angle between v and to, about the axis across both."
+
+[[symbol]]
+name = "walker_set_params"
+address = 0x0042F498
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's walker_set_params (0x458A70): acceleration, top speed, turn acceleration, top turn."
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x0042AB48
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's enemy_find_target (0x4539A8), matched by its code."
+
+[[symbol]]
+name = "enemy_take_hit"
+address = 0x00426E90
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's enemy_take_hit (0x44FCD0), matched by its code."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x00419970
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_set_state (0x441FB8), matched by its code."
+
+[[symbol]]
+name = "moby_anim_blend"
+address = 0x00419630
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_anim_blend (0x441C78), matched by its code."
+
+[[symbol]]
+name = "moby_array"
+address = 0x001DEA1C
+kind = "data"
+confidence = "high"
+note = "Pointer to Florana's moby array (0x100-byte records); Veldin's is at 0x1E009C. Read in the image: the 53 throwers are in it."
+
+[[symbol]]
+name = "walk_speed"
+address = 0x001DCFB4
+kind = "data"
+confidence = "medium"
+note = "f32 2.6: the thrower's walking speed in u/s (divided by 60 for the walker)."
+
+[[symbol]]
+name = "run_speed"
+address = 0x001DCFB0
+kind = "data"
+confidence = "medium"
+note = "f32 7.0: the thrower's running speed in u/s."

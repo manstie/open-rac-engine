@@ -165,9 +165,18 @@ mod tests {
     fn committed_symbols_are_valid() {
         let re = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re");
         let mut seen = 0;
-        for entry in std::fs::read_dir(&re).unwrap() {
-            let path = entry.unwrap().path().join("symbols.toml");
-            if path.exists() {
+        // A release's `symbols.toml`, and its other levels' `symbols-<level>.toml`.
+        for folder in std::fs::read_dir(&re).unwrap() {
+            let folder = folder.unwrap().path();
+            if !folder.is_dir() {
+                continue;
+            }
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                if !(name.starts_with("symbols") && name.ends_with(".toml")) {
+                    continue;
+                }
                 let s = Symbols::load(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
                 assert!(
                     path.parent().unwrap().ends_with(&s.release),

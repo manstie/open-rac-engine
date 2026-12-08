@@ -92,6 +92,14 @@ pub struct Grunt {
     /// It is one of a flock: it keeps to its loop in the sky and never fights.
     #[serde(default)]
     pub flock: Option<super::flock::Flock>,
+    /// It throws its blade from its chase and steps aside while it is out (Florana's
+    /// thrower).
+    #[serde(default)]
+    pub throw: Option<super::thrower::Throw>,
+    /// It starts sitting in this sequence, held until it notices prey (the thrower's state
+    /// 1, sequence 0x1C, waiting for a trigger), rather than wandering.
+    #[serde(default)]
+    pub sits: Option<u8>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -180,6 +188,9 @@ pub struct Swing {
     pub radius: f32,
     pub ahead: f32,
     pub height: f32,
+    /// To its right (the thrower's blade swings across it).
+    #[serde(default)]
+    pub across: f32,
     pub hit: HeroHit,
     /// It moves through the swing: the gunner's lunge.
     #[serde(default)]
@@ -364,7 +375,7 @@ pub struct Sequences {
 }
 
 /// The most sequences a class's rules give lengths for.
-pub const MAX_SEQUENCES: usize = 24;
+pub const MAX_SEQUENCES: usize = 32;
 
 /// The lengths as a list of up to [`MAX_SEQUENCES`].
 mod sequence_ticks {
@@ -450,6 +461,13 @@ pub enum GruntState {
     Thrown,
     /// Down from the drop (the grunt's 0x14).
     Land,
+    /// The thrower's 0xD, throwing its blade; 0x11 and 0x12, stepping aside while it is
+    /// out; 0x13, catching it.
+    Throw,
+    Strafe,
+    Catch,
+    /// Sitting until it notices prey (the thrower's 1).
+    Sit,
     /// A dropship on its route (its pilot's 3 in, 5 out) and at its stop (4).
     Fly,
     Unload,
@@ -512,18 +530,23 @@ pub struct GruntMind {
     pub push: [f32; 3],
     /// Off the ground in a hit's flight.
     pub flying: bool,
-    /// The gunboat's gun, and the picket's.
+    /// The gunboat's gun, and the picket's ([`GruntMind::gun`]). This, the flock's and the
+    /// blade's are none for the kinds without them, which keeps the state the others send
+    /// in a synced game small.
     #[serde(default)]
-    pub turret: super::gunboat::TurretMind,
+    pub turret: Option<super::gunboat::TurretMind>,
     /// Its size against its full size, below 1 while it grows out of a dropship.
     #[serde(default = "full")]
     pub growth: f32,
     /// A dropship's run.
     #[serde(default)]
     pub run: super::dropship::RunMind,
-    /// A flock member's place on its loop.
+    /// A flock member's place on its loop, from its first tick.
     #[serde(default)]
-    pub flock: super::flock::FlockMind,
+    pub flock: Option<super::flock::FlockMind>,
+    /// The thrower's blade while it is out of its hand: none in its hand.
+    #[serde(default)]
+    pub blade: Option<super::thrower::BladeMind>,
 }
 
 fn full() -> f32 {
@@ -562,15 +585,19 @@ impl GruntMind {
             grade: 0,
             push: [0.0; 3],
             flying: false,
-            turret: Default::default(),
+            turret: None,
             growth: 1.0,
             run: Default::default(),
-            flock: Default::default(),
+            flock: None,
+            blade: None,
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship and its cargo start out of play.
         if rules.dropship.is_some() || enemy.group.is_some() {
             mind.enter(GruntState::Waiting);
+        } else if let Some(sits) = rules.sits {
+            mind.enter(GruntState::Sit);
+            mind.play(sits, 0, true);
         }
         mind
     }
@@ -578,7 +605,7 @@ impl GruntMind {
     /// The shared state its looks and the others read.
     pub fn shared_state(&self) -> EnemyState {
         match self.state {
-            GruntState::Stand => EnemyState::Idle,
+            GruntState::Stand | GruntState::Sit => EnemyState::Idle,
             GruntState::Wander | GruntState::Home | GruntState::Fly | GruntState::Unload => {
                 EnemyState::Patrol
             }
@@ -589,16 +616,24 @@ impl GruntMind {
             | GruntState::Hop
             | GruntState::Taunt
             | GruntState::Hover
-            | GruntState::Turn => EnemyState::Aggro,
+            | GruntState::Turn
+            | GruntState::Strafe
+            | GruntState::Catch => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
             | GruntState::Fire
             | GruntState::Lower
             | GruntState::Sweep
-            | GruntState::Burst => EnemyState::Attack,
+            | GruntState::Burst
+            | GruntState::Throw => EnemyState::Attack,
             GruntState::React => EnemyState::Hurt,
             GruntState::Dead => EnemyState::Dead,
         }
+    }
+
+    /// The gunboat's or the picket's gun, at rest until first used.
+    pub(super) fn gun(&mut self) -> &mut super::gunboat::TurretMind {
+        self.turret.get_or_insert_default()
     }
 
     pub(super) fn enter(&mut self, state: GruntState) {
@@ -626,7 +661,7 @@ impl GruntMind {
     }
 
     /// Ticks into the sequence, once its blend is done.
-    fn ticks_in_sequence(&self) -> Option<u32> {
+    pub(super) fn ticks_in_sequence(&self) -> Option<u32> {
         (self.blend_left == 0).then_some(self.sequence_ticks)
     }
 }
@@ -740,6 +775,8 @@ pub fn step(
     };
 
     if mind.state == GruntState::Dead {
+        // Its blade goes with it (0x34B7D8).
+        mind.blade = None;
         if enemy.ticks == def.death_ticks {
             outcome.vanished = true;
         }
@@ -811,6 +848,9 @@ pub fn step(
         notice(enemy, &mut mind, rules, prey.is_some(), rng);
         let state = mind.state;
         act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+        if let Some(throw) = &rules.throw {
+            super::thrower::fly_blade(enemy, &mut mind, throw, around, &mut outcome);
+        }
         state
     };
 
@@ -1050,7 +1090,7 @@ fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, 
     }
 }
 
-fn chase(mind: &mut GruntMind, rules: &Grunt, blend: u32) {
+pub(super) fn chase(mind: &mut GruntMind, rules: &Grunt, blend: u32) {
     chase_playing(mind, rules.sequences.run, blend);
 }
 
@@ -1147,6 +1187,9 @@ fn act(
                     mind.play(rules.sequences.swing, 10, true);
                     enemy.hit_players = 0;
                     enemy.hit_foe = false;
+                } else if let Some(throw) = &rules.throw {
+                    // The thrower checks its throw first, then its swing over it (state 8).
+                    super::thrower::throws(enemy, mind, throw, around, rng);
                 }
                 // The gunner checks its gun after, so on Veldin, armed, it never lunges from
                 // the chase (`gunner_update`, state 0xB).
@@ -1177,7 +1220,7 @@ fn act(
                 let swing = &rules.swing;
                 let point = Point {
                     ahead: swing.ahead,
-                    across: 0.0,
+                    across: swing.across,
                     height: swing.height,
                 };
                 let ball = point.on(enemy, mind.size);
@@ -1338,6 +1381,14 @@ fn act(
                 }
             }
         }
+        GruntState::Throw | GruntState::Strafe | GruntState::Catch => {
+            if let Some(throw) = &rules.throw {
+                super::thrower::act(enemy, mind, rules, throw, around, rng);
+            } else {
+                chase(mind, rules, 10);
+            }
+        }
+        GruntState::Sit => brake(enemy, mind, &rules.chase),
         // The gunboat's, run by `gunboat::think`; the dropship's, by `dropship::think`; and
         // the cargo's, before `act`.
         GruntState::Turn
@@ -1494,7 +1545,7 @@ fn climb(enemy: &mut EnemyMotion, flight: &Flight, hover: f32, around: &Surround
 }
 
 /// Stands, braking by the walker's acceleration (`walker_hold`).
-fn brake(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker) {
+pub(super) fn brake(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker) {
     mind.speed = (mind.speed - walker.accel * TICK).max(0.0);
     let across = flat(enemy.velocity).normalize_or_zero() * mind.speed;
     enemy.velocity = Vec3::new(across.x, enemy.velocity.y, across.z);

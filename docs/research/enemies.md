@@ -1025,3 +1025,134 @@ names are in `symbols.toml`.
   scale, playing sequence 5 [what sets it isn't read].
 - **Not read:** the explosion's and pieces' numbers, the effects (0x3B8B10, 0x3B9A10) and
   the draw callback, which hits carry 0x8010000, and area 37's shape.
+
+## Florana's enemies [code, data, UYA NTSC, 2026-12-08]
+
+- **The image:** `cache/ghidra/ee/uya-florana.ee.bin`, the EE memory of
+  `uyantsc-florana-play.p2s`, in the Ghidra project `uya-florana`. The moby array's base
+  pointer is at 0x1DEA1C (0x1680 under Veldin's 0x1E009C, as the other core globals).
+- **Florana's level code sits elsewhere than Veldin's**, and so do the shared enemy
+  functions, by different amounts: `enemy_find_target` is at 0x42AB48, `enemy_take_hit` at
+  0x426E90, `moby_set_state` at 0x419970, `moby_anim_blend` at 0x419630 and the walker's
+  set-up at 0x42F498. Names here are Veldin's, matched by their code.
+- **Its enemies**, the classes whose update reaches `enemy_find_target` (the level's table
+  of class and update at 0x2F47A0):
+
+  | Class | Count | Update | What it is |
+  |---|---|---|---|
+  | 5805 (0x16AD) | 53 | 0x347610 | a crested biped, about 2.5 u, scale 0.208, 87 joints, 29 sequences: the thrower, below |
+  | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences [not read] |
+  | 5882 (0x16FA) | 4 | 0x34F400 | a tall plant with a ring of spikes for a head, 8 u, 68 joints, 17 sequences [not read] |
+  | 6619 (0x19DB) | 47 | 0x3A1BA8 | a small winged insect, 0.34 u, 39 joints, 4 sequences [not read] |
+
+## Class 5805 (0x16AD), Florana's thrower [code, data, UYA NTSC, 2026-12-08; not traced]
+
+A biped that throws a curved blade, class 0x175C, which homes in on its prey and swings
+back round to its hand. It swings the same blade up close. The name is ours. The
+addresses are Florana's: update 0x347610, pre-update 0x34AFD0 (the first frame runs the
+set-up, 0x34B348), post-update 0x34B878, death 0x34B7D8, group alert 0x34B958, and the
+check for a drop ahead 0x34BA10. The blade's update is 0x351308.
+
+### Numbers on Florana [data]
+
+The same in all 53 throwers' pvars, but for those marked.
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 4.0 | health; +0x34 the same as a half |
+| +0x44, +0x45 | 3, 3 | damage of its swing, and of its blade |
+| +0x2C4, +0x2CC | 16 u, 32 u | sight calm and otherwise, from home (+0xA00), 10 u up or down |
+| +0x2E0 | the blade | its moby, class 0x175C |
+| +0xA34 | 1 (50 of 53) | starts sitting (state 1, sequence 0x1C) rather than wandering (state 4) |
+| +0xA78 | 1 (48 of 53) | giving up, it goes home (state 6) |
+| +0xA30, +0xA44, +0xA54, +0xA4C | −1 | paths it follows, jumps, slides down (zip lines) [not read further] |
+
+- The walker's speeds are two globals: 0x1DCFB4 = 2.6 u/s, walking, and 0x1DCFB0 = 7 u/s,
+  running.
+- In the image, 35 are in state 1 (sitting), 15 in 0x1A (hidden), 2 in 4 (wandering)
+  and 1 in 5.
+- **Set-up** (0x34B348): its home is where it stands, and it gets the grunt's reaction
+  block numbers (pvar +0x160; reaction state 0x1E, hit sequence 24, death sequence 26).
+  The walker is set at 0.0111 u/frame², 7 u/s, 0.00698, 0.209. It makes its blade and
+  holds it on its point 0 (joint 56). Then it wanders (state 4, sequence 5), or sits
+  (state 1, sequence 0x1C, from a random keyframe).
+- **Each frame** (0x34AFD0): its health and hits go through `enemy_take_hit`. Hit, it
+  alerts every thrower of its moby group (pvar +0x2D8), which wakes those still sitting.
+  While its blade is in its hand it holds it on its point 0. Every frame, the target
+  search runs from home, with the calm sight in sub-mode 0 and the other otherwise.
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 waiting | Wakes once its guard (pvar +0xA50) is dead or gone, and its group (+0xA64) is empty, or once alerted by its group. With a target, after 0–30 frames (+0x2D6), it runs (state 8, sequence 6), or first follows its path (state 0x27), or jumps (+0xA58: state 0x20 or 0x21) |
+| 1 calm | A target: run (state 8, sub-mode 2) |
+| 2 fighting | No target: a chance of 1 in 20 a frame of giving up. It stands (state 7, sequence 0), then goes home (state 6, sequence 5) if +0xA78, alert for 580–600 frames |
+| 3 reacting | The reaction (`enemy_effects_update`): back to running if it has a target, else as giving up |
+
+### States (+0x20)
+
+Frames are the sequence's; its sequences run two ticks a frame.
+
+| State | Does | Ends |
+|---|---|---|
+| 3 stand | sequence 1 or 2 | at the end: wander |
+| 4 wander | to a point 2–5 u from home (later 2–6), a new one within 0.75 u. The walker is at 0.00444 u/frame², 2.6 u/s, 0.00126, 0.105. Its body turns at most 0.0233 rad/frame (80°/s) | after 300–530 frames: stand |
+| 6 home | runs home on the slow walker | within 0.5 u: stand |
+| 8 **run** | at its target on the fast walker (0.0111, 7 u/s, 0.00698, 0.209) | Its target within 10 u and 15° of its facing, with nothing between (0x3D1388): **throw** (0xD, sequence 17, blended over 6–8 frames). Within 3 u and 15°: **swing** (0x14, sequence 22). The swing's check comes second, so it wins |
+| 0xD **throw** | holds. At frame 18 the blade leaves (below), its goal its target. Its speed is 0.4167 u/frame (25 u/s) along its hand joint's axis, and it turns 0.25 of its angle a frame (0.32 with the target within 6 u) | at frame 23: steps aside, left (0x11, sequence 19) or right (0x12, sequence 20) at random; or, with pvar +0xA70, waits (0x10, sequence 18) |
+| 0x11, 0x12 **step aside** | toward a point 5 u to its left or right, on the walker at 0.00444, 4 u/s, 0.00126, 0.105, without turning (0x42DDE0). Two joint layers turn its head and body half each toward the blade | the blade back: **catch** (0x13, sequence 21 from frame 1, over 3 frames) |
+| 0x13 catch | holds; clears the blade's trail | at frame 27: run, or to its jump point (0xB) |
+| 0x14 **swing** | holds. From frame 15, each frame, a 0.6 u ball at the blade in its hand hurts for pvar +0x44 | at the end: 0x1C (sequence 4), then run |
+| 0x18, 0x19 | jumps down from a ledge toward a point 4 u ahead, turning round at the bottom | landed: run |
+| 0x1F–0x21 | hops along its facing, its height eased to 1.5 u over where it started (4.5 for 0x20) through frames 8–16 of sequence 12, then down to the ground by frame 24. 0x1F follows a drop of more than 1 u found 2 u ahead (0x34BA10), with ground within 5 u below 3.5 u ahead | at the end: run |
+| 0x23–0x28 | grabs a path (a zip line), hangs 3.75 u under it, slides along it speeding up by 0.00167 u/frame² to 0.233 u/frame, then drops off, hurting what it touches | landed: run |
+| 0x1B | in water or a death plane: sinks, with splashes | |
+
+### The blade (class 0x175C, update 0x351308)
+
+Its pvars: +0x00 velocity, +0x14 turn share, +0x18 and +0x1C two copies drawn behind it
+(also class 0x175C), +0x20 the target, +0x24 its sound, +0x30 its goal. Each frame:
+
+- **Leaving** (state 0):
+  - Its turn eases toward 0.1 by 0.0075 a frame.
+  - It keeps its speed, and its rise or fall is set to reach the goal's height as it
+    covers the ground to it (`ballistic_launch_speed` with no gravity).
+  - It moves, then turns that share of the angle between its way and the way to its
+    goal across the ground (0x420738).
+  - While it is more than 4 u from its goal, the goal is its target again: the hero's
+    middle (0x1A4CB0), or another moby 1 u up.
+  - Within 1.5 u of its goal, or meeting the world (a 0.25 u sphere, 0x3D23D8), it turns
+    back (state 1). Its goal becomes its thrower, its turn 0.0025, or 1 if it met the
+    world.
+- **Coming back** (state 1):
+  - Its turn eases toward 0.35.
+  - Its goal is its thrower's point 0, the hand.
+  - Within 3 u of the hand, or after 300 frames, it is caught. It is hidden and its
+    thrower's +0xBC cleared.
+- **Hurting:** every frame, a 0.35 u ball at its point 0 hurts for its thrower's pvar
+  +0x45, pushing along its way.
+- **Looks:** it spins −0.64 rad a frame about its up axis, and keeps a trail of its last
+  16 places (0x351210, drawn by 0x3510F8).
+- **With a low share** the blade sails on past its target, then swings round in a wide
+  curve back to the hand. Turned back by a wall, it comes straight back.
+- **The thrower dying** frees the blade and its copies (0x34B7D8).
+
+### Where its points are [data, UYA NTSC, from Florana's core]
+
+Measured as for Veldin's ("Where the attacks' points are"), class 0x16AD's point 0 (joint
+56): ahead, right, up.
+
+- At frame 18 of sequence 17, as the blade leaves: (1.62, 0.67, 1.26).
+- Through sequence 22, the swing: frame 15 (−0.99, 0.86, 1.72), frame 20 (2.36, −0.37,
+  0.78), frame 25 (1.59, −0.73, 0.48), frame 30 (1.43, 0.53, 0.94), frame 35 (0.03, 0.87,
+  1.87).
+
+### Not read yet
+
+- The other three classes.
+- The paths, jumps and zip lines it follows (`PTR_DAT_0021c780`), the guard and groups
+  it waits on, and the reaction table's own sequences.
+- The walker's sideways step (0x42DDE0), and the trail's and copies' drawing.
+- The blade's initial way: its hand joint's axis, not checked against the model.
+- A trace of a throw.

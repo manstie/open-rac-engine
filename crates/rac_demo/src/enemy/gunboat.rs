@@ -165,7 +165,7 @@ pub(super) fn think(
         GruntState::Sweep => {
             let sweep = &turret.sweep;
             let aim = sweep_aim(enemy, mind, sweep, around);
-            let gun = &mut mind.turret;
+            let gun = mind.gun();
             if gun.left > 0 {
                 let t = gun.left as f32 / sweep.ticks as f32;
                 gun.reach = cosine_ease(sweep.far, sweep.near, t);
@@ -178,7 +178,7 @@ pub(super) fn think(
                 after(mind, rules, turret, prey.map(|p| p.feet), route.is_some());
                 return;
             }
-            let gun = &mut mind.turret;
+            let gun = mind.gun();
             gun.next_shot = gun.next_shot.saturating_sub(1);
             if gun.next_shot == 0 {
                 outcome.shots.push(fire(enemy, turret, aim));
@@ -201,7 +201,7 @@ pub(super) fn think(
                 let goal = yaw_of(flat(prey.feet - enemy.position));
                 grunt::turn(enemy, mind, goal, accel, top);
             }
-            let gun = &mut mind.turret;
+            let gun = mind.gun();
             gun.next_shot = gun.next_shot.saturating_sub(1);
             if gun.next_shot == 0 {
                 outcome.shots.push(fire(enemy, turret, prey.feet));
@@ -248,22 +248,23 @@ fn start_sweep(mind: &mut GruntMind, turret: &Turret, at: Vec3) {
     let sweep = &turret.sweep;
     mind.enter(GruntState::Sweep);
     mind.play(sweep.sequence, 10, false);
-    mind.turret = TurretMind {
+    let gun = mind.gun();
+    *gun = TurretMind {
         left: sweep.ticks,
         next_shot: sweep.first,
         reach: sweep.near,
         swing: -sweep.swing_degrees.to_radians(),
         swing_way: 1.0,
         base: at.to_array(),
-        ..mind.turret
+        ..*gun
     };
 }
 
 fn start_burst(mind: &mut GruntMind, turret: &Turret) {
     mind.enter(GruntState::Burst);
     mind.play(turret.burst.sequence, 10, false);
-    mind.turret.next_shot = turret.burst.every;
-    mind.turret.shots = turret.burst.shots;
+    mind.gun().next_shot = turret.burst.every;
+    mind.gun().shots = turret.burst.shots;
 }
 
 /// The attack's end (state 8): calm, and at once fighting again with prey at `prey`.
@@ -277,15 +278,16 @@ fn after(mind: &mut GruntMind, rules: &Grunt, turret: &Turret, prey: Option<Vec3
 /// Where the sweep aims this tick: along the way to its prey's place as the sweep began, at
 /// most `reach` away, `mind.reach` past it, on the ground, swung about it by `mind.swing`.
 fn sweep_aim(enemy: &EnemyMotion, mind: &GruntMind, sweep: &Sweep, around: &Surroundings) -> Vec3 {
-    let base = Vec3::from_array(mind.turret.base);
+    let gun = mind.turret.unwrap_or_default();
+    let base = Vec3::from_array(gun.base);
     let mut way = flat(base - enemy.position);
     let length = way.length();
     if length > sweep.reach {
         way *= sweep.reach / length;
     }
     let length = way.length();
-    let way = way.normalize_or(enemy.facing()) * (length + mind.turret.reach).max(0.0);
-    let way = Quat::from_rotation_y(mind.turret.swing) * way;
+    let way = way.normalize_or(enemy.facing()) * (length + gun.reach).max(0.0);
+    let way = Quat::from_rotation_y(gun.swing) * way;
     let mut aim = enemy.position + way;
     const LOOK: f32 = 50.0;
     let from = Vec3::new(aim.x, base.y + 0.5, aim.z);
@@ -331,7 +333,7 @@ fn slide(
         // The game eases its speed in u/frame toward the cosine.
         let wanted = across.abs() * 60.0;
         let accel = slide.accel * TICK;
-        let speed = &mut mind.turret.slide;
+        let speed = &mut mind.gun().slide;
         *speed = (*speed + (wanted - *speed).clamp(-accel, accel)).min(slide.speed);
         enemy.velocity = way.normalize() * *speed;
     }

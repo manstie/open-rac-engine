@@ -60,7 +60,7 @@ pub(super) fn think(
             if mind.state != GruntState::Fire {
                 mind.enter(GruntState::Fire);
                 mind.play(picket.sequence, 10, false);
-                mind.turret.next_shot = picket.every;
+                mind.gun().next_shot = picket.every;
             }
         }
         (GruntMode::Fighting, None) => calm(mind, rules),
@@ -81,7 +81,7 @@ pub(super) fn think(
     if let (GruntState::Fire, Some(prey)) = (mind.state, prey) {
         let (accel, top) = (picket.turn_accel_degrees, picket.turn_degrees);
         grunt::turn(enemy, mind, enemy.home_yaw, accel, top);
-        let gun = &mut mind.turret;
+        let gun = mind.gun();
         gun.next_shot = gun.next_shot.saturating_sub(1);
         if gun.next_shot == 0 {
             outcome.shots.push(fire(enemy, picket, prey.feet));

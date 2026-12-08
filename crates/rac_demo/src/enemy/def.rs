@@ -40,6 +40,9 @@ pub enum EnemyKind {
     Pod,
     /// UYA's class 7303: a fighter, the pods' kin in their flocks ([`super::flock`]).
     Fighter,
+    /// UYA's class 5805, Florana's thrower: throwing its blade, which swings back to its
+    /// hand ([`super::thrower`]).
+    Thrower,
 }
 
 /// Every archetype's definition.
@@ -58,6 +61,7 @@ pub struct Bestiary {
     pub dropship: EnemyDef,
     pub pod: EnemyDef,
     pub fighter: EnemyDef,
+    pub thrower: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -82,6 +86,7 @@ impl Bestiary {
             EnemyKind::Dropship => &self.dropship,
             EnemyKind::Pod => &self.pod,
             EnemyKind::Fighter => &self.fighter,
+            EnemyKind::Thrower => &self.thrower,
         }
     }
 }

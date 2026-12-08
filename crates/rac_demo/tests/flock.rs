@@ -84,7 +84,7 @@ fn it_keeps_to_its_loop_at_its_speed_weaving_along_it_and_bobbing() {
     let pace = flock.speed * brain::TICK;
     tick(&mut enemy, &def, &world, &mut rng);
     // It starts where it was put on the loop, a quarter of the way round.
-    let start = enemy.grunt.as_ref().unwrap().flock.along - pace;
+    let start = enemy.grunt.as_ref().unwrap().flock.unwrap().along - pace;
     assert!((start - length / 4.0).abs() < 0.01, "{start} along");
     let (mut lowest, mut highest) = (f32::INFINITY, f32::NEG_INFINITY);
     let mut weave: f32 = 0.0;
@@ -97,7 +97,7 @@ fn it_keeps_to_its_loop_at_its_speed_weaving_along_it_and_bobbing() {
         highest = highest.max(enemy.position.y);
         // Underneath its weave it keeps an even 50 u/s.
         let even = start + pace * t as f32;
-        let along = enemy.grunt.as_ref().unwrap().flock.along;
+        let along = enemy.grunt.as_ref().unwrap().flock.unwrap().along;
         let behind = (even + pace - along).rem_euclid(length);
         assert!(behind.min(length - behind) < 0.01, "{behind} off its pace");
         // How far its weave has put it from there, as a chord of the loop.
@@ -125,7 +125,7 @@ fn it_banks_into_its_turns_at_most_45_degrees_eased_at_30_a_second() {
     for _ in 0..240 {
         let yaw = enemy.yaw;
         tick(&mut enemy, &def, &world, &mut rng);
-        let now = enemy.grunt.as_ref().unwrap().flock.bank;
+        let now = enemy.grunt.as_ref().unwrap().flock.unwrap().bank;
         // Eased: never more than 30°/s.
         let step = (now - bank).abs();
         assert!(step <= flock.bank_degrees.to_radians() * brain::TICK + 1e-6);

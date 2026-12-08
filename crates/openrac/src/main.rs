@@ -531,16 +531,29 @@ fn read_uya(path: &std::path::Path, mut disc: discs::DiscImage) -> FromDisc {
         }
     }
     let mut enemies = Vec::new();
-    for (enemy, (kind, class)) in enemy_models::import(&core)
-        .into_iter()
-        .zip(enemy_models::UYA_ENEMY_CLASSES)
-    {
-        match enemy {
-            Ok(enemy) => enemies.push(enemy),
-            Err(error) => warn!(
-                "couldn't read the {kind:?}'s class {class:#x} from {}: {error}",
-                path.display()
-            ),
+    for level in enemy_models::levels() {
+        // Veldin's core is read already; another level's only for its enemies.
+        let other = (level != hero_anims::LEVEL)
+            .then(|| rac_formats::level::Core::read_uya(&mut disc, level));
+        let core = match &other {
+            None => &core,
+            Some(Ok(other)) => other,
+            Some(Err(error)) => {
+                warn!(
+                    "couldn't read level {level}'s enemies from {}: {error}",
+                    path.display()
+                );
+                continue;
+            }
+        };
+        for (kind, class, enemy) in enemy_models::import(core, level) {
+            match enemy {
+                Ok(enemy) => enemies.push(enemy),
+                Err(error) => warn!(
+                    "couldn't read the {kind:?}'s class {class:#x} from {}: {error}",
+                    path.display()
+                ),
+            }
         }
     }
     let hypershot = hypershot(&mut disc, &core, &hero, path);

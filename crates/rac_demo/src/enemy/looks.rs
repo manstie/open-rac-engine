@@ -34,6 +34,21 @@ pub struct EnemyLooks {
     /// A beam: a cylinder of radius and height 1 from its base, stretched along it.
     beam: Handle<Mesh>,
     beam_look: Handle<StandardMaterial>,
+    /// A thrower's blade in flight, without its class's model: a flat disc.
+    blade: Handle<Mesh>,
+    blade_look: Handle<StandardMaterial>,
+}
+
+/// A thrower's blade while it flies, drawn where its thrower's mind has it.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct BladeLook {
+    owner: Entity,
+}
+
+/// A thrower's blade in its hand, hidden while the blade flies.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct BladeInHand {
+    owner: Entity,
 }
 
 /// A beam's cylinder, a child of its [`EnemyShot`].
@@ -161,6 +176,8 @@ impl EnemyLooks {
                     .translated_by(Vec3::Y * 0.5),
             ),
             beam_look,
+            blade: meshes.add(Cylinder::new(0.35, 0.05)),
+            blade_look: gunmetal,
         }
     }
 }
@@ -173,6 +190,9 @@ pub struct EnemyModel {
     pub moby: Arc<MobySkeleton>,
     pub held: Vec<HeldModel>,
     pub riders: Vec<RiderModel>,
+    /// What it throws, drawn in flight (Florana's thrower's blade, class 0x175C); it
+    /// holds it as one of `held` too, marked `thrown`.
+    pub thrown: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
 }
 
 /// Another class's model held on one of its joints, in the joint's axes, as the gunner's
@@ -181,6 +201,8 @@ pub struct EnemyModel {
 pub struct HeldModel {
     pub joint: usize,
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    /// It is what the enemy throws, gone from its hand while it flies.
+    pub thrown: bool,
 }
 
 /// Another kind's model riding on one of its joints, looping one sequence, as Veldin's
@@ -223,6 +245,7 @@ fn spawn_model(
     commands: &mut Commands,
     model: &EnemyModel,
     parent: Entity,
+    owner: Entity,
 ) -> (Entity, Vec<Entity>) {
     let origin = commands
         .spawn((Transform::default(), Visibility::default(), ChildOf(parent)))
@@ -254,12 +277,19 @@ fn spawn_model(
             continue;
         };
         for (mesh, material) in &held.parts {
-            commands.spawn((
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material.clone()),
-                Transform::default(),
-                ChildOf(joint),
-            ));
+            let part = commands
+                .spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::default(),
+                    ChildOf(joint),
+                ))
+                .id();
+            if held.thrown {
+                commands
+                    .entity(part)
+                    .insert((BladeInHand { owner }, Visibility::default()));
+            }
         }
     }
     (origin, joints)
@@ -268,6 +298,7 @@ fn spawn_model(
 /// Gives new enemies, shots and bursts their looks.
 pub(crate) fn dress(
     looks: Res<EnemyLooks>,
+    bestiary: Res<Bestiary>,
     models: Option<Res<EnemyModels>>,
     enemies: Query<(Entity, &Enemy), Added<Enemy>>,
     shots: Query<(Entity, &EnemyShot), Added<EnemyShot>>,
@@ -276,17 +307,49 @@ pub(crate) fn dress(
 ) {
     for (owner, enemy) in &enemies {
         commands.entity(owner).insert(Visibility::default());
+        let model = models.as_ref().and_then(|models| models.0.get(&enemy.kind));
+        if let Attack::Grunt(rules) = &bestiary.get(enemy.kind).attack
+            && rules.throw.is_some()
+        {
+            let blade = commands
+                .spawn((
+                    BladeLook { owner },
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
+            match model.filter(|model| !model.thrown.is_empty()) {
+                Some(model) => {
+                    for (mesh, material) in &model.thrown {
+                        commands.spawn((
+                            Mesh3d(mesh.clone()),
+                            MeshMaterial3d(material.clone()),
+                            Transform::default(),
+                            ChildOf(blade),
+                        ));
+                    }
+                }
+                None => {
+                    commands.spawn((
+                        Mesh3d(looks.blade.clone()),
+                        MeshMaterial3d(looks.blade_look.clone()),
+                        Transform::default(),
+                        ChildOf(blade),
+                    ));
+                }
+            }
+        }
         if let Some(models) = &models
             && let Some(model) = models.0.get(&enemy.kind)
         {
-            let (origin, joints) = spawn_model(&mut commands, model, owner);
+            let (origin, joints) = spawn_model(&mut commands, model, owner, owner);
             for rider in &model.riders {
                 let (Some(&joint), Some(carried)) =
                     (joints.get(rider.joint), models.0.get(&rider.kind))
                 else {
                     continue;
                 };
-                let (origin, joints) = spawn_model(&mut commands, carried, joint);
+                let (origin, joints) = spawn_model(&mut commands, carried, joint, owner);
                 commands.entity(origin).insert(RiderRig {
                     moby: carried.moby.clone(),
                     joints,
@@ -311,7 +374,9 @@ pub(crate) fn dress(
             ))
             .id();
         let parts = match enemy.kind {
-            EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer => &looks.charger,
+            EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer | EnemyKind::Thrower => {
+                &looks.charger
+            }
             EnemyKind::Shooter
             | EnemyKind::Gunner
             | EnemyKind::Flyer
@@ -359,6 +424,49 @@ pub(crate) fn dress(
             MeshMaterial3d(looks.shot_look.clone()),
             Visibility::default(),
         ));
+    }
+}
+
+/// Puts each thrower's blade where it flies, between its last two ticks, spinning, and
+/// hides it in the hand meanwhile; a blade whose thrower is gone goes too.
+pub(crate) fn place_blades(
+    time: Res<Time<Fixed>>,
+    bestiary: Res<Bestiary>,
+    enemies: Query<(&Enemy, &EnemyBody)>,
+    mut flying: Query<(Entity, &BladeLook, &mut Transform, &mut Visibility)>,
+    mut held: Query<(&BladeInHand, &mut Visibility), Without<BladeLook>>,
+    mut commands: Commands,
+) {
+    let out = |owner: Entity| {
+        enemies.get(owner).ok().and_then(|(enemy, body)| {
+            let blade = body.0.grunt.as_ref()?.blade?;
+            (!body.0.is_gone(bestiary.get(enemy.kind))).then_some(blade)
+        })
+    };
+    let alpha = time.overstep_fraction();
+    for (entity, look, mut transform, mut visibility) in &mut flying {
+        if enemies.get(look.owner).is_err() {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        match out(look.owner) {
+            Some(blade) => {
+                let was = Vec3::from_array(blade.was);
+                transform.translation = was.lerp(blade.position(), alpha);
+                transform.rotation = Quat::from_rotation_y(blade.spin);
+                visibility.set_if_neq(Visibility::Inherited);
+            }
+            None => {
+                visibility.set_if_neq(Visibility::Hidden);
+            }
+        }
+    }
+    for (hand, mut visibility) in &mut held {
+        visibility.set_if_neq(if out(hand.owner).is_some() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
     }
 }
 
@@ -520,7 +628,8 @@ pub(crate) fn play_enemy_rigs(
             }
             // A flock's member banks into its turns (`flock_fly`), about its facing.
             if def.flock().is_some() {
-                tilt = Quat::from_axis_angle(Vec3::NEG_Z, mind.flock.bank);
+                let bank = mind.flock.map_or(0.0, |flock| flock.bank);
+                tilt = Quat::from_axis_angle(Vec3::NEG_Z, bank);
             }
         }
         if body.0.duck {

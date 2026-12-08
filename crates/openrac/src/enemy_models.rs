@@ -18,24 +18,29 @@ use crate::hero_anims::{binds, part_clips};
 use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material};
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
-/// Each kind of enemy that follows a UYA class, and the class in Veldin's core whose model
-/// it wears (`docs/research/enemies.md`): the beamer, class 0x18A2, wears 0x1F02's, as
-/// Veldin's variant does (`moby_set_class`).
-pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] = &[
-    (EnemyKind::Grunt, 0x16BD),
-    (EnemyKind::Gunner, 0x16E4),
-    (EnemyKind::Beamer, 0x1F02),
-    (EnemyKind::Flyer, 0x18AD),
-    (EnemyKind::Gunboat, 0x19B1),
-    (EnemyKind::Picket, 0x1AB4),
-    (EnemyKind::Dropship, 0x1A90),
-    (EnemyKind::Pod, 0x1A78),
-    (EnemyKind::Fighter, 0x1C87),
+/// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
+/// Florana 2), and the class whose model it wears (`docs/research/enemies.md`): the
+/// beamer, class 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
+pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
+    (EnemyKind::Grunt, 1, 0x16BD),
+    (EnemyKind::Gunner, 1, 0x16E4),
+    (EnemyKind::Beamer, 1, 0x1F02),
+    (EnemyKind::Flyer, 1, 0x18AD),
+    (EnemyKind::Gunboat, 1, 0x19B1),
+    (EnemyKind::Picket, 1, 0x1AB4),
+    (EnemyKind::Dropship, 1, 0x1A90),
+    (EnemyKind::Pod, 1, 0x1A78),
+    (EnemyKind::Fighter, 1, 0x1C87),
+    (EnemyKind::Thrower, 2, 0x16AD),
 ];
 
-/// What a kind holds: another class's model on one of its model's points (Veldin's
-/// gunner's gun, class 0x1AA2 on its point 1, `gunner_init`).
-const HELD: &[(EnemyKind, usize, u32)] = &[(EnemyKind::Gunner, 1, 0x1AA2)];
+/// What a kind holds: another class's model on one of its model's points, and whether it
+/// throws it (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`; Florana's
+/// thrower's blade, 0x175C on its point 0, `thrower_init`).
+const HELD: &[(EnemyKind, usize, u32, bool)] = &[
+    (EnemyKind::Gunner, 1, 0x1AA2, false),
+    (EnemyKind::Thrower, 0, 0x175C, true),
+];
 
 /// Who rides a kind, on which of its model's points, looping which sequence: Veldin's
 /// active gunboat carries a gunner on its point 1 (pvar +0x2E0) and the four grunts of its
@@ -64,6 +69,8 @@ pub struct DiscEnemy {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscHeld {
     pub joint: usize,
+    /// The enemy throws it.
+    pub thrown: bool,
     pub surfaces: Vec<Surface>,
     pub paints: Vec<ImportPaint>,
 }
@@ -72,12 +79,21 @@ pub struct DiscHeld {
 #[derive(Resource, Debug, Default)]
 pub struct DiscEnemies(pub Vec<DiscEnemy>);
 
-/// Each of [`UYA_ENEMY_CLASSES`] from `core`.
-pub fn import(core: &Core) -> Vec<Result<DiscEnemy, ImportError>> {
+/// Each of [`UYA_ENEMY_CLASSES`] of `level`, from its `core`.
+pub fn import(core: &Core, level: usize) -> Vec<(EnemyKind, u32, Result<DiscEnemy, ImportError>)> {
     UYA_ENEMY_CLASSES
         .iter()
-        .map(|&(kind, class)| read_enemy(core, kind, class))
+        .filter(|row| row.1 == level)
+        .map(|&(kind, _, class)| (kind, class, read_enemy(core, kind, class)))
         .collect()
+}
+
+/// The levels [`UYA_ENEMY_CLASSES`] come from, each once.
+pub fn levels() -> Vec<usize> {
+    let mut levels: Vec<usize> = UYA_ENEMY_CLASSES.iter().map(|row| row.1).collect();
+    levels.sort_unstable();
+    levels.dedup();
+    levels
 }
 
 /// Class `class` in `core`, its high mesh skinned to its skeleton at its class's scale.
@@ -97,7 +113,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
     );
     let (surfaces, paints) = builder.finish();
     let mut held = Vec::new();
-    for &(_, point, class) in HELD.iter().filter(|(of, ..)| *of == kind) {
+    for &(_, point, class, thrown) in HELD.iter().filter(|(of, ..)| *of == kind) {
         // A class without the point holds nothing there.
         let Some(joint) = moby.points.get(point).copied().flatten() else {
             continue;
@@ -105,6 +121,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         let (surfaces, paints) = read_class(core, class, 1.0)?;
         held.push(DiscHeld {
             joint,
+            thrown,
             surfaces,
             paints,
         });
@@ -173,6 +190,7 @@ pub fn register_disc_enemies(
             .into_iter()
             .map(|held| HeldModel {
                 joint: held.joint,
+                thrown: held.thrown,
                 parts: held
                     .surfaces
                     .iter()
@@ -183,6 +201,11 @@ pub fn register_disc_enemies(
                     })
                     .collect(),
             })
+            .collect::<Vec<HeldModel>>();
+        let thrown = held
+            .iter()
+            .filter(|held| held.thrown)
+            .flat_map(|held| held.parts.iter().cloned())
             .collect();
         let skeleton = enemy.skeleton;
         let moby = MobySkeleton::new(
@@ -199,6 +222,7 @@ pub fn register_disc_enemies(
                 moby: Arc::new(moby),
                 held,
                 riders: enemy.riders,
+                thrown,
             },
         );
     }
@@ -455,5 +479,18 @@ mod tests {
                 "a drop point: the model's {model}, the kit's {kit}"
             );
         }
+
+        // Florana's thrower, from level 2's core: its hand as the throw lets go of the blade
+        // (frame 18 of sequence 17), and its swing's ball (frame 25 of 22), both its point 0.
+        let florana = Core::read_uya(&mut disc, 2).expect("Florana");
+        let thrower = rules(EnemyKind::Thrower);
+        let throw = thrower.throw.expect("its throw");
+        let at = at_frame(&through(&florana, &mut assets, 0x16AD, 0, 17), 18.0).translation;
+        let hand = Vec3::new(throw.hand.ahead, throw.hand.across, throw.hand.height);
+        check("the thrower's hand", at, hand, 0.05);
+        let at = at_frame(&through(&florana, &mut assets, 0x16AD, 0, 22), 25.0).translation;
+        let swing = &thrower.swing;
+        let kit = Vec3::new(swing.ahead, swing.across, swing.height);
+        check("the thrower's swing", at, kit, 0.05);
     }
 }

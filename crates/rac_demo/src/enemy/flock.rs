@@ -52,8 +52,6 @@ pub struct FlockMind {
     pub bob_rate: f32,
     /// Rad, rolled about its facing: positive lifts its left side.
     pub bank: f32,
-    /// Set up (on its first tick).
-    pub ready: bool,
 }
 
 /// One tick of a member of a flock.
@@ -70,19 +68,16 @@ pub(super) fn think(
         return;
     }
     let reach = flock.weave_share * length / f32::from(flock.members.max(1));
-    let state = &mut mind.flock;
-    if !state.ready {
-        *state = FlockMind {
-            along: nearest_along(points, enemy.home),
-            weave_phase: rng.range_f32(0.0, TAU),
-            weave_rate: flock.speed * flock.weave_rate / reach.max(1e-3)
-                * rng.range_f32(flock.weave_spread.0, flock.weave_spread.1),
-            bob_phase: rng.range_f32(0.0, TAU),
-            bob_rate: signed(rng, flock.bob_degrees).to_radians(),
-            bank: 0.0,
-            ready: true,
-        };
-    }
+    // Set up on its first tick.
+    let state = mind.flock.get_or_insert_with(|| FlockMind {
+        along: nearest_along(points, enemy.home),
+        weave_phase: rng.range_f32(0.0, TAU),
+        weave_rate: flock.speed * flock.weave_rate / reach.max(1e-3)
+            * rng.range_f32(flock.weave_spread.0, flock.weave_spread.1),
+        bob_phase: rng.range_f32(0.0, TAU),
+        bob_rate: signed(rng, flock.bob_degrees).to_radians(),
+        bank: 0.0,
+    });
     let woven = state.along + reach * ops::sin(state.weave_phase);
     let place = point_at(points, woven) + Vec3::Y * (flock.bob * ops::sin(state.bob_phase));
     let way = facing_at(points, woven);

@@ -13,6 +13,7 @@ sizes, names, constants and checksums are fine.
 |---|---|---|
 | `<serial>/hero.toml` | `tools/pine-probe` | Where the hero lives in EE memory, a per-frame counter, and typed fields |
 | `<serial>/symbols.toml` | `tools/ghidra/ApplySymbols.java`, and `tools/pine-probe`'s tests | Our names for code and data addresses, each with a confidence and how it was found |
+| `<serial>/symbols-<level>.toml` | the same | The same for another level's image, where its overlay's code sits elsewhere (UYA's Florana) |
 
 Folders so far: SCES-52456 (R&C3 PAL), SCES-53285 (Gladiator PAL), SCUS-97353 (UYA) and
 SCUS-97465 (Deadlocked), each with both files. UYA's hero layout adds a `pad` region, so
@@ -74,8 +75,9 @@ note = "What it does and how it was identified, on one line."
   so a code address holds only for the level named in `image`.
 - **One line per value:** keep each symbol's values on one line. `ApplySymbols.java`
   reads the file line by line rather than with a full TOML parser.
-- `cargo test -p pine-probe` checks that every `symbols.toml` here parses, sits in the
-  right folder, and has unique names and addresses and a note on every symbol.
+- `cargo test -p pine-probe` checks that every `symbols.toml` and `symbols-<level>.toml`
+  here parses, sits in the right folder, and has unique names and addresses and a note on
+  every symbol.
 
 ## Sources
 

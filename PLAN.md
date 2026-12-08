@@ -77,7 +77,8 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's class 5821 comes first.
+   (P3.20). Veldin's are done and Florana's begun (its thrower); next Florana's other
+   three classes.
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -436,6 +437,18 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     one. Their leader moves the group; `area_contains` (0x453210) is the level's area test.
   - Next step: the rangers (0x1AE6). The dropship's shot (0x3CCE70) waits until a level's
     dropships fire.
+  - Florana's enemies (`enemies.md`, "Florana's enemies"; addresses in
+    `re/SCUS-97353/symbols-florana.toml`, as its level code sits elsewhere than Veldin's):
+    classes 0x16AD (53), 0x16CB (2), 0x16FA (4) and 0x19DB (47) call its
+    `enemy_find_target` (0x42AB48).
+  - Done: class 5805 (0x16AD), Florana's thrower (`enemies.md`, "Class 5805"): sitting
+    or wandering until it sees prey, running at 7 u/s, throwing its blade (class 0x175C)
+    within 10 u, the blade homing in by a share of its angle a frame and swinging back to
+    its hand, stepping aside meanwhile, and swinging the blade within 3 u. Its numbers on
+    Florana and its points on the model. Not read: its paths, jumps and zip lines, the
+    guard and groups it waits on, the trail's drawing. Not traced.
+  - Next step: Florana's 0x16CB, 0x16FA and 0x19DB (`symbols-florana.toml` for their
+    addresses), then the rangers (0x1AE6).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -962,6 +975,24 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done for the flocks: hiding in the level's area, their effects and trails, their
     explosions and pieces, the game's group leader (each member here works out its own
     place), and their sounds.
+  - Done: class 5805, Florana's thrower (`EnemyKind::Thrower`, `enemies.ron`'s
+    `thrower`, `grunt.throw`, `enemy/thrower.rs`), on the grunt's brain: it sits
+    (`grunt.sits`) until it sees prey, runs at it at 7 u/s, and within 10 u and 15° with
+    nothing between throws its blade, held in its mind (`GruntMind::blade`): 25 u/s,
+    turning a share of its angle a tick toward its prey, hurting each hero once a throw,
+    then swinging back round to be caught. Meanwhile it steps aside; within 3 u it swings
+    the blade instead (`swing.across`). Two sit inside the rail circuit's oval (62, −34
+    and −46). Tests: `rac_demo/tests/thrower.rs`; a disc test checks the hand and the
+    swing against the model. Seen on Xvfb with the disc (`kitdemo-circuit-switch.orin`):
+    they wake as the hero grinds past, and their blades fly out and hit him on the rail.
+    - The minds of the kinds without a gun, flock or blade carried them anyway, and every
+      enemy's mind is sent every tick (its counters move); the two throwers pushed the
+      eight-player sync test to 2.53 MB/s. Those parts are `Option`s now (none for the
+      kinds without), and it sends 1.70 MB/s.
+  - Not done for the thrower: waiting on its guard or group, its group's alert, its paths,
+    hops, jumps and zip lines, its head and body turning to watch the blade, the blade's
+    trail and copies, a Refractor stopping the blade (it isn't a shot), the blade's first
+    way (its hand joint's axis; the kit's is its facing), and its sounds.
   - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
     the rangers once RE.11 reads them.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
@@ -1219,6 +1250,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     discs. Seen on Xvfb. And class 6836's (class 0x1AB4), the same way.
   - Done: class 6306's model as Veldin's variant wears it (class 0x1F02, `moby_set_class`),
     the same from both discs. Seen on Xvfb.
+  - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level
+    2, read for its enemies only: `UYA_ENEMY_CLASSES` gives each class's level), the same
+    from both discs; the blade in its hand on point 0 (joint 56), hidden while it flies,
+    and drawn in flight between ticks, spinning.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

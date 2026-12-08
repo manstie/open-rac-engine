@@ -22,6 +22,7 @@ pub mod gunboat;
 mod looks;
 pub mod picket;
 pub mod shot;
+pub mod thrower;
 
 use bevy::{ecs::entity::EntityHashMap, prelude::*};
 use rac_combat::pickups::{self, BoltBank, BoltMultiplier, PickupTuning};
@@ -109,6 +110,7 @@ impl Plugin for EnemyPlugin {
                     looks::pose_enemies,
                     looks::shrink_bursts,
                     looks::stretch_beams,
+                    looks::place_blades,
                 )
                     .run_if(resource_exists::<EnemyLooks>),
             );

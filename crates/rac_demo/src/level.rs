@@ -1001,6 +1001,10 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             0.0,
             Vec::new(),
         ),
+        // Inside the rail circuit's oval, two of Florana's throwers, sitting until they see
+        // prey, then wandering up to 4 u: their blades reach a hero grinding round them.
+        uya("thrower 1", EnemyKind::Thrower, at(62.0, -34.0), 90.0, 4.0),
+        uya("thrower 2", EnemyKind::Thrower, at(62.0, -46.0), 90.0, 4.0),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.

@@ -868,4 +868,135 @@
         respawn_ticks: 600, // [the kit's: the game's don't come back]
         drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
     ),
+    // UYA's class 5805 (0x16AD), Florana's thrower (docs/research/enemies.md, "Class
+    // 5805"), by its code [code] and Florana's 53 in the image [data], on the grunt's rules
+    // with its own: it sits until it sees prey, throws its blade (class 0x175C), which
+    // homes in and swings back to its hand, steps aside while it is out, and swings it up
+    // close. Numbers as the grunt's: a frame × 60, a frame² × 3600.
+    thrower: (
+        // Its model stands about 2.5 u at its class's scale (0.208).
+        radius: 0.6, // [placeholder]
+        height: 2.4,
+        hitpoints: 4.0, // pvar +0x30
+        kill_xp: 40, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 2.6, run_speed: 7.0, accel: 40.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2C4
+            sight: 32.0, // +0x2CC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30), // pvar +0x2D6
+            give_up_one_in: 20,
+            goes_home: true, // pvar +0xA78, set on 48 of the 53
+            alerted_ticks: (580, 600), // +0x2D0
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 2.0,
+                far: 5.0,
+                arrived: 0.75,
+                ticks: (300, 530),
+                // The walker at 0.00444 u/frame², 2.6 u/s (0x1DCFB4), 0.00126, 0.105.
+                walker: (accel: 16.0, speed: 2.6, turn_accel_degrees: 260.0, turn_degrees: 360.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00126, 0.0233)
+                body_turn_accel_degrees: 260.0,
+                body_turn_degrees: 80.0,
+            ),
+            // The walker at 0.0111 u/frame², 7 u/s (0x1DCFB0), 0.00698, 0.209.
+            chase: (accel: 40.0, speed: 7.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // State 0x14: within 3 u and 15° of its prey, sequence 22, a 0.6 u ball at its
+            // point 0 (the blade in its hand) from frame 15 to the end, two ticks a frame;
+            // the kit's ball stays where the point is at frame 25 [disc: its model].
+            swing: (
+                range: 3.0,
+                face_degrees: 15.0,
+                hit_ticks: (30, 71),
+                radius: 0.6,
+                ahead: 1.59,
+                across: -0.73,
+                height: 0.48,
+                hit: (damage: 3, knockback: 7.0, lift: 3.0), // pvar +0x44; the push [placeholder]
+            ),
+            // State 0x1C after it: standing through sequence 4.
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // The reaction block, pvar +0x160 (`thrower_init`): the grunt's numbers.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0, // +0x1C, 0.25 u a frame
+                up: 1.0, // +0x20, 0.0167
+                rise_gravity: 25.0, // +0x24, 0.00694
+                fall_gravity: 35.0, // +0x28, 0.00972
+                drift: 2.0,
+                drift_ease: 2.0, // +0x2C, 0.000556
+            ),
+            // State 8 to 0xD: its prey within 10 u and 15° and nothing between, sequence 17
+            // blended over 6–8 frames; at frame 18 the blade leaves, at frame 23 it steps
+            // aside (states 0x11 and 0x12, sequences 19 and 20) toward a point 5 u to its
+            // left or right, on the walker at 0.00444, 4 u/s, 0.00126, 0.105; with the blade
+            // back, it catches it (state 0x13, sequence 21 from frame 1) and chases at frame
+            // 27.
+            throw: Some((
+                range: 10.0,
+                face_degrees: 15.0,
+                sequence: 17,
+                blend: (6, 8),
+                release_tick: 36,
+                step_tick: 46,
+                step: (19, 20),
+                step_across: 5.0,
+                step_walker: (accel: 16.0, speed: 4.0, turn_accel_degrees: 260.0, turn_degrees: 360.0, facing_degrees: 20.0, arrive: 0.5),
+                catch: 21,
+                catch_tick: 52,
+                // Its point 0 at frame 18 of sequence 17 [disc: its model].
+                hand: (ahead: 1.62, across: 0.67, height: 1.26),
+                // Class 0x175C's update: 0.4167 u a frame; turning 0.25 of its angle a frame
+                // (0.32 with its prey within 6 u), easing by 0.0075 a frame to 0.1; past its
+                // prey (within 1.5 u) or meeting the world, back to its hand, turning from
+                // 0.0025 or 1 to 0.35; caught within 3 u or after 300 frames. Its 0.35 u ball
+                // hurts by its thrower's damage (pvar +0x45); it spins at −0.64 rad a frame.
+                blade: (
+                    speed: 25.0,
+                    throw_turn: 0.25,
+                    near_turn: 0.32,
+                    near: 6.0,
+                    out_turn: 0.1,
+                    turn_ease: 0.0075,
+                    follow: 4.0,
+                    turn_back: 1.5,
+                    passed_turn: 0.0025,
+                    wall_turn: 1.0,
+                    back_turn: 0.35,
+                    caught: 3.0,
+                    back_ticks: 300,
+                    radius: 0.35,
+                    body: 0.25,
+                    spin_degrees: -2200.0,
+                    aim_height: 0.5, // the hero's middle, 0x1A4CB0
+                    hit: (damage: 3, knockback: 7.0, lift: 3.0), // the push [placeholder]
+                ),
+            )),
+            sits: Some(28),
+            size: (1.0, 1.0),
+            // Class 0x16AD's 29 sequences and their ticks (openrac-tool moby --sequences).
+            sequences: (
+                stand: 0,
+                idle: (1, 2),
+                walk: 5,
+                run: 6,
+                land: 10, // unused
+                hop: 4,
+                die: (26, 26), // the reaction block's +0x16
+                taunt: 0, // unused
+                hit: 24, // the reaction block's +0x11 and +0x12
+                swing: 22,
+                ticks: [60, 120, 180, 60, 120, 60, 40, 32, 40, 22, 20, 50, 72, 60, 60, 42, 42, 72, 62, 62, 62, 72, 72, 62, 82, 108, 90, 142, 240],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 93, // its death's 3-tick blend and 90-tick sequence
+        respawn_ticks: 600, // the demo's
+        drops: (bolts: (4, 7), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
 )
