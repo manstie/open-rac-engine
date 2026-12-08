@@ -70,8 +70,7 @@ plugins for game mash-ups, with a demo app around it.
 2. P1.21, co-op for up to eight: the owner's run of a state-sync game on two machines,
    then what is left of syncing the demo (things spawned during play, hits on another
    peer's things).
-3. P1.20, the UYA controller: the pad layout where the moves clash, then co-op with
-   different discs.
+3. P1.20, the UYA controller: RE.6's feel tests, each move against its game's numbers.
 4. P1.9's review lists how far UYA's guns are from the game and the next to fix (the
    agents' arms' pitch while walking). P1.10 has what is left in its task.
 5. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
@@ -753,14 +752,22 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     used.
   - **Numbers:** `assets/uya.ron` and `assets/dl.ron` hold each game's, picked by the disc
     the app finds; UYA's with none.
+  - **Done, co-op with different discs:** the welcome names the host's numbers (UYA's or
+    DL's, `Numbers` in `openrac/src/coop.rs`), and a guest whose own differ takes them and
+    spawns the level again before it plays, by rollback or state sync; the handshake's
+    digest leaves the named profiles out (a profile that is neither is still hashed).
+    Checked with two instances off-screen, a DL-only host and a UYA guest, both models.
+    - The guest's respawn despawned entities that systems earlier in the frame still had
+      commands queued for (the camera's depth prepass), and Bevy panicked; `connect` runs
+      in `First` now, when no command is pending.
+  - **Done, the pad where the moves clash:** UYA moves the buttons itself while its camera
+    option is lock-strafe or first person (`pad_button_for`): R1's job to R2, L1's to L2,
+    and L1 jumps, which is DL's lock-strafe layout but for DL firing on R1.
+    `rac_input::PadLayout` does it to the pad's bindings, set by `rac_hero` from the
+    local player's camera; the controls page says so (`camera.md`, "The setting and the
+    hero's camera mode").
   - **To do:**
-    1. Co-op: a guest plays by the host's numbers, sent in the welcome, so two players
-       with different discs can play together; until then the handshake's digest
-       refuses them.
-    2. The pad layout where the moves clash: DL's lock-strafe camera puts first-person
-       aim on L2 and a jump on L1 ("Deadlocked's moves"), where UYA has lock-on and the
-       crouch.
-    3. RE.6's feel tests check each move against the game its rule comes from, with that
+    1. RE.6's feel tests check each move against the game its rule comes from, with that
        game's numbers.
   - Open in the research: where DL's chained rails put him on the new rail (RE.3; the
     kit starts him at the rail's start).

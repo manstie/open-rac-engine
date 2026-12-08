@@ -800,7 +800,14 @@ Per-frame values are at 60 Hz.
     conventions differ.
   - **With setting 1 or 2 the buttons move** (`pad_button_for`, 0x45E3B8, and 0x50EE20,
     Ratchet only): what R1 does goes to R2, what L1 does (the look) goes to L2, and L1
-    jumps as X does.
+    jumps as X does. **[code, 2026-12-07]** Both take the button mask the caller wants
+    (R1 8, L1 4, X 0x40) and give back R2 (2), L2 (1) or X and L1 (0x44) while the
+    player's setting byte (0x1439F4 + player; the hero's twin reads player 0's) isn't 0
+    and critter mode (0x1A71C4) is off; any other mask passes through. So the layout
+    follows the option, not the camera mode in use, and the strafe's own L2 and R2 checks
+    are untouched: those cameras strafe anyway. In the kit: `rac_input::PadLayout`, set
+    by `rac_hero` from the local player's camera setting, moves the pad's bindings the
+    same way (keys and the mouse stay).
 - **`hero_camera_mode`** (0x1A6290; libuya's `fps.active`): 0 follow, 1 lock-strafe,
   2 first person. `hero_camera_update` (0x50EE90), near the end of `hero_tick`, sets it:
   - **Setting 0:** 2 from the frame the look camera is half blended in (the look-ready

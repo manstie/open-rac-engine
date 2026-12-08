@@ -145,6 +145,10 @@ to the d-pad when the stick is near the centre.
    - Square swings the wrench.
    - L1 enters first-person look (state 1).
    - L2 or R2 strafes, and both together lock on (section "Strafing and lock-on").
+   - With the lock-strafe or first-person camera option, R1's job moves to R2, L1's to
+     L2, and L1 jumps too (`camera.md`, "The setting and the hero's camera mode"). DL's
+     lock-strafe layout is the same shape (L2 first person, L1 jumping) but fires with
+     R1 ("Deadlocked's moves"); the kit follows UYA's, fire staying on Circle.
 
 ## Ground movement
 

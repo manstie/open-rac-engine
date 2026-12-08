@@ -88,6 +88,11 @@ fn column(device: Device, index: usize) -> usize {
         }
 }
 
+/// The gamepad's buttons that move with the camera (`rac_input::PadLayout`), told with
+/// the page's own help.
+const GUN_CAMERAS_NOTE: &str = "With the lock-strafe or first-person camera, as in UYA, \
+    the gamepad's R2 and L2 do what R1 and L1 are bound to, and L1 jumps.";
+
 pub(super) fn spawn(commands: &mut Commands, notice: &mut Notice) {
     notice.0.clear();
     let footer_row = CONTROLS.len();
@@ -462,7 +467,7 @@ pub(super) fn show_notice(
         }
         None if !notice.0.is_empty() => notice.0.clone(),
         None => format!(
-            "{}: change a binding. {} or right-click: clear one.",
+            "{}: change a binding. {} or right-click: clear one. {GUN_CAMERAS_NOTE}",
             names::bindings_of(&input, &keys, Control::Action(Action::UiAccept)),
             names::bindings_of(&input, &keys, Control::Action(Action::UiClear)),
         ),

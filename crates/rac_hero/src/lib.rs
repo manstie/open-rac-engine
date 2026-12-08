@@ -35,7 +35,7 @@ pub mod stick;
 pub mod water;
 
 use bevy::prelude::*;
-use rac_input::PlayerInputs;
+use rac_input::{LocalPlayer, PadLayout, PlayerInputs};
 use rac_sim::{
     PreviousSimTransform, RollbackApp, ShownMessageApp, SimId, SimMessageApp, SimMessageReader,
     SimSet, SimTransform,
@@ -193,8 +193,30 @@ impl Plugin for HeroPlugin {
                     .in_set(SimSet::Hero),
             )
             .add_systems(FixedUpdate, camera::follow.in_set(SimSet::Camera))
-            .add_systems(Update, camera::zoom_projections);
+            .add_systems(Update, (camera::zoom_projections, lay_out_pad));
     }
+}
+
+/// Moves the pad's buttons as UYA does while this machine's player has the lock-strafe or
+/// first-person camera ([`PadLayout`]): it follows the setting, not the view in use, as
+/// UYA's `pad_button_for` (0x45E3B8) reads the option.
+fn lay_out_pad(
+    local: Option<Res<LocalPlayer>>,
+    tuning: Res<HeroTuning>,
+    cameras: Query<&FollowCamera>,
+    layout: Option<ResMut<PadLayout>>,
+) {
+    let (Some(local), Some(mut layout)) = (local, layout) else {
+        return;
+    };
+    let setting = cameras
+        .iter()
+        .find(|camera| camera.player == local.0)
+        .map(|camera| camera.setting_with(&tuning.0.camera));
+    layout.set_if_neq(match setting {
+        Some(CameraSetting::LockStrafe | CameraSetting::FirstPerson) => PadLayout::GunCameras,
+        Some(CameraSetting::ThirdPerson) | None => PadLayout::Standard,
+    });
 }
 
 /// Rebuilds the [`CollisionScene`] from every [`Collider`], [`GrindRail`] (rails in world
@@ -770,5 +792,30 @@ mod tests {
         let reached = app.world().get::<Hero>(hero).unwrap();
         assert_eq!(reached.spawn, Vec3::new(10.0, 0.0, 0.0));
         assert_eq!(reached.spawn_yaw, 1.0);
+    }
+
+    #[test]
+    fn the_pad_follows_the_local_players_camera_setting() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.init_resource::<HeroTuning>();
+        world.insert_resource(LocalPlayer(1));
+        world.init_resource::<PadLayout>();
+        let mut other = FollowCamera::for_player(0, 0.0);
+        other.setting = Some(CameraSetting::LockStrafe);
+        world.spawn(other);
+        let mine = world.spawn(FollowCamera::for_player(1, 0.0)).id();
+        let layout = |world: &mut World, setting| {
+            world.get_mut::<FollowCamera>(mine).unwrap().setting = setting;
+            world.run_system_once(lay_out_pad).unwrap();
+            *world.resource::<PadLayout>()
+        };
+        // UYA's profile defaults to third person; the other player's camera doesn't count.
+        assert_eq!(layout(&mut world, None), PadLayout::Standard);
+        for setting in [CameraSetting::LockStrafe, CameraSetting::FirstPerson] {
+            assert_eq!(layout(&mut world, Some(setting)), PadLayout::GunCameras);
+        }
+        let third = Some(CameraSetting::ThirdPerson);
+        assert_eq!(layout(&mut world, third), PadLayout::Standard);
     }
 }

@@ -17,6 +17,47 @@ use crate::{
     InputSource, LocalPlayer, PlayerInput, PlayerInputs, WheelDirection, apply_dead_zone,
 };
 
+/// Where the pad's gameplay buttons are. UYA moves them while its camera option is
+/// lock-strafe or first person (`pad_button_for`, 0x45E3B8; `docs/research/camera.md`,
+/// "The setting and the hero's camera mode"): the view then strafes by itself, so the triggers the strafe
+/// holds are free. The app sets it from the local player's camera.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum PadLayout {
+    /// The bindings as they are.
+    #[default]
+    Standard,
+    /// What R1 does goes to R2 and what L1 does to L2, and L1 jumps as the jump's own
+    /// buttons do. Keys, the mouse and menus are left as they are.
+    GunCameras,
+}
+
+impl PadLayout {
+    /// The bindings `action` reads in this layout.
+    fn bindings(self, action: Action, bindings: &[Binding]) -> Vec<Binding> {
+        use GamepadButton::{LeftTrigger, LeftTrigger2, RightTrigger, RightTrigger2};
+        if self == PadLayout::Standard || !action.is_gameplay() {
+            return bindings.to_vec();
+        }
+        let moved = |button| match button {
+            RightTrigger => RightTrigger2,
+            LeftTrigger => LeftTrigger2,
+            other => other,
+        };
+        let mut moved: Vec<Binding> = bindings
+            .iter()
+            .map(|&binding| match binding {
+                Binding::Pad(button) => Binding::Pad(moved(button)),
+                Binding::PadBoth(a, b) => Binding::PadBoth(moved(a), moved(b)),
+                other => other,
+            })
+            .collect();
+        if action == Action::Jump {
+            moved.push(Binding::Pad(LeftTrigger));
+        }
+        moved
+    }
+}
+
 /// Every action's state this frame, for menus and other local screens. Gameplay reads
 /// [`PlayerInputs`] instead.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +188,7 @@ pub(crate) fn sample_devices(
     mouse_scroll: Res<AccumulatedMouseScroll>,
     gamepads: Query<(Entity, &Gamepad)>,
     time: Res<Time<Virtual>>,
+    layout: Res<PadLayout>,
     mut capture: ResMut<BindingCapture>,
     mut actions: ResMut<ActionState>,
     mut sampler: ResMut<LocalSampler>,
@@ -172,9 +214,9 @@ pub(crate) fn sample_devices(
     let previous = *actions;
     let mut current = ActionState::default();
     for action in Action::ALL {
+        let laid_out = layout.bindings(action, settings.bindings_for(action));
         let bindings = || {
-            settings
-                .bindings_for(action)
+            laid_out
                 .iter()
                 .copied()
                 .filter(|binding| !action.is_gamepad_only() || binding.is_gamepad())

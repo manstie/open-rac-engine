@@ -6,6 +6,7 @@
 //!   [`PlayerInput`] per player, in `rac_sim::SimSet::Input`. That is all the simulation
 //!   reads, and all that replays record and the netcode sends.
 //! - Menus read [`ActionState`] instead, once a frame.
+//! - [`PadLayout`] moves the pad's buttons as UYA does in its gun cameras.
 //! - A controls screen changes bindings by [`Slot`] ([`InputSettings::assign`], which
 //!   settles clashes), and catches the button to bind with a [`BindingCapture`].
 //! - [`InputSource`] switches the simulation between the local devices and a replay of an
@@ -27,7 +28,7 @@ pub use action::{Action, Buttons};
 pub use player_input::{ANGLE_UNITS_PER_TURN, LocalPlayer, MAX_PLAYERS, PlayerInput, PlayerInputs};
 pub use rebind::{BindingCapture, Caught, Change, Control, RebindError, SLOTS, Slot};
 pub use recording::{InputRecorder, InputRecording, InputSource, RecordingError};
-pub use sampling::{ActionState, LocalSampler, reset_inputs};
+pub use sampling::{ActionState, LocalSampler, PadLayout, reset_inputs};
 pub use settings::{
     Binding, Device, InputSettings, MoveKey, MoveKeys, WheelDirection, apply_dead_zone,
 };
@@ -47,6 +48,7 @@ impl Plugin for PlayerInputPlugin {
             .init_resource::<LocalPlayer>()
             .init_resource::<InputSource>()
             .init_resource::<BindingCapture>()
+            .init_resource::<PadLayout>()
             .add_systems(PreUpdate, sampling::sample_devices.after(InputSystems))
             .add_systems(
                 FixedUpdate,
@@ -180,7 +182,7 @@ mod tests {
     fn pad(app: &mut App, pad: Entity, buttons: &[GamepadButton]) {
         let mut entity = app.world_mut().entity_mut(pad);
         let mut gamepad = entity.get_mut::<Gamepad>().unwrap();
-        gamepad.digital_mut().clear();
+        gamepad.digital_mut().reset_all();
         for &button in buttons {
             gamepad.digital_mut().press(button);
         }
@@ -212,6 +214,40 @@ mod tests {
         app.update();
         let input = local_input(&app);
         assert!(input.held(Action::LockOn) && !input.pressed(Action::LockOn));
+    }
+
+    #[test]
+    fn the_gun_cameras_move_the_shoulder_buttons_as_uya_does() {
+        use GamepadButton::{LeftTrigger, LeftTrigger2, RightTrigger, RightTrigger2};
+        let mut app = app();
+        let gamepad = app.world_mut().spawn(Gamepad::default()).id();
+        let held_with = |app: &mut App, buttons: &[GamepadButton]| {
+            pad(app, gamepad, buttons);
+            app.update();
+            local_input(app)
+        };
+        // As they are: R1 crouches, L1 looks.
+        let input = held_with(&mut app, &[RightTrigger]);
+        assert!(input.held(Action::Crouch));
+        let input = held_with(&mut app, &[LeftTrigger]);
+        assert!(input.held(Action::FirstPerson) && !input.held(Action::Jump));
+
+        app.insert_resource(PadLayout::GunCameras);
+        let input = held_with(&mut app, &[RightTrigger]);
+        assert!(!input.held(Action::Crouch));
+        let input = held_with(&mut app, &[RightTrigger2]);
+        assert!(input.held(Action::Crouch) && input.held(Action::Strafe));
+        let input = held_with(&mut app, &[LeftTrigger2]);
+        assert!(input.held(Action::FirstPerson));
+        let input = held_with(&mut app, &[LeftTrigger]);
+        assert!(input.held(Action::Jump) && !input.held(Action::FirstPerson));
+        let input = held_with(&mut app, &[GamepadButton::South]);
+        assert!(input.held(Action::Jump));
+        // The keys stay where they were.
+        pad(&mut app, gamepad, &[]);
+        press(&mut app, KeyCode::ControlLeft);
+        app.update();
+        assert!(local_input(&app).held(Action::Crouch));
     }
 
     #[test]

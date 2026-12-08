@@ -135,8 +135,11 @@ mapping, "Starting a session"):
    with its build, a digest of the rules (movement profile, guns, gun level), its camera
    setting and a random id; the host welcomes it into the next slot (slot 1 of two, the
    demo's game; up to slot 7 when the host takes eight, `Host::with_players`), or refuses
-   it with the reason, such as a full game (`rac_link::handshake`). A slot isn't given
-   again once its guest leaves. The id makes hellos
+   it with the reason, such as a full game (`rac_link::handshake`). The welcome carries
+   the host's camera, co-op model and hero numbers (UYA's or DL's): the digest leaves
+   those two profiles out, and a guest whose disc gave it the other takes the host's and
+   spawns the level again before it plays (`openrac/src/coop.rs`, `Numbers`). A slot
+   isn't given again once its guest leaves. The id makes hellos
    reaching the host by two paths (the LAN's and the NAT's, or IPv4's and IPv6's) one
    guest's; the session runs on the path the host heard first. Every packet
    shares the one UDP port, tagged with its channel (the handshake's, `ggrs`'s or

@@ -132,8 +132,8 @@ note = "Whether any of a button mask was pressed in the last n frames, from a 30
 name = "pad_button_for"
 address = 0x0045E3B8
 kind = "function"
-confidence = "medium"
-note = "Maps a default button mask to the configured one: with the alternate control setup, R1 (8) becomes R2, L1 (4) becomes L2, and X (0x40) also accepts L1."
+confidence = "high"
+note = "(mask, player): with the player's camera_setting (0x1439F4 + player) not 0 and critter mode (0x1A71C4) off, R1 (8) becomes R2 (2), L1 (4) becomes L2 (1), and X (0x40) also accepts L1 (0x44); other masks pass through."
 
 [[symbol]]
 name = "hero_ledge_block"

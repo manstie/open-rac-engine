@@ -11,6 +11,10 @@
 //!   spawns the level for player 2 of two, and spawns it again if the host's welcome
 //!   says otherwise.
 //!
+//! The guests also play by the host's hero numbers (PLAN.md D7, P1.20), which the welcome
+//! names ([`Numbers`]), so players with different discs can play together: a guest whose
+//! own differ takes the host's and spawns the level again before it plays.
+//!
 //! The game clock keeps running behind the pause menu during a session, since the others
 //! play on.
 //!
@@ -24,7 +28,7 @@ use bevy::{
     prelude::*,
 };
 use rac_demo::DemoSettings;
-use rac_hero::{FollowCamera, HeroTuning};
+use rac_hero::{FollowCamera, HeroProfile, HeroTuning};
 use rac_input::{LocalPlayer, MAX_PLAYERS, PlayerInput, PlayerInputs};
 use rac_net::{
     Answer, Host, Joiner, Link, NetPlugin, Session, SessionEvent, SessionSettings, SessionStatus,
@@ -276,10 +280,12 @@ impl Plugin for CoopPlugin {
             )
             .add_systems(OnExit(AppState::InGame), leave)
             .add_systems(Last, unmap_on_exit.run_if(resource_exists::<PortMapping>))
+            // At the frame's start: a guest may spawn the level again as it connects, and
+            // no system's commands for the old level's entities may be pending by then.
+            .add_systems(First, connect.run_if(in_state(AppState::InGame)))
             .add_systems(
                 Update,
                 (
-                    connect,
                     follow_mapping.run_if(resource_exists::<PortMapping>),
                     (learn_code, swap_codes).run_if(resource_exists::<Reach>),
                     follow_session,
@@ -303,13 +309,60 @@ fn choose_slots(
     demo.players = players;
 }
 
+/// The hero numbers the app plays by, as the welcome names them: UYA's, or Deadlocked's
+/// with UYA's options, by the discs found (`hero_numbers` in `main.rs`). Any others (a
+/// profile of the player's own) have no name, and must be the same on both sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Numbers {
+    Uya,
+    Deadlocked,
+}
+
+impl Numbers {
+    /// Which these are, if they are one of the app's.
+    fn of(profile: &HeroProfile) -> Option<Self> {
+        [Self::Uya, Self::Deadlocked]
+            .into_iter()
+            .find(|numbers| numbers.profile() == *profile)
+    }
+
+    fn profile(self) -> HeroProfile {
+        match self {
+            Self::Uya => HeroProfile::uya(),
+            Self::Deadlocked => HeroProfile::dl_numbers(),
+        }
+    }
+
+    /// The setup's byte for `numbers`; [`NO_NUMBERS`] for none of the app's.
+    fn code(numbers: Option<Self>) -> u8 {
+        match numbers {
+            Some(Self::Uya) => 0,
+            Some(Self::Deadlocked) => 1,
+            None => NO_NUMBERS,
+        }
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Uya),
+            1 => Some(Self::Deadlocked),
+            _ => None,
+        }
+    }
+}
+
+const NO_NUMBERS: u8 = 0xFF;
+
 /// What both peers must agree on: the build, and every setting that changes the
-/// simulation.
+/// simulation. The hero's numbers count only when they aren't one of the app's
+/// ([`Numbers`]), which a guest takes from the host instead.
 fn terms(tuning: &HeroTuning, armory: &rac_combat::Armory, level: rac_demo::DemoGunLevel) -> Terms {
     let mut hasher = StateHasher::default();
-    let profile = ron::to_string(&tuning.0).unwrap_or_default();
+    if Numbers::of(&tuning.0).is_none() {
+        let profile = ron::to_string(&tuning.0).unwrap_or_default();
+        std::hash::Hasher::write(&mut hasher, profile.as_bytes());
+    }
     let guns = ron::to_string(armory).unwrap_or_default();
-    std::hash::Hasher::write(&mut hasher, profile.as_bytes());
     std::hash::Hasher::write(&mut hasher, guns.as_bytes());
     std::hash::Hasher::write(&mut hasher, &[level.0]);
     Terms {
@@ -319,9 +372,33 @@ fn terms(tuning: &HeroTuning, armory: &rac_combat::Armory, level: rac_demo::Demo
 }
 
 /// The local player's choices the other peers need: their camera setting, and, from the
-/// host, the co-op model, which the guests take.
-fn setup(demo: &DemoSettings, model: CoopModel) -> Vec<u8> {
-    vec![camera::code(demo.camera), model.code()]
+/// host, the co-op model and the hero numbers, which the guests take.
+fn setup(demo: &DemoSettings, model: CoopModel, tuning: &HeroTuning) -> Vec<u8> {
+    vec![
+        camera::code(demo.camera),
+        model.code(),
+        Numbers::code(Numbers::of(&tuning.0)),
+    ]
+}
+
+/// A guest takes the host's hero numbers, if its welcome names them and they aren't the
+/// guest's own; then the level must be spawned again.
+fn take_hosts_numbers(world: &mut World, agreed: &rac_net::Agreed) -> bool {
+    let Some(numbers) = agreed
+        .peer_setup
+        .get(2)
+        .copied()
+        .and_then(Numbers::from_code)
+    else {
+        return false;
+    };
+    let profile = numbers.profile();
+    if world.resource::<HeroTuning>().0 == profile {
+        return false;
+    }
+    info!("the hero moves by the host's numbers, {}'s", profile.name);
+    world.insert_resource(HeroTuning(profile));
+    true
 }
 
 /// Starts the sync test, or the handshake, once the level has spawned.
@@ -346,7 +423,11 @@ fn begin(world: &mut World) {
         *world.resource::<rac_demo::DemoGunLevel>(),
     );
     let host_settings = *world.resource::<HostSettings>();
-    let setup = setup(world.resource::<DemoSettings>(), host_settings.model);
+    let setup = setup(
+        world.resource::<DemoSettings>(),
+        host_settings.model,
+        world.resource::<HeroTuning>(),
+    );
     // IPv6 as well where this machine has a way to the IPv6 internet.
     let ipv6 = local_address(0, true).is_some();
     let port = match choice {
@@ -452,6 +533,9 @@ fn connect(world: &mut World) {
     }
     // The other player's camera, as they chose it.
     others_camera(world, &agreed);
+    if matches!(connecting, Connecting::Join { .. }) && take_hosts_numbers(world, &agreed) {
+        rac_demo::respawn_demo(world);
+    }
     let settings = world.resource::<CoopSettings>().0;
     let (link, host) = match connecting {
         Connecting::Host { host, link } => (link, Some(host)),
@@ -495,7 +579,8 @@ fn join_by_state_sync(world: &mut World, link: Link, agreed: &rac_net::Agreed) {
         world.resource::<DemoSettings>().players,
     );
     others_camera(world, agreed);
-    if spawned != (agreed.slot, players) {
+    let numbers_taken = take_hosts_numbers(world, agreed);
+    if spawned != (agreed.slot, players) || numbers_taken {
         world.resource_mut::<LocalPlayer>().0 = agreed.slot;
         world.resource_mut::<DemoSettings>().players = players;
         rac_demo::respawn_demo(world);
@@ -894,4 +979,68 @@ fn leave(world: &mut World) {
     world.remove_resource::<Refused>();
     world.remove_resource::<Left>();
     *world.resource_mut::<LocalPlayer>() = LocalPlayer(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn terms_with(profile: HeroProfile) -> Terms {
+        terms(
+            &HeroTuning(profile),
+            &rac_combat::Armory::uya(),
+            rac_demo::DemoGunLevel(1),
+        )
+    }
+
+    #[test]
+    fn the_apps_numbers_are_named_and_left_out_of_the_terms() {
+        assert_eq!(Numbers::of(&HeroProfile::uya()), Some(Numbers::Uya));
+        assert_eq!(
+            Numbers::of(&HeroProfile::dl_numbers()),
+            Some(Numbers::Deadlocked)
+        );
+        // DL's own options aren't one of the app's.
+        assert_eq!(Numbers::of(&HeroProfile::dl()), None);
+        for numbers in [Numbers::Uya, Numbers::Deadlocked] {
+            assert_eq!(
+                Numbers::from_code(Numbers::code(Some(numbers))),
+                Some(numbers)
+            );
+        }
+        assert_eq!(Numbers::from_code(Numbers::code(None)), None);
+        // A UYA disc and a DL disc agree; numbers of the player's own must match.
+        let uya = terms_with(HeroProfile::uya());
+        assert_eq!(uya, terms_with(HeroProfile::dl_numbers()));
+        assert_ne!(uya, terms_with(HeroProfile::dl()));
+        assert_eq!(terms_with(HeroProfile::dl()), terms_with(HeroProfile::dl()));
+    }
+
+    #[test]
+    fn a_guest_takes_the_hosts_numbers_from_its_welcome() {
+        let mut world = World::new();
+        world.insert_resource(HeroTuning(HeroProfile::uya()));
+        let host = setup(
+            &DemoSettings::default(),
+            CoopModel::default(),
+            &HeroTuning(HeroProfile::dl_numbers()),
+        );
+        let agreed = rac_net::Agreed {
+            peer: "127.0.0.1:26450".parse().unwrap(),
+            slot: 1,
+            peer_slot: 0,
+            players: 2,
+            peer_setup: host,
+        };
+        assert!(take_hosts_numbers(&mut world, &agreed));
+        assert_eq!(world.resource::<HeroTuning>().0, HeroProfile::dl_numbers());
+        // Already the host's, or not named: nothing to take.
+        assert!(!take_hosts_numbers(&mut world, &agreed));
+        let unnamed = rac_net::Agreed {
+            peer_setup: vec![0, 0, NO_NUMBERS],
+            ..agreed
+        };
+        assert!(!take_hosts_numbers(&mut world, &unnamed));
+        assert_eq!(world.resource::<HeroTuning>().0, HeroProfile::dl_numbers());
+    }
 }
