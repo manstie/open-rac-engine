@@ -384,7 +384,8 @@ pub(crate) fn dress(
             | EnemyKind::Dropship
             | EnemyKind::Pod
             | EnemyKind::Fighter
-            | EnemyKind::Picket => &looks.shooter,
+            | EnemyKind::Picket
+            | EnemyKind::Stinger => &looks.shooter,
         };
         for part in parts {
             commands.spawn((

@@ -1005,6 +1005,11 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         // prey, then wandering up to 4 u: their blades reach a hero grinding round them.
         uya("thrower 1", EnemyKind::Thrower, at(62.0, -34.0), 90.0, 4.0),
         uya("thrower 2", EnemyKind::Thrower, at(62.0, -46.0), 90.0, 4.0),
+        // South of the oval, three of Florana's stingers, bobbing 0.5 u over the floor
+        // round their homes, up to 3 u.
+        uya("stinger 1", EnemyKind::Stinger, at(56.0, -86.0), 90.0, 3.0),
+        uya("stinger 2", EnemyKind::Stinger, at(62.0, -90.0), 90.0, 3.0),
+        uya("stinger 3", EnemyKind::Stinger, at(68.0, -86.0), 90.0, 3.0),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.

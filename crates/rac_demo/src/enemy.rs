@@ -22,6 +22,7 @@ pub mod gunboat;
 mod looks;
 pub mod picket;
 pub mod shot;
+pub mod stinger;
 pub mod thrower;
 
 use bevy::{ecs::entity::EntityHashMap, prelude::*};

@@ -32,6 +32,7 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Pod, 1, 0x1A78),
     (EnemyKind::Fighter, 1, 0x1C87),
     (EnemyKind::Thrower, 2, 0x16AD),
+    (EnemyKind::Stinger, 2, 0x19DB),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -492,5 +493,12 @@ mod tests {
         let swing = &thrower.swing;
         let kit = Vec3::new(swing.ahead, swing.across, swing.height);
         check("the thrower's swing", at, kit, 0.05);
+        // Florana's stinger's tail, its point 0, as it strikes forward (frame 15 of
+        // sequence 3), with its sequences' root scale as the kit draws it.
+        let stinger = rules(EnemyKind::Stinger);
+        let at = at_frame(&through(&florana, &mut assets, 0x19DB, 0, 3), 15.0).translation;
+        let swing = &stinger.swing;
+        let kit = Vec3::new(swing.ahead, swing.across, swing.height);
+        check("the stinger's tail", at, kit, 0.05);
     }
 }

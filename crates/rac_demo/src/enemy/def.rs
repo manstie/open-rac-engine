@@ -43,6 +43,9 @@ pub enum EnemyKind {
     /// UYA's class 5805, Florana's thrower: throwing its blade, which swings back to its
     /// hand ([`super::thrower`]).
     Thrower,
+    /// UYA's class 6619, Florana's stinger: flying at its prey on a curve, striking with
+    /// its tail and backing off ([`super::stinger`]).
+    Stinger,
 }
 
 /// Every archetype's definition.
@@ -62,6 +65,7 @@ pub struct Bestiary {
     pub pod: EnemyDef,
     pub fighter: EnemyDef,
     pub thrower: EnemyDef,
+    pub stinger: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -87,6 +91,7 @@ impl Bestiary {
             EnemyKind::Pod => &self.pod,
             EnemyKind::Fighter => &self.fighter,
             EnemyKind::Thrower => &self.thrower,
+            EnemyKind::Stinger => &self.stinger,
         }
     }
 }

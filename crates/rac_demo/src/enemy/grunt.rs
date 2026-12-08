@@ -100,6 +100,10 @@ pub struct Grunt {
     /// 1, sequence 0x1C, waiting for a trigger), rather than wandering.
     #[serde(default)]
     pub sits: Option<u8>,
+    /// It flies at its prey on a curve, strikes with its tail and backs off (Florana's
+    /// stinger).
+    #[serde(default)]
+    pub sting: Option<super::stinger::Sting>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -471,6 +475,8 @@ pub enum GruntState {
     /// A dropship on its route (its pilot's 3 in, 5 out) and at its stop (4).
     Fly,
     Unload,
+    /// The stinger's 5: backing off from its prey after a strike.
+    BackOff,
 }
 
 /// What it has noticed (its +0x95).
@@ -547,6 +553,9 @@ pub struct GruntMind {
     /// The thrower's blade while it is out of its hand: none in its hand.
     #[serde(default)]
     pub blade: Option<super::thrower::BladeMind>,
+    /// The stinger's chase angle and bob, drawn as it starts.
+    #[serde(default)]
+    pub sting: Option<super::stinger::StingMind>,
 }
 
 fn full() -> f32 {
@@ -590,6 +599,9 @@ impl GruntMind {
             run: Default::default(),
             flock: None,
             blade: None,
+            sting: rules
+                .sting
+                .map(|sting| super::stinger::StingMind::new(&sting, rng)),
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship and its cargo start out of play.
@@ -618,7 +630,8 @@ impl GruntMind {
             | GruntState::Hover
             | GruntState::Turn
             | GruntState::Strafe
-            | GruntState::Catch => EnemyState::Aggro,
+            | GruntState::Catch
+            | GruntState::BackOff => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
             | GruntState::Fire
@@ -847,7 +860,12 @@ pub fn step(
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);
         let state = mind.state;
-        act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+        let stung = rules.sting.as_ref().is_some_and(|sting| {
+            super::stinger::act(enemy, &mut mind, rules, sting, around, rng, &mut outcome)
+        });
+        if !stung {
+            act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
+        }
         if let Some(throw) = &rules.throw {
             super::thrower::fly_blade(enemy, &mut mind, throw, around, &mut outcome);
         }
@@ -864,6 +882,9 @@ pub fn step(
             None => enemy.velocity.y = 0.0,
         }
         brain::glide(enemy, def, around);
+        if let Some(sting) = &rules.sting {
+            super::stinger::heights(enemy, &mind, sting, around);
+        }
     } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
     } else {
@@ -1400,6 +1421,8 @@ fn act(
         | GruntState::Waiting
         | GruntState::Thrown
         | GruntState::Land => {}
+        // The stinger's, run by `stinger::act`.
+        GruntState::BackOff => chase(mind, rules, 10),
     }
 }
 
@@ -1485,7 +1508,7 @@ fn wander(mind: &mut GruntMind, rules: &Grunt) {
 }
 
 /// A point `near`–`far` from home, a random way (state 4's first tick).
-fn wander_point(enemy: &EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> Vec3 {
+pub(super) fn wander_point(enemy: &EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> Vec3 {
     let yaw = rng.range_f32(0.0, std::f32::consts::TAU);
     let far = rng.range_f32(rules.wander.near, rules.wander.far);
     enemy.home + facing(yaw) * far
@@ -1510,7 +1533,13 @@ pub(super) fn turn(enemy: &mut EnemyMotion, mind: &mut GruntMind, goal: f32, acc
 /// The walker's step towards `to` along `way` (`walker_steer`): it moves only once facing
 /// `way` within its tolerance, at a speed it gathers by its acceleration and holds under
 /// what stops it its `arrive` short of the point.
-fn walk(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker, way: f32, to: Vec3) {
+pub(super) fn walk(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    walker: &Walker,
+    way: f32,
+    to: Vec3,
+) {
     let facing_way = wrap(way - enemy.yaw).abs() <= walker.facing_degrees.to_radians();
     let left = (flat(to - enemy.position).length() - walker.arrive).max(0.0);
     let wanted = if facing_way {
@@ -1579,7 +1608,7 @@ fn stomp(
 }
 
 /// A ball that hurts each hero, or its foe, once (a swing, or a stomp's time round).
-fn strike(
+pub(super) fn strike(
     enemy: &mut EnemyMotion,
     ball: Vec3,
     radius: f32,

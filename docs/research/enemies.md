@@ -1043,7 +1043,112 @@ names are in `symbols.toml`.
   | 5805 (0x16AD) | 53 | 0x347610 | a crested biped, about 2.5 u, scale 0.208, 87 joints, 29 sequences: the thrower, below |
   | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences [not read] |
   | 5882 (0x16FA) | 4 | 0x34F400 | a tall plant with a ring of spikes for a head, 8 u, 68 joints, 17 sequences [not read] |
-  | 6619 (0x19DB) | 47 | 0x3A1BA8 | a small winged insect, 0.34 u, 39 joints, 4 sequences [not read] |
+  | 6619 (0x19DB) | 47 | 0x3A1BA8 | a wasp with a sting in its tail, about 1.2 u tall drawn at 4× its class's scale, 39 joints, 4 sequences: the stinger, below |
+
+## Class 6619 (0x19DB), Florana's stinger [code, data, UYA NTSC, 2026-12-08; not traced]
+
+A wasp that bobs over the ground round its home, flies at its prey on a curve, stops
+within reach to strike with the sting in its tail, backs off and comes again. The name
+is ours. The addresses are Florana's: update 0x3A1BA8, its first part 0x3A2AD8 (the first
+frame runs the set-up, 0x3A2DA8), post-update 0x3A3110, death 0x3A30F0 (`moby_killed`),
+group alert 0x3A3218.
+
+### Numbers on Florana [data]
+
+The same in all 47 stingers' pvars, but for those marked.
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 1.0 | health: any hit kills it |
+| +0x44 | 3 | damage of its sting |
+| +0x2C4, +0x2CC | 8 u, 16 u | sight in sub-mode 0 and otherwise, from home (+0x2E0), 10 u up or down. On Florana (level 2) a stinger with a sight under 1 u removes itself as it starts: 10 of the 47 |
+| +0x308, +0x30C | | its bob's phase (random as it starts) and its last offset |
+| +0x310 | ±15–35° | its chase's angle, drawn as it starts (`rand_range_signed`) |
+| +0x2D0 | | its alert, 480–600 or 580–600 frames |
+
+- **Its size:** the set-up sets the moby's scale to 4× its class's (0.0699, so 0.2797).
+  Its four sequences also scale its root joint by 3.5 (`openrac-tool moby --sequences`).
+  With both its body would be about 4 u tall and its sting would strike 5 u ahead and
+  2 u under its origin, while it strikes at prey within 1.3 u at its own height. With
+  the 4× alone the sting comes 1.4 u ahead at the height of the prey's feet. So the game
+  seems to draw it without the root's scale [inferred, not checked on screen]. The kit
+  draws it at 4/3.5 of the model it reads (`enemies.ron`'s `size`): about 1.2 u tall and
+  1.6 u long, its origin under its body.
+- The moby's bounding sphere (moby +0x00) is 3.54 u (fixed point, ×1024): the class's
+  0.886 × 4.
+- **Its walker** (pvars +0x70 on): flag 4, flying level. Facing tolerance 20° (+0xA0),
+  arriving 0.5 u (+0xA4).
+
+### Set-up (0x3A2DA8)
+
+- Its home is where it stands. Its height becomes 0.5 u over the ground below it (a line
+  test down from 0.5 u above, 0x41A898), unless that is under 2.0 in the level's z, where
+  it keeps its own.
+- It draws its bob's phase and its chase's angle, and fills its reaction block
+  (pvar +0x160).
+- Walker 0.00444 u/frame², 0.1 u/frame (6 u/s), 0.00698, 0.209. Health 1 if the level
+  gave none.
+- Then state 1, sub-mode 0, sequence 1.
+
+### Each frame
+
+- **First part** (0x3A2AD8):
+  - Its hits go through `enemy_take_hit`. Hit, it sets pvar +0x2D8 on every stinger of
+    its moby group (0x3A3218).
+  - Its health block goes through 0x4267D8, then it signs up as a target.
+  - Every 8th frame by its number it searches from home: with sight +0x2C4 in sub-mode 0
+    and +0x2CC otherwise.
+- **Dead** (health at 0, outside sub-mode 3): it plays its sound 3 and throws out pieces
+  (two particle sets from globals at 0x1DDCE4 and 0x1DDD30). Then it is removed at once:
+  no death sequence.
+- **After the states** (0x3A3110):
+  - Its timers.
+  - **Its bob:** its height less its last offset, plus 0.1 × sin of its phase (0x1DDD64),
+    the phase moving on 200°/s (0x1DDD68). The offset starts at 0, so it bobs about its
+    height; this moves it straight through the world.
+  - **Its lean:** its +0xF0 eased 0.3 a frame (0x1DDD60) toward up to 70° (0x1DDD58),
+    the share its walker's speed is of 0.1 u/frame, less its turn × 7 (0x1DDD5C)
+    [not read further].
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | On entering, a wait of 0–30 frames (+0x2D6). With a target once it's out: chase (state 3, sub-mode 2). Alerted by its group (+0x2D8) once it's out: state 2, sub-mode 1, its alert at least 480–600 |
+| 1 alerted | A target: chase. Its alert (+0x2D0) out: state 1, sub-mode 0 |
+| 2 fighting | Its height eases toward its target's: the hero's middle (0x1A4CB0, feet + 0.5) by at most 0.05 u a frame, but only while he has been on the ground (0x1A4F40); another moby's place by 0.0167. With no target it gives up at once: state 1 (sequence 1), sub-mode 0, its alert 580–600 |
+| 3 reacting | `enemy_effects_update`: dying under a gun's effect it shrinks; at its end, chase with a target, else state 2, sub-mode 1, its alert 580–600 |
+
+### States (+0x20)
+
+Its sequences run two ticks a frame.
+
+| State | Does | Ends |
+|---|---|---|
+| 1 **wander** | flies to points 1–3 u from home (kept in its level area, +0x300, if it has one), a new one within 0.75 u, on the walker at 0.00444 u/frame², 6 u/s, 0.00388, 0.291; its body turned to the point by `angle_approach(0.00388, 0.291)`. Its timer +0x2DC (300–530) is set but never read | never |
+| 2 | nothing: it hovers where it is | by its sub-mode |
+| 3 **chase** | on entering, a path to its target (0x42D038) and the walker at 0.00472 u/frame², 7 u/s, 0.00698, 0.209. Each frame the path steps (0x42CE28) and the walker goes toward the path's point along its bearing turned by its angle (`walker_path_step`), so it comes in on a curve | within 1.3 u of its target across the ground: **strike** (sequence 3 over 6 frames) |
+| 4 **strike** | the walker at 0.0133, 18 u/s, 0.00698, 0.209, but not stepped, so it stops and only turns to its target (`walker_face`). Every frame a 0.5 u ball at its point 0, its sting (joint 9), hurts for pvar +0x44, pushing 1 | at the end: sequence 1 over 6 frames, the walker at 0.00444, 6 u/s, 0.00698, 0.209, **back off**; a target that isn't the hero, chase |
+| 5 **back off** | on entering, a point 4–5 u beyond it from its target; it flies there (0x42DD88, the walker toward a point along its bearing) | within 0.5 u, or 121 frames in: chase |
+
+### Where its points are [data, UYA NTSC, from Florana's core]
+
+Class 0x19DB's point 0 is joint 9, the tip of its tail; point 1 is joint 11, its head.
+Ahead, right, up from its origin, with its sequences' root scale, before the 4/3.5 the
+kit draws it at. In sequence 1, flying, the sting is behind and above it (−0.50, 0,
+0.45) and the head ahead (0.50, 0, 0.29). Through sequence 3 the tail curls up over its
+back to frame 10 (−0.65, 0, 1.21), then strikes forward under its body: frame 14 (1.28,
+0, −0.45), frame 16 (1.17, 0, −0.33), frame 18 (0.56, 0, −0.54), and back by frame 30
+(−0.40, 0, 0.22). The kit's ball is where it is at frame 15 (1.22, 0, −0.39), through
+frames 13–19.
+
+### Not read yet
+
+- The reaction block's own sequences (its four are 0 a still pose, 1 flying, 2 not
+  played by its update, 3 the strike).
+- The level areas and paths it keeps to, and the pieces' and sound's look.
+- Whether the root's scale is really dropped (a screenshot of one beside the hero).
+- A trace.
 
 ## Class 5805 (0x16AD), Florana's thrower [code, data, UYA NTSC, 2026-12-08; not traced]
 
@@ -1150,7 +1255,7 @@ Measured as for Veldin's ("Where the attacks' points are"), class 0x16AD's point
 
 ### Not read yet
 
-- The other three classes.
+- The other two classes (0x16CB, 0x16FA).
 - The paths, jumps and zip lines it follows (`PTR_DAT_0021c780`), the guard and groups
   it waits on, and the reaction table's own sequences.
 - The walker's sideways step (0x42DDE0), and the trail's and copies' drawing.

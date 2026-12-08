@@ -151,3 +151,192 @@ address = 0x001DCFB0
 kind = "data"
 confidence = "medium"
 note = "f32 7.0: the thrower's running speed in u/s."
+
+[[symbol]]
+name = "stinger_update"
+address = 0x003A1BA8
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x19DB (6619), the stinger: dead, its pieces and sound 3 then moby_remove; sub-modes 0-3; states 1 wander, 3 chase on its angle (pvar +0x310), 4 strike (a 0.5 u ball at point 0 for pvar +0x44), 5 back off 4-5 u."
+
+[[symbol]]
+name = "stinger_pre_update"
+address = 0x003A2AD8
+kind = "function"
+confidence = "medium"
+note = "The stinger's first part: its first frame runs stinger_init; hits (enemy_take_hit, alerting its group), health, and the target search from home every 8th frame (8 u in sub-mode 0, 16 u otherwise)."
+
+[[symbol]]
+name = "stinger_init"
+address = 0x003A2DA8
+kind = "function"
+confidence = "medium"
+note = "The stinger's set-up: home, height 0.5 u over the ground below, bob phase (+0x308), chase angle (+0x310, 15-35 degrees either way), scale 4x its class's, walker flag 4, then state 1. On level 2 one with a sight under 1 u removes itself."
+
+[[symbol]]
+name = "stinger_die"
+address = 0x003A30F0
+kind = "function"
+confidence = "medium"
+note = "moby_killed(moby, 0, 3)."
+
+[[symbol]]
+name = "stinger_post_update"
+address = 0x003A3110
+kind = "function"
+confidence = "medium"
+note = "The stinger's timers, frames in state, its bob (0.1 u at 200 degrees/s, globals 0x1DDD64 and 0x1DDD68) and its lean (0x3A1AB8)."
+
+[[symbol]]
+name = "stinger_alert_group"
+address = 0x003A3218
+kind = "function"
+confidence = "medium"
+note = "Hit, a stinger sets pvar +0x2D8 on every stinger of its moby group."
+
+[[symbol]]
+name = "stinger_lean"
+address = 0x003A1AB8
+kind = "function"
+confidence = "low"
+note = "Eases the stinger's +0xF0 toward up to 70 degrees by its walker's speed, less its turn; not read further."
+
+[[symbol]]
+name = "moby_state_first"
+address = 0x0042A088
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_state_first (0x452EC8), matched by its code."
+
+[[symbol]]
+name = "moby_sub_first"
+address = 0x0042A0B0
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_sub_first (0x452EF0), matched by its code."
+
+[[symbol]]
+name = "walker_step"
+address = 0x0042DFD8
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's walker_step (0x457590), matched by its code."
+
+[[symbol]]
+name = "walker_path_step"
+address = 0x0042DEE8
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's walker_path_step (0x4574A0), matched by its code."
+
+[[symbol]]
+name = "walker_face"
+address = 0x0042F430
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's walker_face (0x458A08), matched by its code."
+
+[[symbol]]
+name = "walker_step_to"
+address = 0x0042DD88
+kind = "function"
+confidence = "medium"
+note = "walker_step toward a point along its bearing from the moby."
+
+[[symbol]]
+name = "ball_damage_at_point"
+address = 0x0041AEE8
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's ball_damage_at_point (0x443790), matched by its code."
+
+[[symbol]]
+name = "approach"
+address = 0x0041C818
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's approach (0x4450C0), matched by its code."
+
+[[symbol]]
+name = "angle_approach"
+address = 0x0041CEB0
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's angle_approach (0x445758), matched by its code."
+
+[[symbol]]
+name = "enemy_effects_update"
+address = 0x00428238
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's enemy_effects_update (0x451078), matched by its code."
+
+[[symbol]]
+name = "enemy_health_update"
+address = 0x004267D8
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's enemy_health_update (0x44F5E8), matched by its code."
+
+[[symbol]]
+name = "enemy_roster_add"
+address = 0x0042AA80
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's enemy_roster_add (0x4538E0), matched by its code."
+
+[[symbol]]
+name = "moby_killed"
+address = 0x00418C88
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_killed (0x4412D0), matched by its code."
+
+[[symbol]]
+name = "moby_play_sound"
+address = 0x0047D488
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_play_sound (0x4A7200), matched by its code."
+
+[[symbol]]
+name = "ground_height_below"
+address = 0x0041A898
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's ground_height_below (0x443140), matched by its code."
+
+[[symbol]]
+name = "rand_range_signed"
+address = 0x00418380
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's rand_range_signed (0x440918), matched by its code."
+
+[[symbol]]
+name = "rand_range"
+address = 0x00418328
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's rand_range (0x4408C0), matched by its code."
+
+[[symbol]]
+name = "rand_int"
+address = 0x004182E0
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's rand_int (0x440878), matched by its code."
+
+[[symbol]]
+name = "vec_set_length"
+address = 0x003E4858
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's vec_set_length (0x40C0F0), matched by its code."
+
+[[symbol]]
+name = "vec_distance_xy"
+address = 0x003E4710
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's vec_distance_xy (0x40BFE8), matched by its code."

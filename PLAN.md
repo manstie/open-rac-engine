@@ -78,8 +78,8 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's are done and Florana's begun (its thrower); next Florana's other
-   three classes.
+   (P3.20). Veldin's are done and Florana's begun (its thrower and stinger); next the
+   sync budget (P1.22's note), then Florana's other two classes.
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -464,7 +464,17 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     its hand, stepping aside meanwhile, and swinging the blade within 3 u. Its numbers on
     Florana and its points on the model. Not read: its paths, jumps and zip lines, the
     guard and groups it waits on, the trail's drawing. Not traced.
-  - Next step: Florana's 0x16CB, 0x16FA and 0x19DB (`symbols-florana.toml` for their
+  - Done: class 6619 (0x19DB), Florana's stinger (`enemies.md`, "Class 6619"): a wasp
+    bobbing 0.5 u over the ground round its home, flying at its prey on a curve (its
+    chase's heading turned 15–35° off its prey's bearing), stopping within 1.3 u to strike
+    with its tail (a 0.5 u ball at its point 0), backing off 4–5 u and coming again;
+    fighting, it eases its height to the hero's middle; one hit kills it. Its numbers on
+    Florana and its points on the model. Not read: its lean, its group's alert beyond
+    setting the flag, its level areas and paths, its pieces. Not traced.
+    - It is drawn at 4× its class's scale while its sequences scale its root by 3.5; its
+      strike only reaches its prey without the root's scale, so the game seems to drop it
+      (inferred; `enemies.md`, "Its size").
+  - Next step: Florana's 0x16CB and 0x16FA (`symbols-florana.toml` for their
     addresses), then the rangers (0x1AE6).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
@@ -1011,7 +1021,22 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     hops, jumps and zip lines, its head and body turning to watch the blade, the blade's
     trail and copies, a Refractor stopping the blade (it isn't a shot), the blade's first
     way (its hand joint's axis; the kit's is its facing), and its sounds.
-  - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
+  - Done: class 6619, Florana's stinger (`EnemyKind::Stinger`, `enemies.ron`'s
+    `stinger`, `grunt.sting`, `enemy/stinger.rs`), on the grunt's brain with flight: it
+    rises to 0.5 u over the ground as it starts and bobs there, wanders round home without
+    end, chases at 7 u/s on its angle (`GruntMind::sting`), strikes from 1.3 u stopped and
+    turning (the grunt's `swing` ball), backs off (`GruntState::BackOff`), and fighting
+    eases its height to its prey's middle. Three fly south of the rail circuit (x 56–68,
+    z −86 to −90). Tests: `rac_demo/tests/stinger.rs`; a disc test checks the sting's
+    point. Seen on Xvfb with the disc (`kitdemo-stinger.orin`): they come at the hero,
+    strike, back off and kill him.
+    - With them the eight-player sync test sends 1.93 MB/s against its 2 MB/s: every
+      enemy's whole mind goes to every guest every tick, so the next class will break it.
+      Open: send far or unchanged enemies less often (P1.21).
+  - Not done for the stinger: its group's alert, its hold on its height while the hero
+    is in the air (0x1A4F40), its lean, its pieces and sound on death, a hit's reactions
+    under a gun's effect (sub-mode 3), its level areas and paths.
+  - Next step: the sync budget above; then the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
     the rangers once RE.11 reads them.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
@@ -1272,6 +1297,9 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     2, read for its enemies only: `UYA_ENEMY_CLASSES` gives each class's level), the same
     from both discs; the blade in its hand on point 0 (joint 56), hidden while it flies,
     and drawn in flight between ticks, spinning.
+  - Done: class 6619's model (0x19DB) from Florana's core, at 4/3.5 of its size as read
+    (`enemies.ron`'s `size`; RE.11's note on its root's scale). Seen on Xvfb: a red wasp
+    about the hero's size, its wings and tail moving.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

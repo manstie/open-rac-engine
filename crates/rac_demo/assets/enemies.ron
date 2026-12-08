@@ -999,4 +999,109 @@
         respawn_ticks: 600, // the demo's
         drops: (bolts: (4, 7), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
+    stinger: (
+        // Its model, class 0x19DB, drawn at 4× its class's scale (`stinger_init`) without
+        // its sequences' root scale of 3.5 [inferred: its strike only reaches its prey that
+        // way], so `size` is 4 / 3.5: about 1.2 u tall and 1.6 u long, its origin under
+        // its body.
+        radius: 0.6, // [placeholder]
+        height: 1.2,
+        hitpoints: 1.0, // pvar +0x30: a hit kills it
+        kill_xp: 10, // [placeholder: the class's XP isn't read]
+        senses: (sight: 16.0, sight_degrees: 180.0, hearing: 0.0, lose: 16.0, leash: 16.0, calm_ticks: 0),
+        moves: (walk_speed: 6.0, run_speed: 7.0, accel: 17.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 8.0, // pvar +0x2C4
+            sight: 16.0, // +0x2CC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30), // pvar +0x2D6
+            // Fighting with no prey it is calm at once, wandering (state 1, sub-mode 0).
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (580, 600), // +0x2D0
+            // State 1: points 1–3 u from home, a new one within 0.75 u, without end. The
+            // walker at 0.00444 u/frame², 6 u/s, 0.00388, 0.291; its body turned by
+            // angle_approach(0.00388, 0.291).
+            wander: (
+                near: 1.0,
+                far: 3.0,
+                arrived: 0.75,
+                ticks: (300, 530), // pvar +0x2DC, set but not read
+                walker: (accel: 16.0, speed: 6.0, turn_accel_degrees: 800.0, turn_degrees: 1000.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 800.0,
+                body_turn_degrees: 1000.0,
+            ),
+            // State 3: the walker at 0.00472 u/frame², 7 u/s, 0.00698, 0.209.
+            chase: (accel: 17.0, speed: 7.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // State 4: a 0.5 u ball at its point 0, its tail's tip, every frame of sequence
+            // 3, two ticks a frame; the kit's hurts through the strike forward (frames
+            // 13–19) where the point is at frame 15 [disc: its model].
+            swing: (
+                range: 1.3,
+                face_degrees: 180.0,
+                hit_ticks: (26, 38),
+                radius: 0.5,
+                ahead: 1.22,
+                height: -0.39,
+                hit: (damage: 3, knockback: 6.0, lift: 3.0), // pvar +0x44; the push [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // The reaction block, pvar +0x160 (`stinger_init`); every hit kills it.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0, // +0x1C, 0.25 u a frame
+                up: 1.0, // +0x20, 0.0167
+                rise_gravity: 25.0, // +0x24, 0.00694
+                fall_gravity: 25.0, // +0x28, 0.00694
+                drift: 2.0,
+                drift_ease: 1.0, // +0x2C, 0.000278
+            ),
+            // Its walker's flag 4: it flies level, holding its height but as below.
+            flight: Some((hover: None, climb_accel: 25.0, climb_speed: 3.0, origin: 0.0)),
+            sting: Some((
+                hover: 0.5, // over the ground below it as it starts
+                bob: 0.1, // 0x1DDD64
+                bob_degrees: 200.0, // 0x1DDD68
+                weave_degrees: (15.0, 35.0), // pvar +0x310, either way
+                fight_height: 0.5, // the hero's middle, 0x1A4CB0
+                climb_speed: 3.0, // 0.05 u a frame
+                foe_climb_speed: 1.0, // 0.0167
+                range: 1.3,
+                blend: 6,
+                // walker_face on the walker at 0.0133 u/frame², 18 u/s, 0.00698, 0.209.
+                turn_accel_degrees: 1440.0,
+                turn_degrees: 720.0,
+                // State 5: to a point 4–5 u beyond it from its prey, on the walker at
+                // 0.00444, 6 u/s, 0.00698, 0.209, until within 0.5 u or 121 frames in.
+                back_off: (4.0, 5.0),
+                back_arrived: 0.5,
+                back_ticks: 121,
+                back_walker: (accel: 16.0, speed: 6.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                back: 1,
+            )),
+            size: (1.143, 1.143),
+            // Class 0x19DB's 4 sequences: 1 it flies in throughout, 3 its strike; 0 is a
+            // still pose, and 2 not played by its update.
+            sequences: (
+                stand: 1,
+                idle: (1, 1),
+                walk: 1,
+                run: 1,
+                land: 1, // unused
+                hop: 1, // unused
+                die: (1, 1), // it is gone at once
+                taunt: 1, // unused
+                hit: 1, // unused
+                swing: 3,
+                ticks: [1, 32, 60, 62],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 0, // gone at once, in pieces (`stinger_die`)
+        respawn_ticks: 600, // the demo's
+        drops: (bolts: (1, 3), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
+    ),
 )
