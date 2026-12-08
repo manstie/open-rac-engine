@@ -223,9 +223,10 @@ fn a_standing_crouch_flip_speeds_up_to_4_2_and_slows_for_the_landing() {
         .collect();
     assert_eq!(top.first(), Some(&31), "{speeds:?}");
     // The trace held 4.2 for 11 frames and then slowed for 10 before landing on its
-    // 52nd; on flat ground the kit lands a frame later.
+    // 52nd; on flat ground the kit touches down a frame later, and the list has that
+    // tick too, still in the flip (`HeroMotion::landing`).
     let slowing = speeds.len() - 1 - top.last().unwrap();
-    assert!((10..=11).contains(&slowing), "{slowing}: {speeds:?}");
+    assert!((10..=12).contains(&slowing), "{slowing}: {speeds:?}");
     for pair in speeds[top.last().unwrap() + 1..].windows(2) {
         assert!(
             (pair[0] - pair[1] - 8.0 * TICK).abs() < TOLERANCE,

@@ -450,6 +450,11 @@ pub struct HeroMotion {
     /// tick less ([`HeroMotion::update_ticks`]; `hero-controller.md`, "Vertical model";
     /// RE.6's replays).
     pub update_lag: u32,
+    /// He touched down in an air state on the last tick, and lands this tick. The game's
+    /// transitions come before its move in a frame, so they see the ground the frame after
+    /// the move that reached it, and the walk's own update starts the frame after that
+    /// (`hero-controller.md`, "Replaying the game's takes").
+    pub landing: bool,
     pub ground: Option<Ground>,
     /// How far below his feet the ground is, up to 32 u.
     pub height_above_ground: f32,
@@ -673,6 +678,7 @@ impl HeroMotion {
             state: HeroState::Idle,
             ticks: 0,
             update_lag: 0,
+            landing: false,
             ground: None,
             height_above_ground: 0.0,
             off_edge_ticks: 0,
@@ -888,6 +894,7 @@ impl HeroMotion {
         self.state = state;
         self.ticks = 0;
         self.update_lag = 0;
+        self.landing = false;
         self.off_edge_ticks = 0;
         self.skidding = false;
         self.sliding = false;
@@ -1294,6 +1301,11 @@ fn step_upright(
     // all its transitions follow its update, so the jump still moves him this tick
     // (`hero-controller.md`, "Vertical model"); the attack's own motion starts on the
     // next, as from the ground.
+    let landed = hero.landing && hero.state.is_airborne();
+    if landed && let Some(ground) = hero.ground {
+        land(hero, ground, &stick, wish, profile);
+    }
+    hero.landing = false;
     let attack_waits = hero.state.is_airborne();
     if !attack_waits {
         melee::try_attack(hero, input, &stick, wish, profile, world);
@@ -1301,6 +1313,9 @@ fn step_upright(
     melee::try_glove_throw(hero, &stick, wish, profile, world);
 
     match hero.state {
+        // The tick he lands is the air state's update on the ground, which leaves him
+        // moving as he came down.
+        _ if landed => {}
         HeroState::Dead => dead_tick(hero, profile),
         HeroState::FallOut => fall_out_tick(hero, profile),
         HeroState::Hit => hit_tick(hero, profile),
@@ -1329,7 +1344,7 @@ fn step_upright(
     }
 
     follow_rail_in_air(hero, &stick, wish, profile, world);
-    move_hero(hero, &stick, wish, profile, world);
+    move_hero(hero, profile, world);
     hypershot::after(hero, profile, world);
     try_fall_out(hero, profile, world);
     melee::thrown_tick(hero, profile, world);
@@ -1406,13 +1421,7 @@ fn gun_arm(hero: &HeroMotion, profile: &HeroProfile, world: &dyn CollisionWorld)
 
 /// Moves the capsule by this tick's velocity and settles what that means: landing,
 /// leaving the ground, and the walls and ledges now in reach.
-fn move_hero(
-    hero: &mut HeroMotion,
-    stick: &Stick,
-    wish: Vec3,
-    profile: &HeroProfile,
-    world: &dyn CollisionWorld,
-) {
+fn move_hero(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn CollisionWorld) {
     let state = hero.state;
     if state.is_hypershot() {
         // The rope or the pull moves him, with no cap on the step (UYA's state types 13
@@ -1561,7 +1570,9 @@ fn move_hero(
     if let Some(ground) = outcome.ground
         && hero.velocity.y <= 0.0
     {
-        land(hero, ground, stick, wish, profile);
+        hero.ground = Some(ground);
+        hero.velocity.y = 0.0;
+        hero.landing = true;
         return;
     }
     hero.ground = None;

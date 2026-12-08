@@ -466,9 +466,16 @@ In the traces, R&C3, Gladiator and UYA all reproduce this exactly.
   - a jump from the ground waits a tick at rest;
   - the double jump lets the jump's update run on its entry tick;
   - an attack from the air starts after the air state's update (`step`), and
-    `attack_tick` skips its entry tick, as it already did on the ground.
-  The flips, the long jump from a run jump, the glide and the fall after it still run
-  their first update on their entry tick ("Replaying the game's takes").
+    `attack_tick` skips its entry tick, as it already did on the ground;
+  - a landing waits a tick (`HeroMotion::landing`, below).
+  The flips, the long jump from a run jump and the glide still run their first update on
+  their entry tick ("Replaying the game's takes").
+- **Landing [verified on UYA NTSC, 2026-12-08]:** the transitions see the ground the frame
+  after the move that reached it, as if the move came after them. The row at touchdown
+  still shows the air state, on the ground; the next shows the walk at t = 0 moving as
+  the air state left him (`moves-3` frames 178–180: 5.501, 5.501, then the walk's first
+  step to 6.118); the walk's own update starts on the one after. The kit's move marks the
+  touchdown, and the next tick lands him (`land`) without running any state's update.
 
 ### Jump heights [verified on UYA NTSC, 2026-10-12]
 
@@ -3061,6 +3068,27 @@ Read in the idle state's transitions (0x503B68) and the fidget picker 0x502930 o
     tick towards 1 instead.
   - Landing more than 1.5 frames short of the landing frame restarts the sequence from
     the landing keyframe + 2 (blend 7); otherwise it plays on from where it is.
+- **A jump on the ground [code, UYA NTSC, 2026-12-08; `hero_transitions`, the jump
+  states' case, and 0x502C58]:** the jump states (7, 9, 10, 11, 14, 15, 17, 27 and
+  others) don't leave on touchdown. A landed count in the jump block (0x1A504C) goes to
+  1 on the frame he is found on the ground, past the apex, and then up by one a frame:
+  - On reaching 1, the ground speed is capped at 2.5 u/s with the stick under 0.2, and
+    short of the landing frame the sequence restarts from the landing keyframe + 2
+    (above).
+  - While landed, X pressed within 8 frames, with 0x1A4F4E (not read; it must be 0 for
+    the landing itself) under 8 and no lockout, jumps again: a strafe flip while strafing
+    with the stick past 0.9 and not forward; else a run jump (9) when his target speed is
+    over 0x1DBE4C, his move angle within 60° of his facing and his speed over 0.85 × the
+    walk's top speed (0x1DBE58); else a standing jump (7).
+  - From 2 (not the long jump, which skids at once, 3), 0x502C58 decides each frame: R1
+    crouches (4); the stick past 0.3 (and no lockout) walks (2, blending over 8 frames, 14
+    past a count of 5); otherwise, above 3 u/s past a count of 3 he skids (3), and he
+    idles (0) once the count reaches 13 or the animation has ended. In the wade it walks
+    in the water instead (0x2E).
+  - So the take with the stick held walks the frame after touchdown
+    ("Replaying the game's takes"), and a standing jump let go stays in state 7 on the
+    ground for 12 frames before idling (`uyantsc-veldin-moves-1`, the tapped and held
+    jumps). The kit lands every jump into the walk instead (`land`); not built yet.
 - **Falls** (state 6) start with 10, a one-keyframe step-off pose, and change to 11 after
   17 frames or at once from more than 1.75 u up. Landing from 11 goes to idle playing 12:
   from keyframe 9 (blend −1) after under 90 frames of falling, from keyframe 4 (blend 6)
@@ -3483,21 +3511,18 @@ against the game's (ignored without the traces; `FEEL_TRACE_FRAMES=1` prints eac
 - **The camera:** while strafing it is the move angle less a quarter turn; otherwise it
   is worked out from the move angle and the stick ("Input"), and held with the stick let
   go.
-- **Whose apex and path match, to 0.002 u and the frame:** the tapped and held standing jumps, the
-  double jump and its glide, the running heli jump, the run jump, the jump attack, the
-  wrench combo, the look, and the strafe flips' flight (2.742 u against 2.741). The long
+- **Whose apex and path match, to 0.002 u and the frame:** the tapped and held standing
+  jumps, the double jump and its glide, the running heli jump, the run jump, the jump
+  attack, the wrench combo, the look, and the strafe flips (2.742 u against 2.741),
+  their landings to the frame. The long
   jump's push-off speeds match frame by frame (2.955 to 7.822 u/s, off on frame 1164 in
   both); its apex differs because the game's floor there slopes.
 - **What doesn't yet:**
-  - **Landing is a frame early.** The game's row at touchdown still shows the air state;
-    the next shows the walk with the air state's speed, and the walk's own update starts
-    the frame after that. The kit lands into the walk on the touchdown tick and updates
-    it on the next, about 0.13 u ahead after a flip from a run.
-  - **A standing jump stays in its state on the ground** for about 12 frames in the game,
-    where the kit walks for 3 ticks and idles (the kit's simplification).
-  - **The flips, the long jump from a run jump, the glide's entry and its fall at the
-    end** run their first update on their entry tick ("Vertical model"); the glide's
-    handover to the fall is where the double jump's take is up to 0.08 u off.
+  - **A standing jump stays in its state on the ground** for 12 frames in the game, where
+    the kit walks for 3 ticks and idles ("Landings", "A jump on the ground").
+  - **The flips, the long jump from a run jump and the glide's entry** run their first
+    update on their entry tick ("Vertical model"). The double jump's take is up to
+    0.08 u off where the glide hands over to the fall.
   - **The glide's sink** eases to −2.16 u/s from −2.17 where the game holds −2.161.
   - **Terrain:** take 3 walks into a wall on a 0.6 u rise from frame 497, and take 1's
     long jump lands on a slope; the flat floor can't stand for either.

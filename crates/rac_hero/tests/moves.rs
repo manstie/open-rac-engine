@@ -1657,7 +1657,9 @@ fn a_jump_off_a_moving_platform_carries_on_losing_2_u_s_a_second() {
     let mut off = 0;
     while rig.hero.state.is_airborne() {
         let before = rig.hero.position.x;
-        off = if rig.hero.ground.is_some() {
+        // On the platform; the tick he touches down elsewhere he stands in the air state
+        // until he lands on the next.
+        off = if rig.hero.ground.is_some() && !rig.hero.landing {
             0
         } else {
             off + 1
@@ -1686,7 +1688,9 @@ fn carried_off_the_platform(rig: &mut Rig) -> Vec<(u32, f32)> {
     let mut moves = Vec::new();
     while rig.hero.state.is_airborne() && off < 120 {
         let before = rig.hero.position.x;
-        off = if rig.hero.ground.is_some() {
+        // On the platform; the tick he touches down elsewhere he stands in the air state
+        // until he lands on the next.
+        off = if rig.hero.ground.is_some() && !rig.hero.landing {
             0
         } else {
             off + 1
