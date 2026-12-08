@@ -981,7 +981,9 @@ fn jump_attack_motion(
 ) {
     let melee = &profile.melee;
     let jump = &melee.jump;
-    let t = hero.ticks;
+    // The game's count of the attack's updates, which `attack_tick` starts the tick after
+    // the entry (`uyantsc-veldin-moves-2`: the rise holds through its 15th update, t 14).
+    let t = hero.ticks.saturating_sub(1);
     let high = hero.height_above_ground > jump.carry_above;
     let horizontal = hero.horizontal_velocity();
     let current = horizontal.length();

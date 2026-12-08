@@ -282,8 +282,41 @@ impl BodyPlacement {
 struct Body {
     pose: Pose,
     shape: Arc<dyn Shape>,
+    /// A box's half extents, for [`Body::near`].
+    half_extents: Option<Vec3>,
     motion: BodyMotion,
     material: Material,
+}
+
+/// How far past a query's own reach a box is kept by [`Body::near`].
+const NEAR_MARGIN: f32 = 1.0;
+
+impl Body {
+    /// The body as a query sees it that stays within `reach` of `centre`: a box is cut down
+    /// to its part within that reach, in its own frame, and anything else is as it is;
+    /// `None` when the box is out of reach. Parry's GJK, which sweeps and overlaps
+    /// capsules and balls against boxes, loses precision against corners hundreds of
+    /// units away: against a 1,000 u floor at some sizes a landing sweep stopped 0.045 u
+    /// inside it and the hero never found the ground (RE.6's replays,
+    /// `rac_hero/tests/feel_trace.rs`). The cut faces lie beyond the reach, so the query's
+    /// answer is the whole box's.
+    fn near(&self, centre: Vec3, reach: f32) -> Option<(Pose, Option<Cuboid>)> {
+        let Some(half) = self.half_extents else {
+            return Some((self.pose, None));
+        };
+        let local = self.pose.inverse_transform_point(centre);
+        let reach = reach + NEAR_MARGIN;
+        let low = (local - reach).max(-half);
+        let high = (local + reach).min(half);
+        if low.cmpge(high).any() {
+            return None;
+        }
+        let middle = self.pose.transform_point((low + high) * 0.5);
+        Some((
+            Pose::from_parts(middle, self.pose.rotation),
+            Some(Cuboid::new((high - low) * 0.5)),
+        ))
+    }
 }
 
 /// Brute force over a small list of bodies, which suits test levels of a few hundred
@@ -369,6 +402,10 @@ impl ParryWorld {
                 Body {
                     pose: Pose::from_parts(body.translation, body.rotation),
                     shape,
+                    half_extents: match body.collider {
+                        Collider::Cuboid { half_extents } => Some(half_extents),
+                        Collider::Ball { .. } => None,
+                    },
                     motion: BodyMotion {
                         origin: body.translation,
                         translation: body.motion,
@@ -395,18 +432,25 @@ impl ParryWorld {
             stop_at_penetration: false,
             compute_impact_geometry_on_penetration: true,
         };
+        let reach = shape.compute_local_bounding_sphere().radius + length;
         let mut best: Option<SweepHit> = None;
         for (index, body) in self.bodies.iter().enumerate() {
             if body.material == Material::Ghost {
                 continue;
             }
+            let Some((body_pose, near)) = body.near(centre, reach) else {
+                continue;
+            };
+            let body_shape = near
+                .as_ref()
+                .map_or(body.shape.as_ref(), |cut| cut as &dyn Shape);
             let Ok(Some(hit)) = cast_shapes(
                 &pose,
                 motion,
                 shape,
-                &body.pose,
+                &body_pose,
                 Vec3::ZERO,
-                body.shape.as_ref(),
+                body_shape,
                 options,
             ) else {
                 continue;
@@ -499,12 +543,17 @@ impl CollisionWorld for ParryWorld {
     ) -> Vec<Penetration> {
         let shape = Capsule::new_y(capsule.half_height, capsule.radius);
         let pose = Pose::from_parts(centre, turn);
+        let reach = capsule.half_height + capsule.radius;
         self.bodies
             .iter()
             .enumerate()
             .filter(|(_, body)| body.material != Material::Ghost)
             .filter_map(|(index, body)| {
-                let found = contact(&pose, &shape, &body.pose, body.shape.as_ref(), 0.0).ok()??;
+                let (body_pose, near) = body.near(centre, reach)?;
+                let body_shape = near
+                    .as_ref()
+                    .map_or(body.shape.as_ref(), |cut| cut as &dyn Shape);
+                let found = contact(&pose, &shape, &body_pose, body_shape, 0.0).ok()??;
                 (found.dist < 0.0).then(|| Penetration {
                     // `normal2` points out of the body, which is the way to push the hero.
                     normal: found.normal2,
@@ -628,6 +677,59 @@ mod tests {
             ..BodyMotion::default()
         };
         assert_eq!(still.carry(Vec3::new(3.7, 1e-7, -8.85)), Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_capsule_meets_a_huge_floor_where_it_is() {
+        // Sizes at which parry's sweep against the whole box stopped the hero's landing
+        // 0.045 u inside it, or overlapped it wrongly (`Body::near`).
+        let capsule = CapsuleShape {
+            half_height: 0.5,
+            radius: 0.45,
+        };
+        for half in [385.0, 470.0, 500.0, 545.0, 990.0] {
+            let world = ParryWorld::new(&[BodyPlacement::fixed(
+                Collider::Cuboid {
+                    half_extents: Vec3::new(half, 0.5, half),
+                },
+                Vec3::new(3.0, -0.5, -2.0),
+                Quat::IDENTITY,
+            )]);
+            // Its foot 0.1 u above the floor, falling 0.3 u: a third of the way.
+            let hit = world
+                .cast_capsule(
+                    capsule,
+                    Vec3::new(0.0, 1.05, 0.0),
+                    Vec3::new(0.0, -0.3, 0.0),
+                )
+                .unwrap();
+            assert!(
+                (hit.fraction - 1.0 / 3.0).abs() < 1e-3,
+                "{half}: {}",
+                hit.fraction
+            );
+            assert!(
+                (hit.normal - Vec3::Y).length() < 1e-3,
+                "{half}: {}",
+                hit.normal
+            );
+            // Sunk 0.02 u, it is pushed straight up by that much.
+            let sunk = world.capsule_penetrations(capsule, Vec3::new(0.0, 0.93, 0.0));
+            assert_eq!(sunk.len(), 1, "{half}");
+            assert!(
+                (sunk[0].depth - 0.02).abs() < 1e-3,
+                "{half}: {}",
+                sunk[0].depth
+            );
+            assert!((sunk[0].normal - Vec3::Y).length() < 1e-3, "{half}");
+            // And a box out of reach is no hit.
+            let far = Vec3::new(half + 10.0, 1.05, 0.0);
+            assert!(
+                world
+                    .cast_capsule(capsule, far, Vec3::NEG_Y * 0.3)
+                    .is_none()
+            );
+        }
     }
 
     #[test]

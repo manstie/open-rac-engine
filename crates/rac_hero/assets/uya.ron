@@ -274,14 +274,16 @@
         thrust_to_tick: 70,
     ),
     // State 14, "Double jump" [verified on UYA NTSC; the height factors and when it can
-    // start are code]. The speed holds for one tick after the boost: in the moves-1 trace
-    // gravity resumes on the double jump's 10th frame.
+    // start are code]. The boost runs on the double jump's first 8 ticks (`t < 8`,
+    // 0x4ED860) and gravity on every one, so nothing holds the speed after it: the hold
+    // once seen in the moves-1 trace was the frame it was entered on, whose update was
+    // still the jump's (`HeroMotion::jump_waits`; RE.6's replay matches it).
     double_jump: (
         gravity: 29.7,
         boost_accel: 150.0,
         cap: 8.75,
         boost_ticks: 8,
-        hold_ticks: 1,
+        hold_ticks: 0,
         air_speed: 4.75,
         high_above: 2.2,
         high_factor: 0.7,

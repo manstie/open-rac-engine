@@ -443,6 +443,13 @@ pub struct HeroMotion {
     pub state: HeroState,
     /// Ticks since the state began; 0 on its first tick.
     pub ticks: u32,
+    /// 1 in a state a button press entered (a jump from the ground, the double jump),
+    /// else 0. The game runs a state's transitions after its update, so a new state's
+    /// update first runs on the frame after it is entered: the state shows at once, and
+    /// `ticks` counts from then as the game's transitions count, but its updates see one
+    /// tick less ([`HeroMotion::update_ticks`]; `hero-controller.md`, "Vertical model";
+    /// RE.6's replays).
+    pub update_lag: u32,
     pub ground: Option<Ground>,
     /// How far below his feet the ground is, up to 32 u.
     pub height_above_ground: f32,
@@ -665,6 +672,7 @@ impl HeroMotion {
             speed: 0.0,
             state: HeroState::Idle,
             ticks: 0,
+            update_lag: 0,
             ground: None,
             height_above_ground: 0.0,
             off_edge_ticks: 0,
@@ -863,6 +871,11 @@ impl HeroMotion {
         (self.velocity.y / gravity / TICK).floor()
     }
 
+    /// The state's ticks as its own update counts them ([`HeroMotion::update_lag`]).
+    pub fn update_ticks(&self) -> u32 {
+        self.ticks.saturating_sub(self.update_lag)
+    }
+
     fn set_state(&mut self, state: HeroState) {
         if self.state != state {
             self.restart_state(state);
@@ -874,6 +887,7 @@ impl HeroMotion {
         self.previous_state = self.state;
         self.state = state;
         self.ticks = 0;
+        self.update_lag = 0;
         self.off_edge_ticks = 0;
         self.skidding = false;
         self.sliding = false;
@@ -921,7 +935,7 @@ impl HeroMotion {
         match self.state {
             HeroState::Jump(kind) if kind.follows_rail() => false,
             HeroState::Jump(JumpKind::Wall | JumpKind::Ledge | JumpKind::Water) => false,
-            HeroState::Jump(kind) => self.ticks < jump_params(profile, kind).pushoff_ticks,
+            HeroState::Jump(kind) => self.update_ticks() < jump_params(profile, kind).pushoff_ticks,
             _ => false,
         }
     }
@@ -1276,7 +1290,14 @@ fn step_upright(
     if hero.state.is_attacking() {
         melee::advance_frame(hero, profile);
     }
-    melee::try_attack(hero, input, &stick, wish, profile, world);
+    // In the air the game's attack follows the air state's update on the same frame, as
+    // all its transitions follow its update, so the jump still moves him this tick
+    // (`hero-controller.md`, "Vertical model"); the attack's own motion starts on the
+    // next, as from the ground.
+    let attack_waits = hero.state.is_airborne();
+    if !attack_waits {
+        melee::try_attack(hero, input, &stick, wish, profile, world);
+    }
     melee::try_glove_throw(hero, &stick, wish, profile, world);
 
     match hero.state {
@@ -1303,9 +1324,12 @@ fn step_upright(
         }
         _ => ground_tick(hero, input, &stick, wish, profile),
     }
+    if attack_waits {
+        melee::try_attack(hero, input, &stick, wish, profile, world);
+    }
 
     follow_rail_in_air(hero, &stick, wish, profile, world);
-    move_hero(hero, &stick, profile, world);
+    move_hero(hero, &stick, wish, profile, world);
     hypershot::after(hero, profile, world);
     try_fall_out(hero, profile, world);
     melee::thrown_tick(hero, profile, world);
@@ -1385,6 +1409,7 @@ fn gun_arm(hero: &HeroMotion, profile: &HeroProfile, world: &dyn CollisionWorld)
 fn move_hero(
     hero: &mut HeroMotion,
     stick: &Stick,
+    wish: Vec3,
     profile: &HeroProfile,
     world: &dyn CollisionWorld,
 ) {
@@ -1536,7 +1561,7 @@ fn move_hero(
     if let Some(ground) = outcome.ground
         && hero.velocity.y <= 0.0
     {
-        land(hero, ground, stick, profile);
+        land(hero, ground, stick, wish, profile);
         return;
     }
     hero.ground = None;
@@ -1554,7 +1579,7 @@ fn move_hero(
     try_grab(hero, profile, world);
 }
 
-fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, profile: &HeroProfile) {
+fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, wish: Vec3, profile: &HeroProfile) {
     let horizontal = hero.horizontal_velocity();
     let landing_from_long_jump = hero.state == HeroState::Jump(JumpKind::Long);
     let landing_from_fall = matches!(hero.state, HeroState::Fall | HeroState::LetGo);
@@ -1572,6 +1597,13 @@ fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, profile: &HeroProf
         }
         _ => horizontal.length(),
     };
+    // A jump (UYA's state type 4) that lands with the stick more than a quarter turn from
+    // his facing walks on from rest (UYA `hero_change_state`, entering state 2;
+    // `uyantsc-veldin-moves-3`: the strafe back flip lands at 0, the side flip at 5.5).
+    let jump_type = matches!(hero.state, HeroState::Jump(_) | HeroState::DoubleJump);
+    if jump_type && stick.is_active() && wrap(yaw_of(wish) - hero.yaw).abs() > FRAC_PI_2 {
+        hero.speed = 0.0;
+    }
     // A jump that lands with the stick let go keeps little of its speed (UYA 0x503B68).
     if matches!(hero.state, HeroState::Jump(_)) && stick.magnitude < profile.air.land_release_stick
     {
@@ -1630,7 +1662,7 @@ fn ground_tick(
         if free && hero.jump_press.within(1) {
             hero.jump_press.used = true;
             start_jump(hero, JumpKind::Standing, profile);
-            air_tick(hero, input, stick, wish, profile);
+            wait_for_jump(hero);
             return;
         }
         if free && crouch_held(input) {
@@ -1704,7 +1736,7 @@ fn ground_tick(
             };
             start_jump(hero, kind, profile);
         }
-        air_tick(hero, input, stick, wish, profile);
+        wait_for_jump(hero);
         return;
     }
 
@@ -1742,7 +1774,7 @@ fn ground_tick(
             hero.jump_press.used = true;
             let kind = crouch_jump_kind(hero, stick, profile);
             start_jump(hero, kind, profile);
-            air_tick(hero, input, stick, wish, profile);
+            wait_for_jump(hero);
             return;
         }
         if crouch_held(input) {
@@ -2084,6 +2116,13 @@ fn start_jump(hero: &mut HeroMotion, kind: JumpKind, profile: &HeroProfile) {
     if !from_wall_jump {
         hero.ordinary_wall_jumps = 0;
     }
+}
+
+/// The tick a jump starts from the ground ([`HeroMotion::update_lag`]): he stays on the
+/// ground with the motion it gave him, and its first update runs next tick.
+fn wait_for_jump(hero: &mut HeroMotion) {
+    hero.update_lag = 1;
+    hero.velocity.y = 0.0;
 }
 
 /// Which way a flip from here would go (UYA 0x4FB758): where the stick points while
@@ -3718,9 +3757,11 @@ fn air_tick(
     profile: &HeroProfile,
 ) {
     let air = &profile.air;
-    let t = hero.ticks;
+    // The update's own count; transitions count `hero.ticks`.
+    let t = hero.update_ticks();
     match hero.state {
         HeroState::Jump(kind) => {
+            let mut double_due = false;
             if let Some(next) = jump_transition(hero, kind, input, wish, profile) {
                 match next {
                     Transition::Flip(side) => {
@@ -3728,15 +3769,14 @@ fn air_tick(
                     }
                     Transition::Wall(wall) => start_wall_jump(hero, wall, profile),
                     Transition::Long => start_jump(hero, JumpKind::Long, profile),
-                    Transition::Double => {
-                        hero.double_jumped = true;
-                        hero.set_state(HeroState::DoubleJump);
-                        double_jump_tick(hero, input, stick, wish, profile);
-                        return;
-                    }
+                    // The game's transitions follow its update, so this tick is still the
+                    // jump's, and the double jump's first comes next tick (below).
+                    Transition::Double => double_due = true,
                 }
-                air_tick(hero, input, stick, wish, profile);
-                return;
+                if !double_due {
+                    air_tick(hero, input, stick, wish, profile);
+                    return;
+                }
             }
 
             let mut params = jump_params(profile, kind).clone();
@@ -3755,7 +3795,7 @@ fn air_tick(
                 let glide = &profile.glide;
                 if hero.abilities.heli_pack
                     && input.held(Action::Jump)
-                    && t > glide.after_heli_jump_tick
+                    && hero.ticks > glide.after_heli_jump_tick
                     && hero.height_above_ground > glide.heli_jump_min_height
                 {
                     start_glide(hero);
@@ -3842,6 +3882,11 @@ fn air_tick(
                         profile,
                     );
                 }
+            }
+            if double_due {
+                hero.double_jumped = true;
+                hero.set_state(HeroState::DoubleJump);
+                hero.update_lag = 1;
             }
         }
         HeroState::DoubleJump => double_jump_tick(hero, input, stick, wish, profile),
@@ -3977,7 +4022,7 @@ fn jump_transition(
 /// model").
 fn jump_vertical(hero: &mut HeroMotion, params: &JumpParams, holding: bool, profile: &HeroProfile) {
     let air = &profile.air;
-    let t = hero.ticks;
+    let t = hero.update_ticks();
     let jump = &mut hero.jump;
 
     // Holding the button raises the target height; the first tick always counts.
@@ -4038,6 +4083,7 @@ fn double_jump_tick(
     let glide = &profile.glide;
     let air = &profile.air;
     let t = hero.ticks;
+    let boost_t = hero.update_ticks();
     if hero.abilities.heli_pack
         && input.held(Action::Jump)
         && t > glide.after_double_jump_tick
@@ -4047,7 +4093,7 @@ fn double_jump_tick(
         air_tick(hero, input, stick, wish, profile);
         return;
     }
-    if t < double.boost_ticks {
+    if boost_t < double.boost_ticks {
         hero.velocity.y -= double.gravity * TICK;
         // Less boost when already well above the first take-off.
         let above = hero.position.y - hero.take_off_height;
@@ -4062,7 +4108,7 @@ fn double_jump_tick(
         if hero.velocity.y < cap {
             hero.velocity.y = (hero.velocity.y + double.boost_accel * TICK).min(cap);
         }
-    } else if t >= double.boost_ticks + double.hold_ticks {
+    } else if boost_t >= double.boost_ticks + double.hold_ticks {
         hero.velocity.y = (hero.velocity.y - double.gravity * TICK).max(-air.fall_speed_cap);
     }
     air_control(

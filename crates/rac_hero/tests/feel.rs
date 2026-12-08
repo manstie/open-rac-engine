@@ -129,8 +129,10 @@ fn letting_go_skids_two_ticks_then_idles_from_1_5() {
     assert_eq!(ticks_to_stop, 6);
 }
 
-/// Presses jump, holds it for `hold_ticks` in all (the press counts), then lets go, and
-/// returns the highest the feet got above the start.
+/// Presses jump and holds it for `hold_ticks` ticks after the press, then lets go, and
+/// returns the highest the feet got above the start. The jump's first update is the tick
+/// after the press (`HeroMotion::update_lag`), so its height takes `hold_ticks` steps:
+/// the trace's tapped jump had X down on 4 frames for 3.
 fn jump_apex(rig: &mut Rig, held: &[Action], hold_ticks: usize) -> f32 {
     jump_apex_with(rig, None, held, hold_ticks)
 }
@@ -146,7 +148,7 @@ fn jump_apex_with(
     rig.tick(&input(stick, held, &[Action::Jump]));
     for tick in 1..240 {
         let mut keys = held.to_vec();
-        if tick < hold_ticks {
+        if tick <= hold_ticks {
             keys.push(Action::Jump);
         }
         rig.tick(&input(stick, &keys, &[]));
@@ -162,9 +164,13 @@ fn jump_apex_with(
 fn a_held_jump_takes_off_at_the_documented_speed() {
     // "Vertical model": with X held, h climbs from 1.42 by 0.075294 per frame, and the
     // take-off speed is −0.01333 − 0.00825 + 0.16098 = 0.13940 u per frame.
+    // The press enters the jump; its push-off is the tick after, as the game's first
+    // update of a state is the frame after it enters it (`HeroMotion::update_lag`).
     let mut rig = Rig::new();
     rig.tick(&input(None, &[], &[Action::Jump]));
     assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Standing));
+    assert_eq!(rig.hero.velocity.y, 0.0);
+    rig.tick(&input(None, &[Action::Jump], &[]));
     assert!(
         (rig.hero.velocity.y - (-0.013_333 * 60.0)).abs() < TOLERANCE,
         "push-off"
@@ -326,6 +332,10 @@ fn a_long_jump_from_a_full_run_leaves_at_9_7() {
         &[Action::Crouch],
         &[Action::Jump, Action::Crouch],
     ));
+    // The press is a run jump, which the crouch turns into the long jump on its first
+    // update, the tick after.
+    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Run));
+    rig.tick(&input(Some([0, 127]), &[Action::Crouch, Action::Jump], &[]));
     assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Long));
     rig.ticks(4, &input(Some([0, 127]), &[Action::Jump], &[]));
     assert!(
@@ -347,12 +357,39 @@ fn a_strafe_flip_moves_sideways_at_5_5() {
     let mut rig = Rig::new();
     rig.tick(&input(Some([-127, 0]), &[Action::Strafe], &[Action::Jump]));
     assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Flip));
+    // Its first update, the tick after the press.
+    rig.tick(&input(Some([-127, 0]), &[Action::Strafe], &[]));
     assert!(
         (rig.hero.velocity.x + 5.5).abs() < TOLERANCE,
         "{}",
         rig.hero.velocity
     );
     assert!(rig.hero.velocity.z.abs() < 1e-4);
+}
+
+#[test]
+fn a_strafe_back_flip_lands_from_rest_and_a_side_flip_keeps_its_speed() {
+    // `hero_change_state`, entering the walk: a jump that lands with the stick more than a
+    // quarter turn from his facing walks on from rest (`uyantsc-veldin-moves-3`: the back
+    // flip lands at 0, the side flip at its 5.5 u/s).
+    for (stick, landed) in [([0, -127], 0.0), ([-127, 0], 5.5)] {
+        let mut rig = Rig::new();
+        let held = input(Some(stick), &[Action::Strafe], &[]);
+        rig.tick(&input(Some(stick), &[Action::Strafe], &[Action::Jump]));
+        assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Flip));
+        for _ in 0..120 {
+            if rig.hero.state != HeroState::Jump(JumpKind::Flip) {
+                break;
+            }
+            rig.tick(&held);
+        }
+        assert_eq!(rig.hero.state, HeroState::Walk, "stick {stick:?}");
+        assert!(
+            (rig.hero.speed - landed).abs() < TOLERANCE,
+            "stick {stick:?}: landed at {}",
+            rig.hero.speed
+        );
+    }
 }
 
 #[test]
@@ -457,6 +494,10 @@ fn a_long_jump_from_a_7_tick_crouch_leaves_at_7_8() {
     rig.tick(&input(forward, &[Action::Crouch], &[Action::Jump]));
     assert_eq!(rig.hero.state, HeroState::Crouch);
     let take_off_base = entry - 7.0 * 0.0075;
+    // The long jump's entry tick keeps the crouch's motion; its push-off starts the tick
+    // after (`uyantsc-veldin-moves-1` frames 178722 and 178723 both at 2.959 u/s).
+    rig.tick(&input(forward, &[Action::Crouch, Action::Jump], &[]));
+    assert_eq!(rig.hero.state, HeroState::Jump(JumpKind::Long));
     let mut push = Vec::new();
     for _ in 0..8 {
         rig.tick(&input(forward, &[Action::Crouch, Action::Jump], &[]));

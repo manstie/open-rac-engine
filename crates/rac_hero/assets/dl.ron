@@ -305,7 +305,7 @@
         boost_accel: 150.0,
         cap: 7.0, // DL: 7 u/s, without UYA's × 1.25
         boost_ticks: 8,
-        hold_ticks: 1,
+        hold_ticks: 0, // as UYA's: the hold was the entry frame
         air_speed: 4.75,
         high_above: 2.2,
         high_factor: 0.7,

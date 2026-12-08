@@ -68,13 +68,14 @@ impl Rig {
         Vec2::new(self.hero.velocity.x, self.hero.velocity.z).length()
     }
 
-    /// The highest the feet get above the start for a jump held `hold_ticks` in all.
+    /// The highest the feet get above the start for a jump held `hold_ticks` ticks after
+    /// the press (feel.rs's `jump_apex`).
     fn jump_apex(&mut self, hold_ticks: usize) -> f32 {
         let start = self.hero.position.y;
         let mut apex: f32 = 0.0;
         self.tick(&input(None, &[], &[Action::Jump]));
         for tick in 1..240 {
-            let held: &[Action] = if tick < hold_ticks {
+            let held: &[Action] = if tick <= hold_ticks {
                 &[Action::Jump]
             } else {
                 &[]

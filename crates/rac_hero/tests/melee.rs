@@ -432,8 +432,9 @@ fn melee_in_the_air_needs_the_jump_11_ticks_old() {
 
 #[test]
 fn the_jump_attack_rises_holds_then_drives_down_at_130_u_s2() {
-    // moves-2 and melee-1: up at 150 u/s² towards 7.7 u/s (less when high), held until
-    // tick 14, then 130 u/s² down; the strike lands at frame 26 and it ends at 30.
+    // moves-2 and melee-1: up at 150 u/s² towards 7.7 u/s (less when high), held through
+    // its 15th update (t 14; `uyantsc-veldin-moves-2` frames 371-386), then 130 u/s² down;
+    // the strike lands at frame 26 and it ends at 30. `vertical[i]` is after update t i.
     let mut rig = Rig::open();
     jump_attack(&mut rig);
     let mut vertical = Vec::new();
@@ -446,9 +447,9 @@ fn the_jump_attack_rises_holds_then_drives_down_at_130_u_s2() {
     // Up to 7.7 u/s, then 5.39 once more than 1.8 u up.
     assert!(close(vertical[1], 7.7, 1e-3), "{vertical:?}");
     assert!(close(vertical[7], 5.39, 1e-3), "{vertical:?}");
-    assert!(close(vertical[13], vertical[7], 1e-3), "held: {vertical:?}");
+    assert!(close(vertical[14], vertical[7], 1e-3), "held: {vertical:?}");
     assert!(
-        close(vertical[14] - vertical[13], -130.0 * TICK, 1e-3),
+        close(vertical[15] - vertical[14], -130.0 * TICK, 1e-3),
         "{vertical:?}"
     );
     rig.until(60, &idle(), |hero| hero.ground.is_some());

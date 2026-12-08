@@ -2,7 +2,10 @@
 
 How Ratchet moves in R&C3/UYA and Gladiator/Deadlocked (PLAN.md RE.3, fed by RE.5 and
 RE.8). It is the reference for the hero kit's controller (P1.5) and its feel-matching tests
-(RE.6). Last updated 2026-10-20 (Deadlocked's ledges, shimmy and climb, read in DL NTSC's
+(RE.6). Last updated 2026-12-08 (the kit replays UYA's three move takes frame by frame,
+"Replaying the game's takes"; a new state's own update starts the frame after it is
+entered; a jump landing with the stick behind him walks on from rest). Before that,
+2026-10-20 (Deadlocked's ledges, shimmy and climb, read in DL NTSC's
 code and traced, and its missing wall jump, checked at a tall wall; the shimmy's 0.2 u side
 look and the climb's still push-off in both games; Deadlocked's flips, its missing crouch
 and its barred glide; the landing flip both games share). Before that,
@@ -448,12 +451,33 @@ In the traces, R&C3, Gladiator and UYA all reproduce this exactly.
 - The "take-off speed 0.1640625" measured earlier is this derived value: it depends on
   how long X is held.
 
+**Which frame a state's first update comes [verified on UYA NTSC, 2026-12-08]:**
+- Each frame the game runs the current state's update, counts t on, then runs the
+  transitions. A state entered on a frame therefore had the *last* state's update on
+  that frame, and its own first update (t = 0) comes on the next.
+- A trace row shows the frame's end: the new state at t = 0, with the motion of the state
+  it left. So the press frame of a standing jump shows state 7 at rest, the push-off
+  (−0.01333) is the row after it, and the take-off the row after that.
+- This holds for every transition. The ones a press makes (jumps from the ground, the
+  double jump, an attack from the air) show it; those that wait on t line up anyway.
+- **In the kit:** the controller runs a tick's transitions before its update, so a
+  transition made by a press would run the new state's update a tick early.
+  `HeroMotion::update_lag` (with `update_ticks()`) holds that update back one tick:
+  - a jump from the ground waits a tick at rest;
+  - the double jump lets the jump's update run on its entry tick;
+  - an attack from the air starts after the air state's update (`step`), and
+    `attack_tick` skips its entry tick, as it already did on the ground.
+  The flips, the long jump from a run jump, the glide and the fall after it still run
+  their first update on their entry tick ("Replaying the game's takes").
+
 ### Jump heights [verified on UYA NTSC, 2026-10-12]
 
 The hero kit's controller (`crates/rac_hero`) implements the model above. Its apex
 heights match our own UYA NTSC trace `uyantsc-veldin-moves-1` to 0.001 u. Hold length is
-the number of steps the jump block's target height took in the trace (the press counts
-as one):
+the number of steps the jump block's target height took in the trace. The press frame
+enters the jump without updating it ("Vertical model"), so that is the number of frames X
+stayed down after the press, and at least one (the first update counts as held): the
+tapped jump had X down on 4 frames.
 
 | Jump (trace frame) | Hold | Target height reached | Apex above take-off |
 |---|---|---|---|
@@ -671,7 +695,16 @@ rad.
   0x4E5630), on the spring 0.04 gain, 0.2 damping, 0.11636 rad a frame cap. So the turn a
   crouch made towards the stick is undone. While strafing, it turns to the camera instead.
 - **Landing:** the ground speed it lands with (0x1A4D94) is the carried speed, or none from
-  a back flip. As for every jump-type state, landing with the stick under 0.2 caps the
+  a back flip. (A strafe flip, not short of a drop, sets it to its own speed each frame
+  instead.)
+- **Landing with the stick behind him [code, `hero_change_state` entering the walk;
+  verified on UYA NTSC, 2026-12-08]:** entering the walk (2, 0x2E, 0x75) takes the
+  speed from the velocity, caps it at 7 u/s (0.116667 a frame), and then zeroes it if the
+  stick's move angle is more than 90° from his yaw and the state left was a jump type
+  (4: states 7, 9, 10, 11, 14, 15) or two other cases not read yet (0x1A71B0, the
+  previous state, at 3, and 0x1A71BC at 3). `uyantsc-veldin-moves-3`'s strafe back flip
+  lands at 0 (angle 3.09 rad) and its side flip keeps 5.5 u/s (1.56 rad). The kit has
+  the jump-type case (`land`), not the cap or the other two. As for every jump-type state, landing with the stick under 0.2 caps the
   ground speed at 2.5 u/s (0.041666668 u a frame): take 6 carried 3.82 u/s and landed at
   2.5 with the stick let go.
 - **In the kit:** `rac_hero`'s `controller.rs` (`flip_side`, `crouch_flip_due`,
@@ -693,11 +726,12 @@ rad.
   - UYA NTSC climbs by +0.033417 per frame (0.041667 − 0.00825) to 0.145833. PAL
     climbs by +0.0481 per frame to 0.175.
   - It is 7 u/s with no 1.25 factor in Gladiator/DL, hence the measured 0.140.
-  - After the boost window the speed is held for one frame, then gravity takes over
-    **[verified on UYA NTSC]**. In the moves-1 trace (frame 406) the cap is reached on
-    frame 4 and kept by the boost until frame 7. Frame 8 holds it. From frame 9 it drops
-    by 0.00825 per frame: 0.10458 on frame 13. That is the "two or three frames" seen
-    earlier.
+  - Gravity takes over straight after the boost window **[verified on UYA NTSC,
+    2026-12-08]**. In the moves-1 trace (frame 406) the entry frame is still the jump's
+    update ("Vertical model"); the double jump's eight boosting updates are the eight
+    frames after it, the last of them keeping the cap, and the speed then drops by
+    0.00825 per frame. An earlier reading counted the entry frame as the boost's first
+    and took the last boost frame for a frame of holding.
 - **When it can start [code, UYA NTSC `hero_transitions`; consistent with the traces]:**
   - From a standing or run jump (7, 9), not before the jump's 15th frame (t > 14). DL
     allows it from the 11th (t > 10) **[verified on DL NTSC]**.
@@ -755,7 +789,9 @@ rad.
 - **Jump attack (state 20) [verified on UYA NTSC, R&C3 PAL and Gladiator PAL]:**
   1. The vertical speed steps up by 150 u/s² towards 7.7 u/s. The target is 5.4 u/s
      above 1.8 u of ground height, and 3.85 u/s above 2.25 u.
-  2. It holds until about frame 15 (13).
+  2. It holds through its 15th update (t 14) and falls from t 15 **[verified on UYA NTSC,
+     2026-12-08: `uyantsc-veldin-moves-2` frames 371–386, its first update the frame
+     after its entry]**. (PAL about 13.)
   3. Then it falls at 130 u/s² (UYA 0.036111 per frame, PAL 0.052), capped at 37 u/s.
   - Horizontally the speed brakes at 15 u/s². It holds 4.5 u/s instead while some hero
     flags are set or Ratchet is more than 4 u above the ground. The R&C3 trace shows the
@@ -3432,6 +3468,39 @@ Also read in code but not seen in a trace:
   - A button pressed in input-recording frame *n* first changes the hero state two frames
     later. 54 of 66 jump presses in the four recordings show exactly that.
   - The stick floats the hero reads also lag the recording by two frames.
+
+## Replaying the game's takes (RE.6) [verified on UYA NTSC, 2026-12-08]
+
+`crates/rac_hero/tests/feel_trace.rs` replays the three UYA move takes
+(`uyantsc-veldin-moves-{1,2,3}`, their CSV exports; `docs/re-setup.md`) through the kit
+on a flat floor, cut into episodes at each rest, and checks each move's apex and path
+against the game's (ignored without the traces; `FEEL_TRACE_FRAMES=1` prints each frame).
+
+- **The pad:** the game's update for row i reads the pad of row i − 1, so the kit gets
+  row i's pad and is compared with row i + 1. The held mask is the game's own
+  (`pad_held`), which the look clears L1 out of, so the harness fills it from the raw pad
+  (active low) when two raw rows agree.
+- **The camera:** while strafing it is the move angle less a quarter turn; otherwise it
+  is worked out from the move angle and the stick ("Input"), and held with the stick let
+  go.
+- **Whose apex and path match, to 0.002 u and the frame:** the tapped and held standing jumps, the
+  double jump and its glide, the running heli jump, the run jump, the jump attack, the
+  wrench combo, the look, and the strafe flips' flight (2.742 u against 2.741). The long
+  jump's push-off speeds match frame by frame (2.955 to 7.822 u/s, off on frame 1164 in
+  both); its apex differs because the game's floor there slopes.
+- **What doesn't yet:**
+  - **Landing is a frame early.** The game's row at touchdown still shows the air state;
+    the next shows the walk with the air state's speed, and the walk's own update starts
+    the frame after that. The kit lands into the walk on the touchdown tick and updates
+    it on the next, about 0.13 u ahead after a flip from a run.
+  - **A standing jump stays in its state on the ground** for about 12 frames in the game,
+    where the kit walks for 3 ticks and idles (the kit's simplification).
+  - **The flips, the long jump from a run jump, the glide's entry and its fall at the
+    end** run their first update on their entry tick ("Vertical model"); the glide's
+    handover to the fall is where the double jump's take is up to 0.08 u off.
+  - **The glide's sink** eases to −2.16 u/s from −2.17 where the game holds −2.161.
+  - **Terrain:** take 3 walks into a wall on a 0.6 u rise from frame 497, and take 1's
+    long jump lands on a slope; the flat floor can't stand for either.
 
 ## Next steps
 
