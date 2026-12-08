@@ -7579,3 +7579,101 @@ address = 0x003320A0
 kind = "function"
 confidence = "medium"
 note = "Class 0x1B78's update (no model): drives a ranger (class 0x1AE6, the moby at pvar +0x50) through its class's interface (4, 0x9C), under a parent of class 0x1B77; signs it up as a target on team 1."
+
+[[symbol]]
+name = "dropship_update"
+address = 0x003BACE8
+kind = "function"
+confidence = "medium"
+note = "Class 0x1A90's update: first frame registers with the pilot class (0x194C's interface 0) giving dropship_vehicle; state 1 parked and hidden; 2 flown (within 32 u of the camera, 0x444188); 3 after its death, 600 frames, then parked."
+
+[[symbol]]
+name = "dropship_vehicle"
+address = 0x002BB0F0
+kind = "data"
+confidence = "medium"
+note = "The dropship's vehicle description for its pilot: health 100; turrets (+0x08, +0x0C) on points 0 and 2; guns (+0x10, +0x14) on points 1 and 3; arc cosine 0.475 (+0x20); three drop points on point 8 (+0x34, +0x38, 0x30 each: point, offset, yaw); exhausts on points 10, 11; sequences cruise 0, fire 1, hit 2 (+0x68 to +0x70), hit sound 2, engine sound 0."
+
+[[symbol]]
+name = "dropship_die"
+address = 0x003BAE20
+kind = "function"
+confidence = "medium"
+note = "The dropship's death (its interface 3, entry 1): an explosion of 2.5 u, its pieces (0x44F090) and sound 3."
+
+[[symbol]]
+name = "beamer_drop_ready"
+address = 0x003A2CB0
+kind = "function"
+confidence = "medium"
+note = "(group): the first beamer (class 0x18A2) in the group waiting for a dropship (state 0x10), or 0. The beamer's interface 2, entry 0."
+
+[[symbol]]
+name = "beamer_drop_out"
+address = 0x003A2D80
+kind = "function"
+confidence = "medium"
+note = "(yaw, moby, point, dropship): places a beamer at a dropship's drop point, at 0.6 of its size, launched at 6 u/s along its facing and 1 u/s up, into state 0x11, sub-mode 7, sequence 6."
+
+[[symbol]]
+name = "grunt_dropship_drop_out"
+address = 0x00352E28
+kind = "function"
+confidence = "medium"
+note = "(yaw, moby, point, dropship): places a grunt at a dropship's drop point, launched at 4 u/s along its facing and 2 u/s up, into state 0x13 (thrown), sub-mode 6, sequence 9. The grunt's interface 2, entry 1."
+
+[[symbol]]
+name = "flock_update"
+address = 0x003B7330
+kind = "function"
+confidence = "medium"
+note = "Update of classes 0x1A78 and 0x1C87 (6776, 7303), a flock of shootable flyers on a looped path: state 0 sets the group up (flock_init), 1 flies it (flock_fly) and hides it once the hero is in area pvar +0xC (state 2), 2 shows it again once he leaves. Skipped for members with moby +0x34 bit 2 (all but the leader)."
+
+[[symbol]]
+name = "flock_init"
+address = 0x003B7640
+kind = "function"
+confidence = "medium"
+note = "(moby, group): the leader takes path pvar +0x00 (+0x70; +0x80 set when its ends are within 5 u), its speed pvar +0x08 u/s as path points a frame (+0x14), shuffles the group and spreads it evenly along the path, each with a weave (+0x8C amplitude, 0.4 x the points / members; +0x90 phase, +0x94 rate), a bob (+0x78 phase, +0x7C 60-120 deg/s signed) and its effect points by class (0x9B0, 0x1C87, 0x1A78)."
+
+[[symbol]]
+name = "flock_fly"
+address = 0x003B8370
+kind = "function"
+confidence = "medium"
+note = "Each member at its place on the path plus its weave (point_on_path), 1 u of bob up, its place moved on by the leader's speed; banked against its turn (-50 x the yaw change, at most 45 deg, eased at 30 deg/s); hit (moby_hit_flags 0x8010000) it hides, explodes and breaks into pieces (0x44F090), with a sound for 0x1C87 and 0x1C46."
+
+[[symbol]]
+name = "flock_level_check"
+address = 0x003B72B8
+kind = "function"
+confidence = "low"
+note = "(moby, level, value): on that level (0x1D545C), shows or hides the flock by 0x4B6C68 and 0x1E6E30 [not read]; called for levels 9 and 0x16."
+
+[[symbol]]
+name = "flock_draw"
+address = 0x003B9A98
+kind = "function"
+confidence = "low"
+note = "A draw callback the flock registers each frame (0x402498): nine effect passes [not read]."
+
+[[symbol]]
+name = "area_contains"
+address = 0x00453210
+kind = "function"
+confidence = "medium"
+note = "(point, area): whether the point is in level area n (records of 0x30 at 0x1DFCCC: a bounding sphere at +0x20, then lists of cuboids +0x32/+0x40, spheres +0x34/+0x44, cylinders +0x36/+0x48 and paths +0x30/+0x3C)."
+
+[[symbol]]
+name = "moby_hit_flags"
+address = 0x00444358
+kind = "function"
+confidence = "medium"
+note = "(moby, mask, keep): the moby's hit record this frame (+0xA8 indexes records of 0x40 at 0x1EED00) if its flags (+0x24) share a bit with the mask; else 0, clearing +0xA8 unless keep."
+
+[[symbol]]
+name = "point_on_path"
+address = 0x00474140
+kind = "function"
+confidence = "medium"
+note = "(t, path, looped, place out, rotation out, flags): the place a fraction of the way from path point floor(t) to the next (paths: a count, then x, y, z, w per point), and the facing toward the one after; clamped to the end unless looped."

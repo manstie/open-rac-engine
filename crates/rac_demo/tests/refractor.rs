@@ -55,6 +55,7 @@ fn yard(ahead: f32, refractor: bool) -> (App, Entity, Entity) {
             Vec3::new(0.0, 0.0, -ahead),
             PI,
             Vec::new(),
+            None,
         ))
         .id();
     app.update(); // Starts the clock.

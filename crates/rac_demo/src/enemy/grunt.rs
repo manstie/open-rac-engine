@@ -83,6 +83,15 @@ pub struct Grunt {
     /// What it does once it notices is the picket's (the gunboat's kin).
     #[serde(default)]
     pub picket: Option<super::picket::Picket>,
+    /// It is a dropship: it flies its route, drops its group and goes, rather than fight.
+    #[serde(default)]
+    pub dropship: Option<super::dropship::Dropship>,
+    /// How it comes out of a dropship (its class's interface 2, entry 1).
+    #[serde(default)]
+    pub drop: Option<DropOut>,
+    /// It is one of a flock: it keeps to its loop in the sky and never fights.
+    #[serde(default)]
+    pub flock: Option<super::flock::Flock>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -116,6 +125,28 @@ pub struct Flight {
     pub climb_speed: f32,
     /// Its model's origin above the bottom of its body, which is its feet in the kit.
     pub origin: f32,
+}
+
+/// How a dropship's cargo comes out: launched from the drop point, growing to its size as
+/// it falls, until it lands (the grunt's states 0x13 and 0x14, the beamer's 0x11).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DropOut {
+    /// The sequence it falls with.
+    pub sequence: u8,
+    /// u/s of its launch along its facing and up.
+    pub along: f32,
+    pub up: f32,
+    /// Its size at the drop, as a share of its own, and how fast it grows to it (a second).
+    pub size_from: f32,
+    pub grow: f32,
+    /// u/s² while it rises and as it falls, and its fastest fall, u/s.
+    pub rise_gravity: f32,
+    pub fall_gravity: f32,
+    pub fall_speed: f32,
+    /// The share of its speed across it keeps each tick.
+    pub keep: f32,
+    /// Landed, the sequence it plays before it fights; without, it stands at once.
+    pub land: Option<u8>,
 }
 
 /// Walking round home while calm (state 4).
@@ -181,7 +212,7 @@ pub struct Point {
 
 impl Point {
     /// Where it is on `enemy`, its model scaled by `size`.
-    fn on(&self, enemy: &EnemyMotion, size: f32) -> Vec3 {
+    pub(super) fn on(&self, enemy: &EnemyMotion, size: f32) -> Vec3 {
         let ahead = enemy.facing();
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         enemy.position + (ahead * self.ahead + right * self.across + Vec3::Y * self.height) * size
@@ -412,6 +443,16 @@ pub enum GruntState {
     React,
     /// Killed: its death's flight, then the demo's respawn.
     Dead,
+    /// Hidden until a dropship brings it in (the grunt's 0xFD, the beamer's 0x10); a
+    /// dropship parked (its pilot's 1).
+    Waiting,
+    /// Out of a dropship and falling (the grunt's 0x13, the beamer's 0x11).
+    Thrown,
+    /// Down from the drop (the grunt's 0x14).
+    Land,
+    /// A dropship on its route (its pilot's 3 in, 5 out) and at its stop (4).
+    Fly,
+    Unload,
 }
 
 /// What it has noticed (its +0x95).
@@ -474,6 +515,19 @@ pub struct GruntMind {
     /// The gunboat's gun, and the picket's.
     #[serde(default)]
     pub turret: super::gunboat::TurretMind,
+    /// Its size against its full size, below 1 while it grows out of a dropship.
+    #[serde(default = "full")]
+    pub growth: f32,
+    /// A dropship's run.
+    #[serde(default)]
+    pub run: super::dropship::RunMind,
+    /// A flock member's place on its loop.
+    #[serde(default)]
+    pub flock: super::flock::FlockMind,
+}
+
+fn full() -> f32 {
+    1.0
 }
 
 impl GruntMind {
@@ -509,8 +563,15 @@ impl GruntMind {
             push: [0.0; 3],
             flying: false,
             turret: Default::default(),
+            growth: 1.0,
+            run: Default::default(),
+            flock: Default::default(),
         };
         mind.enter_mode(GruntMode::Calm);
+        // A dropship and its cargo start out of play.
+        if rules.dropship.is_some() || enemy.group.is_some() {
+            mind.enter(GruntState::Waiting);
+        }
         mind
     }
 
@@ -518,7 +579,11 @@ impl GruntMind {
     pub fn shared_state(&self) -> EnemyState {
         match self.state {
             GruntState::Stand => EnemyState::Idle,
-            GruntState::Wander | GruntState::Home => EnemyState::Patrol,
+            GruntState::Wander | GruntState::Home | GruntState::Fly | GruntState::Unload => {
+                EnemyState::Patrol
+            }
+            GruntState::Waiting => EnemyState::Waiting,
+            GruntState::Thrown | GruntState::Land => EnemyState::Aggro,
             GruntState::Chase
             | GruntState::StepBack
             | GruntState::Hop
@@ -585,6 +650,17 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     };
     // A lesser hit doesn't cut into a reaction still in the air (`enemy_take_hit`).
     if mind.mode == GruntMode::Reacting && mind.flying && grade <= mind.grade {
+        return;
+    }
+    // A flock's member has no hit but its last (`flock_fly`).
+    if rules.flock.is_some() {
+        return;
+    }
+    // A dropship flies on through a hit, playing its own (its pilot's sub-mode 3).
+    if let Some(dropship) = &rules.dropship {
+        if grade >= 2 {
+            super::dropship::flinch(mind, dropship);
+        }
         return;
     }
     react(enemy, rules, grade);
@@ -686,6 +762,36 @@ pub fn step(
         return outcome;
     }
 
+    let state = mind.state;
+    if let Some(dropship) = &rules.dropship {
+        super::dropship::think(enemy, &mut mind, def, rules, dropship, around, &mut outcome);
+        settle(enemy, mind, rules, state, &mut outcome);
+        return outcome;
+    }
+    if let Some(flock) = &rules.flock {
+        if mind.state != GruntState::Wander {
+            mind.enter(GruntState::Wander);
+            mind.play(rules.sequences.walk, 0, true);
+        }
+        super::flock::think(enemy, &mut mind, flock, rng);
+        settle(enemy, mind, rules, state, &mut outcome);
+        return outcome;
+    }
+    match mind.state {
+        // Hidden until a dropship lets it out (`drop_out`).
+        GruntState::Waiting => {
+            enemy.velocity = Vec3::ZERO;
+            settle(enemy, mind, rules, state, &mut outcome);
+            return outcome;
+        }
+        GruntState::Thrown | GruntState::Land => {
+            drop_in(enemy, &mut mind, def, rules, around, rng);
+            settle(enemy, mind, rules, state, &mut outcome);
+            return outcome;
+        }
+        _ => {}
+    }
+
     if (mind.age + mind.search_phase).is_multiple_of(rules.search_every.max(1)) {
         search(enemy, &mind, def, rules, around);
     }
@@ -723,6 +829,19 @@ pub fn step(
     } else {
         brain::travel(enemy, def, None, around);
     }
+    settle(enemy, mind, rules, state, &mut outcome);
+    outcome
+}
+
+/// The end of a tick: its sequence on, its counts, the shared state its looks and the
+/// others read; fallen out of the world, it comes back at home.
+fn settle(
+    enemy: &mut EnemyMotion,
+    mut mind: GruntMind,
+    rules: &Grunt,
+    state: GruntState,
+    outcome: &mut Outcome,
+) {
     tick_sequence(&mut mind, rules);
     if mind.state == state {
         mind.state_ticks += 1;
@@ -731,6 +850,7 @@ pub fn step(
     mind.age += 1;
     mind.alert = mind.alert.saturating_sub(1);
 
+    let was = enemy.state;
     let shared = mind.shared_state();
     if shared != enemy.state {
         enemy.state = shared;
@@ -738,12 +858,108 @@ pub fn step(
     } else {
         enemy.ticks += 1;
     }
+    // Gone to wait: out of reach until it comes back.
+    outcome.hidden = shared == EnemyState::Waiting && was != EnemyState::Waiting;
+    outcome.shown = shared != EnemyState::Waiting && was == EnemyState::Waiting;
     enemy.grunt = Some(mind);
     if enemy.position.y < enemy.home.y - brain::LOST_BELOW {
         brain::respawn(enemy);
         outcome.respawned = true;
     }
-    outcome
+}
+
+/// Put out of a dropship at `at` facing `yaw`, launched by its drop (its class's
+/// interface 2, entry 1: `grunt_dropship_drop_out`, `beamer_drop_out`). False unless it
+/// was waiting.
+pub fn drop_out(enemy: &mut EnemyMotion, rules: &Grunt, at: Vec3, yaw: f32) -> bool {
+    let (Some(mind), Some(drop)) = (enemy.grunt.as_mut(), rules.drop) else {
+        return false;
+    };
+    if mind.state != GruntState::Waiting {
+        return false;
+    }
+    enemy.position = at;
+    enemy.yaw = yaw;
+    enemy.velocity = facing(yaw) * drop.along + Vec3::Y * drop.up;
+    enemy.on_ground = false;
+    mind.growth = drop.size_from;
+    mind.speed = 0.0;
+    mind.turn = 0.0;
+    mind.enter(GruntState::Thrown);
+    mind.enter_mode(GruntMode::Calm);
+    mind.play(drop.sequence, 0, true);
+    enemy.state = mind.shared_state();
+    enemy.ticks = 0;
+    true
+}
+
+/// Falling out of a dropship, growing to its size, then landing (the grunt's states 0x13
+/// and 0x14, the beamer's 0x11): it stays put until it lands, and wanders round where it
+/// did after.
+fn drop_in(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    def: &EnemyDef,
+    rules: &Grunt,
+    around: &Surroundings,
+    rng: &mut SimRng,
+) {
+    let Some(drop) = rules.drop else {
+        landed(enemy, mind, rules, around, rng);
+        return;
+    };
+    mind.growth = (mind.growth + drop.grow * TICK).min(1.0);
+    if mind.state == GruntState::Land {
+        enemy.velocity = Vec3::new(0.0, enemy.velocity.y, 0.0);
+        brain::travel(enemy, def, None, around);
+        if sequence_ends(mind, rules) {
+            landed(enemy, mind, rules, around, rng);
+        }
+        return;
+    }
+    let gravity = if enemy.velocity.y > 0.0 {
+        drop.rise_gravity
+    } else {
+        drop.fall_gravity
+    };
+    let fall = (enemy.velocity.y - gravity * TICK).max(-drop.fall_speed);
+    let across = flat(enemy.velocity) * drop.keep;
+    // `travel` takes the demo's gravity off; this leaves the drop's.
+    enemy.velocity = Vec3::new(across.x, fall + around.gravity * TICK, across.z);
+    brain::travel(enemy, def, None, around);
+    if enemy.on_ground {
+        enemy.home = enemy.position;
+        enemy.home_yaw = enemy.yaw;
+        match drop.land {
+            Some(sequence) => {
+                mind.enter(GruntState::Land);
+                mind.play(sequence, 3, true);
+            }
+            None => landed(enemy, mind, rules, around, rng),
+        }
+    }
+}
+
+/// Down and grown: after its prey if it has one (the grunt's chase from state 0x14), else
+/// standing alert (the beamer's state 2).
+fn landed(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    rules: &Grunt,
+    around: &Surroundings,
+    rng: &mut SimRng,
+) {
+    mind.growth = 1.0;
+    if brain::prey(enemy, around).is_some() {
+        mind.enter_mode(GruntMode::Fighting);
+        mind.enter(GruntState::Chase);
+        mind.play(rules.sequences.run, 10, false);
+    } else {
+        mind.enter_mode(GruntMode::Alerted);
+        mind.alert = between(rng, rules.alerted_ticks);
+        mind.enter(GruntState::Stand);
+        mind.play(rules.sequences.stand, 10, false);
+    }
 }
 
 /// `enemy_find_target`: the best living prey within its sight of home, by distance plus
@@ -1122,8 +1338,17 @@ fn act(
                 }
             }
         }
-        // The gunboat's, run by `gunboat::think`.
-        GruntState::Turn | GruntState::Sweep | GruntState::Burst | GruntState::Dead => {}
+        // The gunboat's, run by `gunboat::think`; the dropship's, by `dropship::think`; and
+        // the cargo's, before `act`.
+        GruntState::Turn
+        | GruntState::Sweep
+        | GruntState::Burst
+        | GruntState::Dead
+        | GruntState::Fly
+        | GruntState::Unload
+        | GruntState::Waiting
+        | GruntState::Thrown
+        | GruntState::Land => {}
     }
 }
 

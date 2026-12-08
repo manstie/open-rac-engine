@@ -59,6 +59,9 @@ pub enum EnemyState {
     Attack,
     Hurt,
     Dead,
+    /// Hidden, out of play until something brings it in: a dropship's cargo before its
+    /// drop, or a dropship parked before its run.
+    Waiting,
 }
 
 /// Where an attack is.
@@ -111,6 +114,9 @@ pub struct EnemyMotion {
     pub duck: bool,
     /// A UYA class's own state, for the enemies that follow one ([`super::grunt`]).
     pub grunt: Option<super::grunt::GruntMind>,
+    /// The group it belongs to, for a dropship to bring in: it starts waiting, hidden, and
+    /// waits again each time it comes back.
+    pub group: Option<u8>,
 }
 
 impl EnemyMotion {
@@ -139,7 +145,14 @@ impl EnemyMotion {
             infected: 0,
             duck: false,
             grunt: None,
+            group: None,
         }
+    }
+
+    /// One of `group`, waiting for a dropship.
+    pub fn in_group(mut self, group: Option<u8>) -> Self {
+        self.group = group;
+        self
     }
 
     /// Infected or a duck: it leaves the heroes alone.
@@ -170,13 +183,15 @@ impl EnemyMotion {
         })
     }
 
+    /// In play and not dead.
     pub fn is_alive(&self) -> bool {
-        self.state != EnemyState::Dead
+        !matches!(self.state, EnemyState::Dead | EnemyState::Waiting)
     }
 
-    /// Dead long enough to have vanished.
+    /// Out of sight: dead long enough to have vanished, or waiting.
     pub fn is_gone(&self, def: &EnemyDef) -> bool {
         self.state == EnemyState::Dead && self.ticks >= def.death_ticks
+            || self.state == EnemyState::Waiting
     }
 
     fn enter(&mut self, state: EnemyState) {
@@ -209,6 +224,10 @@ pub struct EnemyView {
     /// Alive and not a duck.
     pub alive: bool,
     pub infected: bool,
+    /// Waiting for a dropship, in this group.
+    pub waiting: Option<u8>,
+    /// It and the others push each other apart; a dropship flies clear of the crowd.
+    pub crowds: bool,
 }
 
 impl EnemyView {
@@ -220,6 +239,11 @@ impl EnemyView {
             height: def.height,
             alive: enemy.is_alive() && !enemy.duck,
             infected: enemy.infected > 0,
+            // A dropship waits parked, not as cargo.
+            waiting: enemy
+                .group
+                .filter(|_| enemy.state == EnemyState::Waiting && def.dropship().is_none()),
+            crowds: def.dropship().is_none(),
         }
     }
 
@@ -310,6 +334,21 @@ pub struct Outcome {
     pub vanished: bool,
     /// It came back at home: its hit points refill and it can be hit again.
     pub respawned: bool,
+    /// It went out of play to wait: nothing can hit it or aim at it.
+    pub hidden: bool,
+    /// It came back into play from waiting, with its hit points full (a dropship sent).
+    pub shown: bool,
+    /// A dropship's: members of its group to bring in, one each.
+    pub drops: Vec<CargoDrop>,
+}
+
+/// A dropship letting one of its cargo out: the first of `group` still waiting, put at
+/// `at` facing `yaw` and launched by its own drop ([`super::grunt::DropOut`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CargoDrop {
+    pub group: u8,
+    pub at: Vec3,
+    pub yaw: f32,
 }
 
 /// A hit of `damage` from `player`, pushing it at `push` (u/s): it reels and, unless it
@@ -433,6 +472,8 @@ pub fn step(
             }
             Some(Vec3::ZERO)
         }
+        // Only UYA's classes wait for a dropship.
+        EnemyState::Waiting => Some(Vec3::ZERO),
         EnemyState::Dead => {
             if enemy.ticks == def.death_ticks {
                 outcome.vanished = true;
@@ -685,7 +726,7 @@ fn give_up(enemy: &mut EnemyMotion, def: &EnemyDef) {
 
 pub(super) fn respawn(enemy: &mut EnemyMotion) {
     let patrol = std::mem::take(&mut enemy.patrol);
-    *enemy = EnemyMotion::new(enemy.home, enemy.home_yaw, patrol);
+    *enemy = EnemyMotion::new(enemy.home, enemy.home_yaw, patrol).in_group(enemy.group);
 }
 
 /// The hero it is after, while he lives.
@@ -896,6 +937,9 @@ pub(super) fn glide(enemy: &mut EnemyMotion, def: &EnemyDef, around: &Surroundin
 
 /// The push apart from the living heroes and enemies it overlaps.
 fn crowd_push(enemy: &EnemyMotion, def: &EnemyDef, around: &Surroundings) -> Vec3 {
+    if def.dropship().is_some() {
+        return Vec3::ZERO;
+    }
     let heroes = around
         .heroes
         .iter()
@@ -904,7 +948,7 @@ fn crowd_push(enemy: &EnemyMotion, def: &EnemyDef, around: &Surroundings) -> Vec
     let enemies = around
         .enemies
         .iter()
-        .filter(|other| other.entity != around.me && other.alive)
+        .filter(|other| other.entity != around.me && other.alive && other.crowds)
         .map(|other| (other.position, other.radius));
     let mut push = Vec3::ZERO;
     for (at, radius) in enemies.chain(heroes) {
@@ -956,7 +1000,7 @@ pub(super) fn angle_off(yaw: f32, direction: Vec3) -> f32 {
 }
 
 /// `angle` brought into −π..π.
-pub(super) fn wrap(angle: f32) -> f32 {
+pub fn wrap(angle: f32) -> f32 {
     (angle + PI).rem_euclid(TAU) - PI
 }
 

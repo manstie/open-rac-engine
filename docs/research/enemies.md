@@ -52,7 +52,7 @@ per-second values beside them where the kit will want them.
 | 6836 (0x1AB4) | 1 | 0x3BB5B0 | the gunboat's kin, below: fires without pause from its route |
   | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296); two at the start fight the beamers. 29 states by a jump table (0x2BF0F0); hit by `enemy_take_hit` from its pre-update (0x3C91E8), but doesn't search for targets: the rangers, it seems [not read] |
   | 7693 (0x1E0D) | 11 | 0x3DFEB8 | a breakable: hit, it breaks into its pieces (0x44ED60) and is freed |
-  | 6776 (0x1A78), 7303 (0x1C87) | 10, 6 | 0x3B7330 | one update for both |
+  | 6776 (0x1A78), 7303 (0x1C87) | 10, 6 | 0x3B7330 | flocks of shootable flyers on looped paths, harmless (below) |
   | 500, 501, 511 | 131, 14, 41 | 0x33A5C0 | crates (`crate_update`) |
 
 ## The shared enemy code [code, UYA NTSC, 2026-11-30]
@@ -909,11 +909,63 @@ Three in the image. All draw from one pool, group 72: four dropships parked at z
     the spawner.
   - Each frame it signs up as a target, and every 8th frame it searches +0xC34.
 
+### The dropship (class 0x1A90) [code, data]
+
+- **Its own update** (`dropship_update`, 0x3BACE8) is small; the pilot does the flying.
+  - On its first frame it registers with the pilot class (0x194C's interface 0), passing
+    its vehicle description (0x2BB0F0).
+  - State 1: parked, hidden and silent.
+  - State 2: being flown. Within 32 u of the camera it calls 0x444188 [not read].
+  - State 3: after its death, 600 frames, then parked again.
+- **Its vehicle description** (0x2BB0F0, read as the pilot's code uses it):
+  - Health 100.
+  - Two turrets, on points 0 and 2. They are held to pitches of −0.35 to 1.55 rad, the
+    first to yaws of −1.57 to 0.49 and the second to −0.49 to 1.57.
+  - Two guns, on points 1 and 3.
+  - A target counts as ahead when the cosine to it is at least 0.475 (about 62°).
+  - A wait of at least 10 frames before firing.
+  - Three drop points on point 8, each with its yaw from the dropship's facing:
+
+    | Drop point | Offset (ahead, left, up) | Yaw |
+    |---|---|---|
+    | 1 | (1, 0, 0.4) | π |
+    | 2 | (0.8, 0.4, 0.4) | 2.44 |
+    | 3 | (0.8, −0.4, 0.4) | 3.84 |
+
+    `dropship_cargo_drop` (0x3AC458) turns the offset by the dropship's matrix (+0xC0, a
+    pure rotation: the parked ones' is the identity, their scale 0.3125 kept apart at
+    +0x2C), halves its two components along the ground but not the one up, and adds it to
+    point 8's place. The drop points then take turns (+0xCF8, modulo the count). From the
+    model at rest [disc, UYA NTSC]: point 8 is 2.2 u behind the origin, so the cargo leaves
+    1.7–1.8 u behind it and 0.4 u up, facing back, back-left and back-right (the kit's
+    `enemies.ron` and its disc test, `enemy_models.rs`).
+
+  - Two exhausts, on points 10 and 11.
+  - No banking joint.
+  - **Sequences:** 0 while cruising (still), 1 while firing, 2 on a hit (with sound 2).
+  - Sound 0 loops while it flies.
+- **Its death** (`dropship_die`, 0x3BAE20): an explosion (2.5 u), its pieces (0x44F090)
+  and sound 3.
+
+### The cargo [code, data]
+
+Each cargo class answers the pilot through its own interface 2 (the dispatcher at +0x18
+of its class record). Class 0x19E1 isn't involved: its update is a level-wide controller
+of screen fades, the camera and music [not read further].
+
+- **Entry 0** finds the first member of the group waiting for a dropship. For the beamer
+  (`beamer_drop_ready`, 0x3A2CB0) that is one in state 0x10.
+- **Entry 1** puts it at the drop point with the drop point's yaw and launches it:
+  - **The beamer** (`beamer_drop_out`, 0x3A2D80): at 0.6 of its size, 6 u/s along its
+    facing and 1 u/s up, into state 0x11, sub-mode 7, sequence 6.
+  - **The grunt** (`grunt_dropship_drop_out`, 0x352E28): at its size, 4 u/s along and
+    2 u/s up, into state 0x13 (thrown), sub-mode 6, sequence 9.
+- **Entry 2** marks it as no longer waiting.
+
 ### Not read yet
 
-- The dropship's own class (0x1A90): its update, its death, its vehicle description
-  (drop points, turrets, guns, exhausts), and its shot (0x3CCE70).
-- The spawner interface (class 0x19E1) that the cargo goes through.
+- The dropship's gun shot (0x3CCE70) and its exhausts' effect.
+- The release's hand-back to the spawner library (class 0x19E1's interface 0).
 - What flags 23 and 45 are.
 - A trace.
 
@@ -927,3 +979,49 @@ and is not an enemy. Its update is `ranger_brain_update` (0x3320A0).
 - **Code:** they sign up as targets on team 1, the heroes' side (`enemy_roster_add`);
   enemies are team 3.
 - **Not read:** their states (2 to 7 at least), and the rangers themselves.
+
+## Classes 6776 and 7303 (0x1A78, 0x1C87), the flocks [code, data, UYA NTSC, 2026-12-07; not traced]
+
+Shootable flyers that keep to looped paths high over the level and never attack: one
+update, `flock_update` (0x3B7330), runs a whole group. The name is ours; the functions'
+names are in `symbols.toml`.
+
+- **Data:** 10 of 0x1A78 (scale 0.230) and 6 of 0x1C87 (0.266), in three groups (62, 76
+  and 77) of five or six, mixed, 92 to 115 u up (the start is about 78). One of each
+  group leads: it holds the path (pvar +0x70) and the speed; the others have moby +0x34
+  bit 2 set, which skips their update. All watch area 37 (pvar +0xC).
+- **Set-up** (`flock_init`, 0x3B7640, state 0), by the leader for its group:
+  - Its path is level path pvar +0x00 (Veldin's 127, 125 and 126): 400 points about 2 u
+    apart (a count, then x, y, z, w each). Ends within 5 u of each other make it a loop
+    (+0x80).
+  - Its speed is pvar +0x08 (50 u/s), turned into path points a frame by the spacing of
+    the first two points (+0x14).
+  - It shuffles the group (`rand_below`) and spreads it evenly along the path: member *i*
+    of *n* starts at point *i*/*n* × the count (+0x10).
+  - Each member weaves along the path: by up to 0.4 × the count ÷ *n* points (+0x8C;
+    about 27 points, 53 u, for Veldin's first group), at a rate of the speed × 0.25 ÷
+    that, times 0.75–1.25 (+0x94), from a random phase (+0x90).
+  - Each bobs from a random phase (+0x78) at 60–120°/s, either way (+0x7C).
+  - Each class has its effect points (+0x30 to +0x5C, +0xB0), scaled by its size.
+- **Flying** (`flock_fly`, 0x3B8370, state 1), each frame for each member:
+  - Its place is its point plus its weave (+0x8C × sin +0x90), wrapped round the loop.
+    `point_on_path` (0x474140) goes straight between points and faces the next.
+  - Then 1 u of bob (sin +0x78) is added up. Its point moves on by the leader's speed,
+    and the phases by their rates.
+  - It banks against its turn by −50 × the frame's change of yaw, at most 45°, eased at
+    30°/s.
+  - Two effect functions run while it is shown [not read], and a draw callback
+    (`flock_draw`, 0x3B9A98) is registered [not read].
+- **Hits:** one hit kills (no health). A member whose hit record carries any of the flags
+  0x8010000 (`moby_hit_flags`) is hidden and disabled. It explodes (0x447D00 [not read
+  further]) and breaks into its pieces (0x44F090); 0x1C87 and 0x1C46 play sound 0, 0xB13
+  sound 1. On level 0x10, class 0x1C4E instead burns for 300 frames, bursting at five of
+  its points, then breaks.
+- **Showing and hiding:** in state 1, once the camera (0x1E2A40) is in area 37
+  (`area_contains`, 0x453210) the group is hidden and disabled (state 2). In state 2, once
+  it leaves, the group is shown (state 1). On levels 9 and 0x16, `flock_level_check`
+  shows or hides it by other means [not read].
+- **A cheat** (0x1D5476 set) swaps every member for class 0x1D3E at 1.5 × its class's
+  scale, playing sequence 5 [what sets it isn't read].
+- **Not read:** the explosion's and pieces' numbers, the effects (0x3B8B10, 0x3B9A10) and
+  the draw callback, which hits carry 0x8010000, and area 37's shape.

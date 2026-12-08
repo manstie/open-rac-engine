@@ -576,7 +576,14 @@ pub fn spawn_demo(
         commands.spawn((
             Name::new(spawn.name),
             DemoEntity,
-            enemy_bundle(spawn.kind, def, spawn.position, spawn.yaw, spawn.patrol),
+            enemy_bundle(
+                spawn.kind,
+                def,
+                spawn.position,
+                spawn.yaw,
+                spawn.patrol,
+                spawn.group,
+            ),
         ));
     }
 

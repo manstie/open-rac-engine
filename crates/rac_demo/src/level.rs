@@ -912,12 +912,17 @@ pub struct EnemySpawn {
     pub position: Vec3,
     pub yaw: f32,
     pub patrol: Vec<Vec3>,
+    /// The group it belongs to, waiting for a dropship to bring it in; a dropship's is the
+    /// group it brings.
+    pub group: Option<u8>,
 }
 
 /// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers and
 /// two shooters, with three of UYA's grunts, two of its gunners and two of its beamers in
-/// the open east of it, and two of its flyers, a gunboat and a picket in the open
-/// north-west of the start: all far enough from the start that none notices the hero there.
+/// the open east of it, two of its flyers, a gunboat and a picket in the open north-west
+/// of the start, a dropship with its group west of the pool, and a flock of pods and a
+/// fighter circling high over the start: all far enough from the start that none notices
+/// the hero there.
 pub fn enemy_spawns() -> Vec<EnemySpawn> {
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
     let aloft = |x: f32, z: f32| Vec3::new(x, 5.0, z);
@@ -927,6 +932,7 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         position,
         yaw: yaw.to_radians(),
         patrol,
+        group: None,
     };
     vec![
         spawn(
@@ -995,7 +1001,75 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             0.0,
             Vec::new(),
         ),
+        // West of the pool, a dropship parked out of sight past the floor's west edge. A
+        // hero near its stop, 4 u over the open ground, sends it in from the west to drop
+        // two grunts and a beamer, waiting out of play at the stop until then.
+        EnemySpawn {
+            group: Some(1),
+            ..spawn(
+                "dropship",
+                EnemyKind::Dropship,
+                Vec3::new(-110.0, 14.0, -10.0),
+                -90.0,
+                vec![Vec3::new(-90.0, 10.0, -10.0), Vec3::new(-68.0, 4.0, -10.0)],
+            )
+        },
+        cargo("dropship grunt 1", EnemyKind::Grunt),
+        cargo("dropship grunt 2", EnemyKind::Grunt),
+        cargo("dropship beamer", EnemyKind::Beamer),
     ]
+    .into_iter()
+    .chain(flock())
+    .collect()
+}
+
+/// A flock of two pods and a fighter, spread evenly round a loop 25 u round the start
+/// and 12 u over it, high above everything under it.
+fn flock() -> Vec<EnemySpawn> {
+    const POINTS: usize = 20;
+    let path: Vec<Vec3> = (0..POINTS)
+        .map(|i| {
+            let angle = i as f32 / POINTS as f32 * std::f32::consts::TAU;
+            Vec3::new(25.0 * angle.cos(), 12.0, 25.0 * angle.sin())
+        })
+        .collect();
+    // Three, not Veldin's five or six: each costs a state-sync game about 78 kB/s of the
+    // host's upload with eight players, as it moves every tick.
+    let kinds = [EnemyKind::Pod, EnemyKind::Fighter, EnemyKind::Pod];
+    let mut counts = [0, 0];
+    kinds
+        .into_iter()
+        .enumerate()
+        .map(|(i, kind)| {
+            let count = &mut counts[usize::from(kind == EnemyKind::Fighter)];
+            *count += 1;
+            let name = if kind == EnemyKind::Pod {
+                "pod"
+            } else {
+                "fighter"
+            };
+            EnemySpawn {
+                name: format!("flock {name} {count}"),
+                kind,
+                position: path[i * POINTS / kinds.len()],
+                yaw: 0.0,
+                patrol: path.clone(),
+                group: None,
+            }
+        })
+        .collect()
+}
+
+/// One of the dropship's group, waiting under its stop.
+fn cargo(name: &str, kind: EnemyKind) -> EnemySpawn {
+    EnemySpawn {
+        name: name.into(),
+        kind,
+        position: Vec3::new(-68.0, 0.0, -10.0),
+        yaw: 0.0,
+        patrol: Vec::new(),
+        group: Some(1),
+    }
 }
 
 /// One of UYA's grunts, gunners, beamers or flyers (`crate::enemy::grunt`) at `home`. It
@@ -1009,6 +1083,7 @@ fn uya(name: &str, kind: EnemyKind, home: Vec3, yaw: f32, reach: f32) -> EnemySp
         position: home,
         yaw: yaw.to_radians(),
         patrol: around.iter().map(|way| home + *way * reach).collect(),
+        group: None,
     }
 }
 
@@ -1248,6 +1323,14 @@ mod tests {
                         continue;
                     };
                     if piece.name == "floor" || !piece.surface.is_solid() {
+                        continue;
+                    }
+                    // A flyer passes over or under it.
+                    let (bottom, top) = (
+                        piece.translation.y - half_extents.y,
+                        piece.translation.y + half_extents.y,
+                    );
+                    if at.y > top || at.y + def.height < bottom {
                         continue;
                     }
                     let gap = (at - piece.translation).abs() - half_extents;

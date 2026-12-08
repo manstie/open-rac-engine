@@ -32,6 +32,14 @@ pub enum EnemyKind {
     /// UYA's class 6836, the gunboat's kin: keeping its place and firing without pause the
     /// way it faces ([`super::picket`]).
     Picket,
+    /// UYA's class 6476 flying class 0x1A90: a dropship, bringing in its group
+    /// ([`super::dropship`]).
+    Dropship,
+    /// UYA's class 6776: a pod, one of a flock keeping to a loop in the sky
+    /// ([`super::flock`]).
+    Pod,
+    /// UYA's class 7303: a fighter, the pods' kin in their flocks ([`super::flock`]).
+    Fighter,
 }
 
 /// Every archetype's definition.
@@ -47,6 +55,9 @@ pub struct Bestiary {
     pub flyer: EnemyDef,
     pub gunboat: EnemyDef,
     pub picket: EnemyDef,
+    pub dropship: EnemyDef,
+    pub pod: EnemyDef,
+    pub fighter: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -68,6 +79,9 @@ impl Bestiary {
             EnemyKind::Flyer => &self.flyer,
             EnemyKind::Gunboat => &self.gunboat,
             EnemyKind::Picket => &self.picket,
+            EnemyKind::Dropship => &self.dropship,
+            EnemyKind::Pod => &self.pod,
+            EnemyKind::Fighter => &self.fighter,
         }
     }
 }
@@ -95,6 +109,24 @@ pub struct EnemyDef {
     pub death_ticks: u32,
     pub respawn_ticks: u32,
     pub drops: DropTable,
+}
+
+impl EnemyDef {
+    /// Its dropship's numbers, if it is one.
+    pub fn dropship(&self) -> Option<&super::dropship::Dropship> {
+        match &self.attack {
+            Attack::Grunt(grunt) => grunt.dropship.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Its flock's numbers, if it is one of a flock.
+    pub fn flock(&self) -> Option<&super::flock::Flock> {
+        match &self.attack {
+            Attack::Grunt(grunt) => grunt.flock.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 /// When it takes notice of a hero, and when it gives up on him.

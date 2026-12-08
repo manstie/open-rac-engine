@@ -655,6 +655,7 @@ fn app(ahead: f32) -> (App, Entity, Entity) {
             Vec3::new(0.0, 0.0, -ahead),
             PI,
             Vec::new(),
+            None,
         ))
         .id();
     app.update(); // Starts the clock.
@@ -772,6 +773,7 @@ fn in_an_app_an_infected_charger_kills_another_into_its_drops() {
             Vec3::new(4.0, 0.0, -30.0),
             0.0,
             Vec::new(),
+            None,
         ))
         .id();
     app.world_mut().write_message(Afflicted {

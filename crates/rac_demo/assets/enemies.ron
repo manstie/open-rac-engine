@@ -146,6 +146,10 @@
                 drift_ease: 2.0, // +0x2C, 0.000556
             ),
             size: (1.25, 1.5),
+            // Let out of a dropship (`grunt_dropship_drop_out`, state 0x13): 4 u/s along and
+            // 2 up at its size, falling at 9.8 u/s² to at most 27 u/s and keeping 99% of its
+            // speed across a frame, growing 0.01 a frame; landed, state 0x14 (sequence 5).
+            drop: Some((sequence: 9, along: 4.0, up: 2.0, size_from: 1.0, grow: 0.6, rise_gravity: 9.8, fall_gravity: 9.8, fall_speed: 27.0, keep: 0.99, land: Some(5))),
             // Class 0x16BD's 13 sequences and their ticks (openrac-tool moby --sequences).
             sequences: (
                 stand: 0,
@@ -359,6 +363,11 @@
                 drift_ease: 2.0,
             ),
             size: (1.0, 1.0),
+            // Let out of a dropship (`beamer_drop_out`, state 0x11): 6 u/s along and 1 up at
+            // 0.6 of its size, growing 0.4 a second; 5 u/s² rising and 20 falling, keeping
+            // 99.5% of its speed across a frame; landed, it stands. Its fastest fall
+            // [placeholder].
+            drop: Some((sequence: 6, along: 6.0, up: 1.0, size_from: 0.6, grow: 0.4, rise_gravity: 5.0, fall_gravity: 20.0, fall_speed: 27.0, keep: 0.995, land: None)),
             // Class 0x1F02's 12 sequences (as 0x18A2's) and their ticks.
             sequences: (
                 stand: 0,
@@ -649,5 +658,214 @@
         death_ticks: 2,
         respawn_ticks: 600,
         drops: (bolts: (6, 9), bolt_value: 5, nanotech_chance: 0.4, nanotech: 1), // [placeholder]
+    ),
+    dropship: (
+        // Class 6476, the pilot, flying class 0x1A90 (docs/research/enemies.md, "Class
+        // 6476"). Its joints span 8 u from back to front, 7.6 across and 7.2 up, at its
+        // class's scale (0.3125).
+        radius: 3.5, // [placeholder]
+        height: 5.0, // [placeholder]
+        hitpoints: 100.0, // its vehicle description's first word, given it at boarding
+        kill_xp: 150, // [placeholder: the class's XP isn't read]
+        senses: (sight: 50.0, sight_degrees: 180.0, hearing: 0.0, lose: 50.0, leash: 50.0, calm_ticks: 0),
+        moves: (walk_speed: 24.0, run_speed: 24.0, accel: 10.0, turn_degrees_per_second: 250.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // It searches 50 u (+0xC34) every 8th frame, but Veldin's never fire.
+            calm_sight: 50.0,
+            sight: 50.0,
+            sight_height: 50.0,
+            search_every: 8,
+            notice_ticks: (0, 0),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            // It never wanders, walks, swings or hops: `dropship` runs it.
+            wander: (near: 0.0, far: 0.0, arrived: 0.75, ticks: (1, 1), walker: (accel: 10.0, speed: 0.0, turn_accel_degrees: 0.0, turn_degrees: 0.0, facing_degrees: 20.0, arrive: 0.5), body_turn_accel_degrees: 0.0, body_turn_degrees: 0.0),
+            // Its braking as it dies [placeholder].
+            chase: (accel: 10.0, speed: 24.0, turn_accel_degrees: 200.0, turn_degrees: 250.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // `enemy_take_hit`'s grades: 2 and 3 play its hit; it is never knocked about.
+            react: (
+                small: 0.05, // [placeholder: the dropship's reaction block isn't read]
+                big: 0.25,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 0.0,
+                drift_ease: 2.0,
+            ),
+            // Flown: no gravity. Its origin is 2 u over its feet [placeholder: its mesh's
+            // underside isn't measured].
+            flight: Some((hover: None, climb_accel: 25.0, climb_speed: 12.0, origin: 2.0)),
+            dropship: Some((
+                trigger: 20.0, // [placeholder: Veldin's is flag 45]
+                // `dropship_pilot_fly`: 20 u/s × 1.2 in (+0xC64) and × 0.8 out (+0xC68),
+                // gathering 5–10 u/s²; its yaw by angle_approach at 200°/s², at most 250°/s.
+                speed: 20.0,
+                scale_in: 1.2,
+                scale_out: 0.8,
+                accel: (5.0, 10.0),
+                turn_accel_degrees: 200.0,
+                turn_degrees: 250.0,
+                arrived: 1.0, // [placeholder: its paths' own easing isn't read]
+                // +0xCB0, +0xCC0 and +0xCD0 on Veldin.
+                first_drop: 60,
+                between_drops: 40,
+                after_drops: 120,
+                // Its vehicle description's three drop points: point 8 (2.2 u behind its
+                // origin) plus (1, 0, 0.4), (0.8, 0.4, 0.4) and (0.8, -0.4, 0.4) ahead, left
+                // and up, halved along the ground, facing π, 2.44 and 3.84 rad from it
+                // [disc: its model].
+                drop_points: (
+                    (at: (ahead: -1.7, across: 0.0, height: 2.4), yaw_degrees: 180.0),
+                    (at: (ahead: -1.8, across: -0.2, height: 2.4), yaw_degrees: 139.8),
+                    (at: (ahead: -1.8, across: 0.2, height: 2.4), yaw_degrees: 220.0),
+                ),
+                fly_sequence: 0,
+                hit_sequence: 2,
+                // Dead, 600 frames before it parks again (state 3); the kit sends it again
+                // after as long parked [the kit's: the game's goes once].
+                rest_ticks: 600,
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1A90's 3 sequences and their ticks.
+            sequences: (
+                stand: 0,
+                idle: (0, 0),
+                walk: 0, // unused
+                run: 0, // unused
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a kill blows it up at once
+                taunt: 0, // unused
+                hit: 2,
+                swing: 0, // unused
+                ticks: [1, 22, 122], // sequence 0 is a still pose (0 ticks)
+            ),
+        )),
+        hurt_ticks: 0,
+        // dropship_die: an explosion (2.5 u), its pieces and sound 3, at once [not drawn].
+        death_ticks: 2,
+        respawn_ticks: 600, // state 3
+        drops: (bolts: (15, 20), bolt_value: 5, nanotech_chance: 0.6, nanotech: 2), // [placeholder]
+    ),
+    pod: (
+        // Class 6776 (0x1A78) (docs/research/enemies.md, "Classes 6776 and 7303"): a small
+        // rounded craft with two engine pods, rigid, at its class's scale (0.230).
+        radius: 1.0, // [placeholder]
+        height: 1.2, // [placeholder]
+        // No health: one hit brings it down (`flock_fly`, `moby_hit_flags` 0x8010000).
+        hitpoints: 0.01,
+        kill_xp: 20, // [placeholder: the class's XP isn't read]
+        senses: (sight: 0.0, sight_degrees: 0.0, hearing: 0.0, lose: 0.0, leash: 0.0, calm_ticks: 0),
+        moves: (walk_speed: 50.0, run_speed: 50.0, accel: 10.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // It never looks for prey: `flock` runs it.
+            calm_sight: 0.0,
+            sight: 0.0,
+            sight_height: 0.0,
+            search_every: 8,
+            notice_ticks: (0, 0),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            wander: (near: 0.0, far: 0.0, arrived: 0.75, ticks: (1, 1), walker: (accel: 10.0, speed: 0.0, turn_accel_degrees: 0.0, turn_degrees: 0.0, facing_degrees: 20.0, arrive: 0.5), body_turn_accel_degrees: 0.0, body_turn_degrees: 0.0),
+            // Its braking as it dies [placeholder].
+            chase: (accel: 60.0, speed: 50.0, turn_accel_degrees: 720.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            react: (small: 1.0, big: 1.0, across: 0.0, up: 0.0, rise_gravity: 25.0, fall_gravity: 35.0, drift: 0.0, drift_ease: 2.0),
+            // On its path: no gravity, its place its path's.
+            flight: Some((hover: None, climb_accel: 25.0, climb_speed: 12.0, origin: 0.0)),
+            // `flock_init` and `flock_fly`: 50 u/s (pvar +0x08); each weaves along the loop
+            // by up to 0.4 × its length ÷ the flock's count, at the speed × 0.25 ÷ that
+            // times 0.75–1.25 rad/s; bobs 1 u at 60–120°/s either way; banks −50 × its
+            // change of yaw, at most 45°, eased at 30°/s (0x1DE920). Veldin's flocks are
+            // five or six; the demo's is three.
+            flock: Some((speed: 50.0, members: 3, weave_share: 0.4, weave_rate: 0.25, weave_spread: (0.75, 1.25), bob: 1.0, bob_degrees: (60.0, 120.0), bank_per_turn: 50.0, bank_degrees: 30.0)),
+            size: (1.0, 1.0),
+            // Class 0x1A78's 2 sequences.
+            sequences: (
+                stand: 0,
+                idle: (0, 0),
+                walk: 0,
+                run: 0, // unused
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a hit breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 0, // unused
+                swing: 0, // unused
+                ticks: [1, 1], // still poses
+            ),
+        )),
+        hurt_ticks: 0,
+        // Hit, it is hidden, explodes and breaks into its pieces (0x44F090) at once [not
+        // drawn].
+        death_ticks: 2,
+        respawn_ticks: 600, // [the kit's: the game's don't come back]
+        drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
+    ),
+    fighter: (
+        // Class 7303 (0x1C87), the pods' kin in their flocks: a twin-engined fighter with a
+        // fin, at its class's scale (0.266).
+        radius: 1.0, // [placeholder]
+        height: 1.5, // [placeholder]
+        // No health: one hit brings it down (`flock_fly`, `moby_hit_flags` 0x8010000).
+        hitpoints: 0.01,
+        kill_xp: 20, // [placeholder: the class's XP isn't read]
+        senses: (sight: 0.0, sight_degrees: 0.0, hearing: 0.0, lose: 0.0, leash: 0.0, calm_ticks: 0),
+        moves: (walk_speed: 50.0, run_speed: 50.0, accel: 10.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // It never looks for prey: `flock` runs it.
+            calm_sight: 0.0,
+            sight: 0.0,
+            sight_height: 0.0,
+            search_every: 8,
+            notice_ticks: (0, 0),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            wander: (near: 0.0, far: 0.0, arrived: 0.75, ticks: (1, 1), walker: (accel: 10.0, speed: 0.0, turn_accel_degrees: 0.0, turn_degrees: 0.0, facing_degrees: 20.0, arrive: 0.5), body_turn_accel_degrees: 0.0, body_turn_degrees: 0.0),
+            // Its braking as it dies [placeholder].
+            chase: (accel: 60.0, speed: 50.0, turn_accel_degrees: 720.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: (range: 0.0, face_degrees: 0.0, hit_ticks: (0, 0), radius: 0.0, ahead: 0.0, height: 0.0, hit: (damage: 0, knockback: 0.0, lift: 0.0)),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            react: (small: 1.0, big: 1.0, across: 0.0, up: 0.0, rise_gravity: 25.0, fall_gravity: 35.0, drift: 0.0, drift_ease: 2.0),
+            // On its path: no gravity, its place its path's.
+            flight: Some((hover: None, climb_accel: 25.0, climb_speed: 12.0, origin: 0.0)),
+            // `flock_init` and `flock_fly`: 50 u/s (pvar +0x08); each weaves along the loop
+            // by up to 0.4 × its length ÷ the flock's count, at the speed × 0.25 ÷ that
+            // times 0.75–1.25 rad/s; bobs 1 u at 60–120°/s either way; banks −50 × its
+            // change of yaw, at most 45°, eased at 30°/s (0x1DE920). Veldin's flocks are
+            // five or six; the demo's is three.
+            flock: Some((speed: 50.0, members: 3, weave_share: 0.4, weave_rate: 0.25, weave_spread: (0.75, 1.25), bob: 1.0, bob_degrees: (60.0, 120.0), bank_per_turn: 50.0, bank_degrees: 30.0)),
+            size: (1.0, 1.0),
+            // Class 0x1C87's sequence.
+            sequences: (
+                stand: 0,
+                idle: (0, 0),
+                walk: 0,
+                run: 0, // unused
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0), // a hit breaks it to pieces at once
+                taunt: 0, // unused
+                hit: 0, // unused
+                swing: 0, // unused
+                ticks: [1], // still poses
+            ),
+        )),
+        hurt_ticks: 0,
+        // Hit, it is hidden, explodes and breaks into its pieces (0x44F090) at once [not
+        // drawn].
+        death_ticks: 2,
+        respawn_ticks: 600, // [the kit's: the game's don't come back]
+        drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
     ),
 )

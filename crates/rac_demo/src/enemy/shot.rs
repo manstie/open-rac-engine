@@ -291,6 +291,8 @@ mod tests {
             height: 1.3,
             alive: true,
             infected: entity == shooter,
+            waiting: None,
+            crowds: true,
         };
         let enemies = [body(shooter, 0.0), body(foe, -6.0)];
         let hero = HeroView {

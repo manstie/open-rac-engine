@@ -28,6 +28,9 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, u32)] = &[
     (EnemyKind::Flyer, 0x18AD),
     (EnemyKind::Gunboat, 0x19B1),
     (EnemyKind::Picket, 0x1AB4),
+    (EnemyKind::Dropship, 0x1A90),
+    (EnemyKind::Pod, 0x1A78),
+    (EnemyKind::Fighter, 0x1C87),
 ];
 
 /// What a kind holds: another class's model on one of its model's points (Veldin's
@@ -148,13 +151,21 @@ pub fn register_disc_enemies(
         return;
     };
     for enemy in pending.0.drain(..) {
+        // A class without joints (the flocks' pods) is drawn as one rigid piece: a skin
+        // with nothing to bind it to would take the skinned pipeline without its bindings.
+        let rigid = enemy.skeleton.parents.is_empty();
         let parts = enemy
             .surfaces
             .iter()
             .zip(enemy.paints)
             .map(|(surface, paint)| {
                 let paint = material(paint, &mut images);
-                (meshes.add(surface.skinned_mesh()), materials.add(paint))
+                let mesh = if rigid {
+                    plain_mesh(surface)
+                } else {
+                    surface.skinned_mesh()
+                };
+                (meshes.add(mesh), materials.add(paint))
             })
             .collect();
         let held = enemy
@@ -421,5 +432,28 @@ mod tests {
         let mean = round.iter().map(|(_, at)| at.translation).sum::<Vec3>() / round.len() as f32;
         let kit = Vec3::new(gun.muzzle_ahead, 0.0, gun.muzzle_height - origin);
         check("the picket's muzzle", mean, kit, 0.05);
+        // The dropship's drop points: its point 8 at rest (its cruising sequence is still)
+        // plus its vehicle description's offsets, rotated with it and halved along the
+        // ground (`dropship_cargo_drop`, 0x3AC458).
+        let dropship = rules(EnemyKind::Dropship);
+        let (ship, origin) = (
+            dropship.dropship.expect("a dropship"),
+            dropship.flight.expect("it flies").origin,
+        );
+        let model = core.moby_class(0x1A90).expect("the dropship");
+        let joint = model.points[8].expect("its point 8");
+        let parents = model.joints.iter().map(|joint| joint.parent).collect();
+        let moby = MobySkeleton::new(parents, &binds(&model), part_clips(&model), &mut assets);
+        let at = world(&moby, None)[joint].translation;
+        // Ahead, left and up, as the game's.
+        let offsets = [(1.0, 0.0, 0.4), (0.8, 0.4, 0.4), (0.8, -0.4, 0.4)];
+        for (drop, (ahead, left, up)) in ship.drop_points.iter().zip(offsets) {
+            let model = ahead_right_up(at) + Vec3::new(ahead * 0.5, -left * 0.5, up);
+            let kit = Vec3::new(drop.at.ahead, drop.at.across, drop.at.height - origin);
+            assert!(
+                model.distance(kit) < 0.05,
+                "a drop point: the model's {model}, the kit's {kit}"
+            );
+        }
     }
 }

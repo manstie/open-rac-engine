@@ -425,9 +425,17 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     flag, a group's or a moby's end, or a gunboat's death. Veldin's first brings two
     beamers, and none fire. Class 7032 (0x1B78) is the rangers' brains, allies (team 1),
     not enemies.
-  - Next step: the dropship's own class 0x1A90 (its update, vehicle description, death and
-    shot 0x3CCE70) and the spawner interface (class 0x19E1) its cargo goes through, so
-    P1.22 can bring a dropship in; then Veldin's 6776/7303 (0x3B7330).
+  - Done: the dropship itself (class 0x1A90; `enemies.md`, "The dropship"): its update,
+    its vehicle description (health 100, two turrets and guns, three drop points on point
+    8) and death; the cargo goes through each cargo class's own interface 2 (the beamer's
+    and the grunt's drop-outs read), not class 0x19E1, whose update is a level-wide
+    controller of fades, camera and music.
+  - Done: classes 6776 and 7303 (0x1A78, 0x1C87; `enemies.md`, "Classes 6776 and 7303"):
+    flocks of shootable, harmless craft (a pod and a fighter) on looped level paths at
+    50 u/s, weaving and bobbing, hidden while the camera is in a level area; one hit downs
+    one. Their leader moves the group; `area_contains` (0x453210) is the level's area test.
+  - Next step: the rangers (0x1AE6). The dropship's shot (0x3CCE70) waits until a level's
+    dropships fire.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -863,7 +871,7 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     the start): grunts and gunners notice the hero, close in and fight.
   - Not done for the grunt: its reaction sequences below a kill (10, a placeholder),
     its XP and drops (placeholders); the group's alert on a death, triggers, hiding until
-    spawned and the dropship's drop, paths and jump links, and its sounds.
+    spawned, paths and jump links, and its sounds.
   - Not done for the gunner: its shot's look (class 0x1B3C's trails and glows; it wears
     the shooter's ball), what its shot does on a hit (push placeholders), the class's
     hit reactions below a kill (sequence 0 from its block), the group alert, the drop-in,
@@ -922,8 +930,40 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     models. The beamer's feet are at its sides, so its stomp hurts only a hero beside or
     under it, and Veldin's beamer's beams, aimed 4 u low from its hands, land short of a
     hero 5 u or more away.
+  - Done: class 6476's dropship (`EnemyKind::Dropship`, `enemies.ron`'s `dropship`,
+    `grunt.dropship`, `enemy/dropship.rs`), class 0x1A90's body on the grunt's brain and
+    the flyer's flight. Parked out of play at home until a hero comes within 20 u of its
+    stop with some of its group (`EnemySpawn::group`) waiting, it flies its patrol in at
+    the game's speeds and turns, stops, lets the group out one at a time from its three
+    drop points on the game's timings, and flies back to park; a hit grade 2 or more plays
+    its hit sequence. The cargo waits out of play (`EnemyState::Waiting`, no hurtbox) and
+    falls out with its class's launch, gravity and growth (`grunt.drop`, the grunt's and
+    the beamer's), lands, and fights. One parks past the floor's west edge with two grunts
+    and a beamer for a stop 4 u over (−68, −10). Tests: `rac_demo/tests/dropship.rs`; a
+    disc test checks the drop points against the model. Seen on Xvfb with the disc
+    (`kitdemo-dropship.orin`).
+  - Not done for the dropship: what sends it (the game's level flags and group counts;
+    the kit's is a hero near its stop), paths of the game's kind (its route's own easing,
+    several stops), its pitch and banking (it bobs), its guns (Veldin's never fire), the
+    exhausts, its death's pieces and explosion, and its sounds. Under state sync, a peer
+    whose own dropship hasn't let a member out gives it no hurtbox when the owner's update
+    does.
+  - Done: the flocks (`EnemyKind::Pod` and `Fighter`, classes 6776 and 7303; `grunt.flock`,
+    `enemy/flock.rs`): each member keeps to its spawn's patrol as a loop at the game's
+    50 u/s, weaving along it and bobbing 1 u by the game's numbers, facing along the loop
+    and banking into its turns (`looks`); one hit downs it, and it comes back after 600
+    ticks (the kit's). Two pods and a fighter circle 25 u round the start, 12 u up. With
+    the disc they wear their classes' models (the pod's is rigid: drawn unskinned).
+    Tests: `rac_demo/tests/flock.rs`. Seen on Xvfb with the disc (`kitdemo-flock.orin`).
+    - Each moving member costs a state-sync game with eight players about 78 kB/s of the
+      host's upload; five pushed `eight_players_play_the_demo_by_state_sync` over its
+      2 MB/s, so the demo has three. Still open: a cheaper way to sync things whose
+      motion follows from their own state.
+  - Not done for the flocks: hiding in the level's area, their effects and trails, their
+    explosions and pieces, the game's group leader (each member here works out its own
+    place), and their sounds.
   - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
-    RE.11's next classes (0x194C and 0x1B78).
+    the rangers once RE.11 reads them.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the

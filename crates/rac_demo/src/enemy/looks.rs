@@ -229,17 +229,25 @@ fn spawn_model(
         .id();
     let joints = model.moby.spawn_joints(commands, origin);
     for (mesh, material) in &model.parts {
-        commands.spawn((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
-            Transform::default(),
-            SkinnedMesh {
-                inverse_bindposes: model.moby.inverse_bindposes.clone(),
-                joints: joints.clone(),
-            },
-            DynamicSkinnedMeshBounds,
-            ChildOf(origin),
-        ));
+        let part = commands
+            .spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::default(),
+                ChildOf(origin),
+            ))
+            .id();
+        // A class without joints (the flocks' pods) is one rigid piece, at rest as it is,
+        // its mesh without a skin.
+        if !joints.is_empty() {
+            commands.entity(part).insert((
+                SkinnedMesh {
+                    inverse_bindposes: model.moby.inverse_bindposes.clone(),
+                    joints: joints.clone(),
+                },
+                DynamicSkinnedMeshBounds,
+            ));
+        }
     }
     for held in &model.held {
         let Some(&joint) = joints.get(held.joint) else {
@@ -308,6 +316,9 @@ pub(crate) fn dress(
             | EnemyKind::Gunner
             | EnemyKind::Flyer
             | EnemyKind::Gunboat
+            | EnemyKind::Dropship
+            | EnemyKind::Pod
+            | EnemyKind::Fighter
             | EnemyKind::Picket => &looks.shooter,
         };
         for part in parts {
@@ -482,7 +493,9 @@ pub(crate) fn play_enemy_rigs(
         let rig = &mut *rig;
         let clips = &rig.moby.clips;
         let mut size = 1.0;
-        let origin = match &bestiary.get(enemy.kind).attack {
+        let mut tilt = Quat::IDENTITY;
+        let def = bestiary.get(enemy.kind);
+        let mut origin = match &def.attack {
             Attack::Grunt(rules) => rules.flight.map_or(0.0, |flight| flight.origin),
             _ => 0.0,
         };
@@ -498,7 +511,17 @@ pub(crate) fn play_enemy_rigs(
                 rig.plays = Some(mind.plays);
             }
             rig.player.set_speed(mind.rate);
-            size = mind.size;
+            // Dropped, it grows to its size as it falls.
+            size = mind.size * mind.growth;
+            // A dropship rises and falls 0.3 u, a sine at 150°/s (`dropship_pilot_bob`).
+            if def.dropship().is_some() {
+                let degrees = mind.age as f32 * super::brain::TICK * 150.0;
+                origin += 0.3 * degrees.to_radians().sin();
+            }
+            // A flock's member banks into its turns (`flock_fly`), about its facing.
+            if def.flock().is_some() {
+                tilt = Quat::from_axis_angle(Vec3::NEG_Z, mind.flock.bank);
+            }
         }
         if body.0.duck {
             size = 0.0;
@@ -513,6 +536,7 @@ pub(crate) fn play_enemy_rigs(
         if let Ok(mut transform) = joints.get_mut(rig.origin) {
             transform.scale = Vec3::splat(size);
             transform.translation = Vec3::Y * origin;
+            transform.rotation = tilt;
         }
     }
 }

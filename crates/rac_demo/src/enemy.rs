@@ -15,6 +15,8 @@
 
 pub mod brain;
 pub mod def;
+pub mod dropship;
+pub mod flock;
 pub mod grunt;
 pub mod gunboat;
 mod looks;
@@ -37,8 +39,8 @@ use rac_sim::{
 use crate::DemoEntity;
 use crate::drops;
 use crate::sync::Absent;
-use brain::{EnemyMotion, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundings};
-use def::{Bestiary, EnemyDef, EnemyKind};
+use brain::{EnemyMotion, EnemyState, EnemyStrike, EnemyView, HeroShape, HeroView, Surroundings};
+use def::{Attack, Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
 pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel, RiderModel};
@@ -113,15 +115,18 @@ impl Plugin for EnemyPlugin {
     }
 }
 
-/// What a new enemy needs, standing at `home` facing `yaw`, to walk round `patrol`.
+/// What a new enemy needs, standing at `home` facing `yaw`, to walk round `patrol`. In a
+/// `group` it waits out of play for a dropship (a dropship's group is its cargo); it, and a
+/// dropship, are out of reach from their first tick.
 pub fn enemy_bundle(
     kind: EnemyKind,
     def: &EnemyDef,
     home: Vec3,
     yaw: f32,
     patrol: Vec<Vec3>,
+    group: Option<u8>,
 ) -> impl Bundle {
-    let motion = EnemyMotion::new(home, yaw, patrol);
+    let motion = EnemyMotion::new(home, yaw, patrol).in_group(group);
     (
         Enemy { kind },
         hurtbox(def),
@@ -286,6 +291,7 @@ fn run_enemies(
             EnemyView::of(*entity, &body.0, bestiary.get(enemy.kind))
         })
         .collect();
+    let mut drops = Vec::new();
     for (entity, _, enemy, body, hitpoints, transform, previous) in &mut enemies {
         let def = bestiary.get(enemy.kind);
         let around = Surroundings {
@@ -298,6 +304,16 @@ fn run_enemies(
         };
         let outcome = brain::step(&mut body.0, def, &around, &mut rng);
         foe_hits.0.extend(outcome.foe_hits);
+        drops.extend(outcome.drops);
+        if outcome.hidden {
+            commands
+                .entity(*entity)
+                .remove::<(Hurtbox, AimTarget, Hostile)>();
+        }
+        if outcome.shown {
+            **hitpoints = Hitpoints::full(def.hitpoints);
+            commands.entity(*entity).insert((hurtbox(def), Hostile));
+        }
         for strike in outcome.hits {
             hurt.write(HurtHero {
                 player: strike.player,
@@ -313,7 +329,8 @@ fn run_enemies(
                 shot_transform(&shot),
             ));
         }
-        if outcome.respawned {
+        // Back as cargo, or parked, it stays out of reach until it is let out or sent.
+        if outcome.respawned && body.0.group.is_none() && def.dropship().is_none() {
             **hitpoints = Hitpoints::full(def.hitpoints);
             commands.entity(*entity).insert((hurtbox(def), Hostile));
         }
@@ -322,6 +339,30 @@ fn run_enemies(
         if outcome.respawned {
             previous.0 = **transform;
         }
+    }
+    // Each let out of its dropship: the first of its group waiting, in `SimId` order.
+    for drop in drops {
+        let Some((entity, _, enemy, body, hitpoints, transform, previous)) =
+            enemies.iter_mut().find(|(_, _, enemy, body, ..)| {
+                body.0.group == Some(drop.group)
+                    && body.0.state == EnemyState::Waiting
+                    && bestiary.get(enemy.kind).dropship().is_none()
+            })
+        else {
+            continue;
+        };
+        let def = bestiary.get(enemy.kind);
+        let Attack::Grunt(rules) = &def.attack else {
+            continue;
+        };
+        if !grunt::drop_out(&mut body.0, rules, drop.at, drop.yaw) {
+            continue;
+        }
+        **hitpoints = Hitpoints::full(def.hitpoints);
+        commands.entity(*entity).insert((hurtbox(def), Hostile));
+        transform.translation = body.0.position;
+        transform.rotation = body.0.rotation();
+        previous.0 = **transform;
     }
 }
 
