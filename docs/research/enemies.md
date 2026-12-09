@@ -1041,9 +1041,149 @@ names are in `symbols.toml`.
   | Class | Count | Update | What it is |
   |---|---|---|---|
   | 5805 (0x16AD) | 53 | 0x347610 | a crested biped, about 2.5 u, scale 0.208, 87 joints, 29 sequences: the thrower, below |
-  | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences [not read] |
-  | 5882 (0x16FA) | 4 | 0x34F400 | a tall plant with a ring of spikes for a head, 8 u, 68 joints, 17 sequences [not read] |
+  | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences: a boss, below [first look only] |
+  | 5882 (0x16FA) | 4 | 0x34F400 | a tall plant with a ring of spikes for a head, about 6 u tall at 1.5× its class's scale, 68 joints, 17 sequences: the plant, below |
   | 6619 (0x19DB) | 47 | 0x3A1BA8 | a wasp with a sting in its tail, about 1.2 u tall drawn at 4× its class's scale, 39 joints, 4 sequences: the stinger, below |
+
+## Class 5835 (0x16CB), Florana's boss [code, data, UYA NTSC, 2026-12-09; first look only]
+
+Not read through. What is known so far:
+
+- **Two in the image** [data]:
+  - One at (429.4, 564.1, 315.0) in state 3, sub-mode 0.
+  - One at (194.6, 185.9, 45.0) in state 0x16, sub-mode 7.
+  - Both have health 115 (pvar +0x30) and scale 0.2917, in moby groups 13 and 12.
+- **Its update** (0x34BB78, 840 lines decompiled) [code]:
+  - It hands sub-modes 0–8 to a table of handlers at 0x2BCA30; states 2–0x16 or so follow.
+  - It walks and jumps to the level's points: entries of 0x80 bytes at the pointer
+    0x1DEB00, indexed by pvar +0x91C, its jump made by 0x34EFD0.
+  - It reads the hero's place and speed directly (0x1A4C60, 0x1A4CC0, 0x1A4CF0) rather
+    than through a target.
+  - Its health out, it sets the global 0x1A4DBC to 3.
+  - After 1,800 frames (0x708) in sub-mode 2 while 0x1A5E08 is 9, it calls
+    0x3F06C8(0x13D7, 0x104) [not read: perhaps a help message].
+  - Its first part is 0x34E6B0; while that says so, it and its moby at pvar +0x2EC are
+    removed.
+- So it is a boss fought in an arena of the level's own points, not a roaming enemy. The
+  kit needs those points, or stand-ins for them, before it can have one.
+
+## Class 5882 (0x16FA), Florana's plant [code, data, UYA NTSC, 2026-12-09; not traced]
+
+A tall plant rooted to its spot. It starts buried, out of sight and reach, and rises when
+it sees prey. Prey 9 u or more away it spits a shot at; nearer prey it lashes down at
+with its head. It never moves. The name is ours. The addresses are Florana's: update
+0x34F400, its first part 0x3500F8 (on its first frame the set-up, 0x3503C0), post-update
+0x3505B8, death 0x350598 (`moby_killed`), group alert 0x350670. The shot is class 0x18A5,
+made by 0x39B0D8, its update 0x39AB30.
+
+### Numbers on Florana [data]
+
+The same in all four plants' pvars (0x2E0 bytes each).
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 12.0 | health |
+| +0x44, +0x45 | 6, 6 | damage of its shot, and of its lash |
+| +0x2C4, +0x2CC | 16 u, 32 u | sight in sub-mode 0 and otherwise, 10 u up or down |
+| +0x2C0, +0x2C8 | | the level's areas its search keeps to (`enemy_find_target`'s other argument) |
+| +0x2D6 | 0–40 | its wait with prey in sight before it rises |
+| +0x2D0 | | its alert: 580–600 frames swaying, or 480–600 when its group alerts it |
+| +0x2DC | 1 (one of four) | it never rises in sequence 0xC |
+
+- **Its size:** the set-up sets the moby's scale to 1.5× its class's (0.5055, so 0.7583).
+  Its sequences don't scale its root. Its head rests 4–7 u up.
+- **Its walker** (pvars +0x70 on): 0.00167 u/frame², 0.0333 u/frame, turn 0.00175
+  rad/frame², 0.0349 rad/frame (2° a frame). Only `walker_face` uses it, to turn it to
+  its prey.
+- None of the four is in a moby group, so the group alert does nothing on Florana.
+
+### Set-up (0x3503C0)
+
+- Its collision is taken away (moby +0x98 = 0) and its +0x34 flags set +0x41 and clear
+  0x1000, which hides it [inferred: rising restores both from its class].
+- It fills its reaction block (pvar +0x160) and sets the walker above. Health 5 if the
+  level gave none.
+- Then state 1, sub-mode 0, sequence 0xE: buried.
+
+### Each frame
+
+- **First part** (0x3500F8):
+  - Every fourth frame by its number it makes an effect of 4 u at the ground under it
+    (0x43DA40) [not read further].
+  - Its hits go through `enemy_take_hit`. Hit, it sets pvar +0x2D8 on every plant of its
+    moby group (0x350670). Its health block goes through 0x4267D8.
+  - Every 8th frame by its number it signs up as a target and searches: with sight
+    +0x2C4 in sub-mode 0, +0x2CC otherwise.
+- **After the states** (0x3505B8): its timers and frames in state. Within 24 u of the
+  hero's place (0x1E1380) it calls 0x41B8E0 [not read].
+- **Its sequences run two ticks a frame.** The checks at a frame use
+  `anim_frame_reached` (0x422670 in Florana's image: the frame passed this tick).
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 buried or resting | On entering, a wait of 0–40 frames (+0x2D6) if it has none. With a target, once the wait is out: **rise**. Its collision and look come back (+0x98 and +0x34 from its class), state 3, sub-mode 2, sequence 0xB blended over 6–14 frames, or 0xC one time in two unless +0x2DC. Alerted by its group, once the wait is out: state 2, sub-mode 1, its alert 480–600 if under 300 |
+| 1 swaying | A target: **aim** (state 8, sub-mode 2, sequence 7, blend 20). Its alert out: state 1, sub-mode 0 |
+| 2 fighting | With no target, unless in state 3, 8 or 9: sequence 0xF (blend 25), state 2, sub-mode 1, its alert 580–600 |
+| 3 reacting | `enemy_effects_update`. Dead: removed at once, unless it plays sequence 0x10, when it goes at frame 38 (nothing in its update plays 0x10). Hit with health left: sequence 4 (blend 10), then with a target state 4, sub-mode 2, which this same frame plays its lash's or aim's sequence over it; with none state 2, sub-mode 1, its alert 580–600 |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 1 | nothing: buried at first, later standing where it rose | by its sub-mode |
+| 2 **sway** | sequences 1 and 0xF by turns, each blended over 25 frames as the other ends | by its sub-mode |
+| 3 **rise** | turns to its target's place (pvar +0x220, `walker_face`). At frame 2 of sequence 0xB, a ring of 20 clods of dirt (0x43BBC8) and two sounds | at the end: its target 9 u or more away across the ground, **aim** (state 8, sequence 7, blend 10–15); nearer, **wind up** (state 6, sequence 6, blend 10) |
+| 4 | turns to it (sequence 0xD, from recovering) | at once: as rising ends, the aim's blend 8–20 |
+| 5 | walks toward its target until within 7 u (0x42DD88), then winds up | not entered by its update |
+| 6 **wind up** | turns to it | at the end: **lash** (state 7, sequence 9, blend 4) |
+| 7 **lash** | turns to it, but through frames 3–18. Through frames 0–9 a 1.75 u ball at its point 1 and a 1.5 u one at its point 2 hurt for pvar +0x45, pushing 2.5 (`ball_damage_at_point`) | at the end: **recover** (state 10, sequence 0xF from frame 6, blend 30) |
+| 8 **aim** | turns to it | at the end: **shoot** (state 9, sequence 10, blend 10) |
+| 9 **shoot** | turns to it. At frame 8 its shot leaves its point 0 toward its target's place at 0.5 u a frame (30 u/s), damage pvar +0x44 | at frame 32: **recover** (sequence 0xF from frame 4, blend 25–30), or one time in six sequence 0 (blend 30 from frame 10) |
+| 10 **recover** | on entering, its sequence's speed (moby +0x48) 0.85–1.15; turns to it | at the end: state 4, sequence 0xD, blend 25 |
+
+### The shot (class 0x18A5, update 0x39AB30)
+
+Its pvars: +0x00 its velocity a frame, +0x10 its maker, +0x14 its damage, +0x20 0.15,
++0x24 its frames. Each frame it counts a frame. After 240 it bursts where it is (a 0.6 u
+ball, 0x41ADA0) and goes. Otherwise it moves on its velocity, testing the line it
+crosses against the world and mobies (0x3D1388). Its maker it passes through. Anything
+else ends it: what it met is hurt for its damage (0x41AD80), with a 0.6 u splash
+(0x3D4110), and it bursts into 45 sprays of particles. Each frame it also draws two
+glows.
+
+### Where its points are [data, UYA NTSC, from Florana's core]
+
+Class 0x16FA's point 0 is joint 14, its head; point 1 joint 58 and point 2 joint 43, on
+its head's spikes; point 3 joint 8. These are measured ahead, right and up from its
+origin at its class's scale, before the 1.5 it is drawn at.
+
+- **Spitting** (sequence 10): its head goes from (−3.3, 0, 3.8) back over its root, at
+  frame 1, to (5.13, 0.06, 2.70) at frame 8, when the shot leaves, and (6.4, 0, 1.9) by
+  frame 11.
+- **Lashing** (sequence 9): point 1 swings from (−2.1, −0.2, 4.9) at frame 1 over the top
+  (1.4, −0.1, 5.7) at frame 3, and down in front by frame 5 (6.0, 0.05, 1.8). It is at
+  (6.13, 0.05, 1.64) at frame 7 and back up by frame 21 (1.3, 0.06, 3.7). Point 2 goes
+  from (−3.2, 0.2, 5.7) to (7.47, 0.47, 1.08) at frame 7.
+- So at its scale the lash comes down 9–11 u ahead: its prey within 9 u is under its
+  head's fall, and prey close to its stalk is passed over.
+
+### In the kit
+
+`EnemyKind::Plant` (`rac_demo/src/enemy/plant.rs`, `enemies.ron`'s `plant`) runs it on
+the grunt's brain. The kit's lash balls sit where its points are at frame 7 and hurt
+through frames 5–9, when the head is down in front; the game's hurt through frames 0–4
+too, while the head swings over from behind, mostly too high to reach a hero. With no
+prey, a hit's sequence 4 gives way to swaying as it ends; in the game it seems to loop,
+as state 2 only turns sequences 1 and 0xF over. Left out: the dirt, the effect at its
+roots, the shot's burst after 240 frames and its splash, and its sounds.
+
+### Not read yet
+
+- The reaction block's own sequences, and sequence 0x10's death.
+- What its sequences 2, 3, 5 and 8 are for (its update doesn't play them).
+- A trace.
 
 ## Class 6619 (0x19DB), Florana's stinger [code, data, UYA NTSC, 2026-12-08; not traced]
 
@@ -1255,7 +1395,6 @@ Measured as for Veldin's ("Where the attacks' points are"), class 0x16AD's point
 
 ### Not read yet
 
-- The other two classes (0x16CB, 0x16FA).
 - The paths, jumps and zip lines it follows (`PTR_DAT_0021c780`), the guard and groups
   it waits on, and the reaction table's own sequences.
 - The walker's sideways step (0x42DDE0), and the trail's and copies' drawing.

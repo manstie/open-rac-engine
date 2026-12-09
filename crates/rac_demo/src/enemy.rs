@@ -21,6 +21,7 @@ pub mod grunt;
 pub mod gunboat;
 mod looks;
 pub mod picket;
+pub mod plant;
 pub mod shot;
 pub mod stinger;
 pub mod thrower;

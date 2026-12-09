@@ -340,3 +340,94 @@ address = 0x003E4710
 kind = "function"
 confidence = "medium"
 note = "Florana's copy of Veldin's vec_distance_xy (0x40BFE8), matched by its code."
+
+[[symbol]]
+name = "plant_update"
+address = 0x0034F400
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x16FA (5882), the plant: sub-modes 0-3; states 1 buried or resting, 2 sway, 3 rise, 6 wind up, 7 lash (balls of 1.75 and 1.5 u at points 1 and 2 for pvar +0x45), 8 aim, 9 shoot (class 0x18A5 at frame 8), 10 recover, 4 then lash or aim by 9 u."
+
+[[symbol]]
+name = "plant_pre_update"
+address = 0x003500F8
+kind = "function"
+confidence = "medium"
+note = "The plant's first part: its first frame runs plant_init; hits (enemy_take_hit, alerting its group), health, and the target search every 8th frame (16 u in sub-mode 0, 32 u otherwise)."
+
+[[symbol]]
+name = "plant_init"
+address = 0x003503C0
+kind = "function"
+confidence = "medium"
+note = "The plant's set-up: no collision, hidden, its reaction block and walker, scale 1.5x its class's, then state 1, sequence 0xE (buried)."
+
+[[symbol]]
+name = "plant_post_update"
+address = 0x003505B8
+kind = "function"
+confidence = "medium"
+note = "The plant's timers (+0x2D0, +0x2D4) and frames in state; within 24 u of the hero's place it calls 0x41B8E0."
+
+[[symbol]]
+name = "plant_die"
+address = 0x00350598
+kind = "function"
+confidence = "medium"
+note = "moby_killed(moby, 0, 3)."
+
+[[symbol]]
+name = "plant_alert_group"
+address = 0x00350670
+kind = "function"
+confidence = "medium"
+note = "Hit, a plant sets pvar +0x2D8 on every plant of its moby group."
+
+[[symbol]]
+name = "plant_shot_spawn"
+address = 0x0039B0D8
+kind = "function"
+confidence = "medium"
+note = "(damage, maker, velocity, from): spawns class 0x18A5, the plant's shot, its velocity a frame at pvar +0x00, maker +0x10, damage +0x14."
+
+[[symbol]]
+name = "plant_shot_update"
+address = 0x0039AB30
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x18A5: moves on its velocity testing the line against the world and mobies (0x3D1388), passing its maker; what it meets is hurt for its damage with a 0.6 u splash; after 240 frames it bursts where it is."
+
+[[symbol]]
+name = "anim_frame_reached"
+address = 0x00422670
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's anim_frame_reached (0x44AF40): whether the moby's animation passed a frame this frame."
+
+[[symbol]]
+name = "moby_anim_frame_number"
+address = 0x0040E380
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's moby_anim_frame_number (0x436500), matched by its code."
+
+[[symbol]]
+name = "rand_below"
+address = 0x004182B0
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's rand_below (0x440848), matched by its code."
+
+[[symbol]]
+name = "timer_tick_short"
+address = 0x003E41C0
+kind = "function"
+confidence = "medium"
+note = "Florana's copy of Veldin's timer_tick_short (0x40BAC0), matched by its code."
+
+[[symbol]]
+name = "boss_update"
+address = 0x0034BB78
+kind = "function"
+confidence = "low"
+note = "Update of class 0x16CB (5835), Florana's boss (health 115): sub-modes 0-8 by the table at 0x2BCA30, then its states; walks and jumps to the level's points (0x1DEB00, index pvar +0x91C). First look only."

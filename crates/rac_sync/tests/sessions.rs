@@ -520,3 +520,51 @@ fn a_guest_slow_to_start_is_given_the_joins_grace() {
     }
     assert!(events(&peers[0]).contains(&SyncEvent::Left(1)));
 }
+
+/// A thing far from every hero is sent every `far_every` ticks, one near every tick (the
+/// host's thing without a place counts as near).
+#[test]
+fn a_thing_far_from_every_hero_is_sent_less_often() {
+    let net = MemoryNet::new(LATENCY, 0.0, 8);
+    let mut peers = vec![hosted(&net, 2)];
+    let far = SimTransform::from_xyz(200.0, 0.0, 0.0);
+    peers[0].world_mut().spawn((Authority::Host, Count(0), far));
+    joined(&net, &mut peers, 7001);
+    peers[1].world_mut().spawn((Authority::Host, Count(0), far));
+    steps(&net, &mut peers, 20);
+    let seen = |app: &mut App| -> (u32, u32) {
+        let mut query = app
+            .world_mut()
+            .query::<(&Authority, &Count, Option<&SimTransform>)>();
+        let mut near = 0;
+        let mut far = 0;
+        for (authority, count, transform) in query.iter(app.world()) {
+            if *authority != Authority::Host {
+                continue;
+            }
+            match transform {
+                Some(_) => far = count.0,
+                None => near = count.0,
+            }
+        }
+        (near, far)
+    };
+    let every = settings().far_every as u32;
+    let mut was = seen(&mut peers[1]);
+    let (mut near_changes, mut far_changes) = (0, 0);
+    for _ in 0..60 {
+        steps(&net, &mut peers, 1);
+        let now = seen(&mut peers[1]);
+        if now.0 != was.0 {
+            assert_eq!(now.0, was.0 + 1);
+            near_changes += 1;
+        }
+        if now.1 != was.1 {
+            assert_eq!(now.1, was.1 + every, "{was:?} to {now:?}");
+            far_changes += 1;
+        }
+        was = now;
+    }
+    assert_eq!(near_changes, 60);
+    assert_eq!(far_changes, 60 / every);
+}

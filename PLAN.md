@@ -78,8 +78,8 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's are done and Florana's begun (its thrower and stinger); next the
-   sync budget (P1.22's note), then Florana's other two classes.
+   (P3.20). Veldin's are done and Florana's three roaming classes (its thrower, stinger
+   and plant); next the rangers (0x1AE6), or Florana's boss (0x16CB, RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -474,8 +474,19 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     - It is drawn at 4× its class's scale while its sequences scale its root by 3.5; its
       strike only reaches its prey without the root's scale, so the game seems to drop it
       (inferred; `enemies.md`, "Its size").
-  - Next step: Florana's 0x16CB and 0x16FA (`symbols-florana.toml` for their
-    addresses), then the rangers (0x1AE6).
+  - Done: class 5882 (0x16FA), Florana's plant (`enemies.md`, "Class 5882"): buried
+    and out of reach until it sees prey within 16 u, then rising; prey 9 u or more away
+    it shoots (class 0x18A5, 30 u/s, from its head at frame 8 of its spit), nearer it
+    lashes its head down (balls of 1.75 and 1.5 u at its points 1 and 2); it recovers,
+    turns and goes again; with no prey it sways 580–600 frames, then rests. Rooted: it
+    never moves. Its numbers on Florana and its points on the model. Not read: the
+    reaction block's sequences, its death sequence 0x10, the effect at its roots. Not
+    traced.
+  - First look at class 5835 (0x16CB): a boss (health 115, two in the image), fought on
+    the level's own points (0x1DEB00); its sub-mode handlers (table 0x2BCA30) and helpers
+    not read (`enemies.md`, "Class 5835").
+  - Next step: the rangers (0x1AE6), or 0x16CB in full: its sub-mode handlers, its first
+    part (0x34E6B0), its jump (0x34EFD0), and the level points it uses.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1030,13 +1041,25 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     z −86 to −90). Tests: `rac_demo/tests/stinger.rs`; a disc test checks the sting's
     point. Seen on Xvfb with the disc (`kitdemo-stinger.orin`): they come at the hero,
     strike, back off and kill him.
-    - With them the eight-player sync test sends 1.93 MB/s against its 2 MB/s: every
-      enemy's whole mind goes to every guest every tick, so the next class will break it.
-      Open: send far or unchanged enemies less often (P1.21).
+    - With them the eight-player sync test sent 1.93 MB/s against its 2 MB/s, every
+      enemy's mind going to every guest every tick; things more than 30 u from every
+      player are now sent every 6th tick (`SyncSettings::far`), and it sends 0.78 MB/s.
   - Not done for the stinger: its group's alert, its hold on its height while the hero
     is in the air (0x1A4F40), its lean, its pieces and sound on death, a hit's reactions
     under a gun's effect (sub-mode 3), its level areas and paths.
-  - Next step: the sync budget above; then the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
+  - Done: class 5882, Florana's plant (`EnemyKind::Plant`, `enemies.ron`'s `plant`,
+    `grunt.plant`, `enemy/plant.rs`), on the grunt's brain in place of its states: buried
+    (`GruntState::Buried`, out of sight and reach) until it sees prey, it rises
+    (`GruntState::Rise`) and, rooted, shoots prey 9 u or more away and lashes down at
+    nearer prey, recovering and turning between; with none it sways, then rests up. A hit
+    doesn't move it. Two stand west of the stingers (36, −84 and 26, −92). Tests:
+    `rac_demo/tests/plant.rs`; a disc test checks its head and the lash's points. Seen on
+    Xvfb with the disc (`kitdemo-plant.orin`): it rises as the hero passes, bends its head
+    down at him and kills him.
+  - Not done for the plant: its group's alert, the dirt it throws up rising, the effect
+    at its roots, its shot's burst after 240 frames and splash, its sounds; the lash's
+    balls only hurt where the head comes down (frames 5–9), not on its way over.
+  - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
     the rangers once RE.11 reads them.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
@@ -1300,6 +1323,9 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Done: class 6619's model (0x19DB) from Florana's core, at 4/3.5 of its size as read
     (`enemies.ron`'s `size`; RE.11's note on its root's scale). Seen on Xvfb: a red wasp
     about the hero's size, its wings and tail moving.
+  - Done: class 5882's model (0x16FA) from Florana's core, at 1.5× its class's scale.
+    Seen on Xvfb: a tall plant with a ring of tentacles round its head, rising out of the
+    ground.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

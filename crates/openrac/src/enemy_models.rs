@@ -33,6 +33,7 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Fighter, 1, 0x1C87),
     (EnemyKind::Thrower, 2, 0x16AD),
     (EnemyKind::Stinger, 2, 0x19DB),
+    (EnemyKind::Plant, 2, 0x16FA),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -500,5 +501,20 @@ mod tests {
         let swing = &stinger.swing;
         let kit = Vec3::new(swing.ahead, swing.across, swing.height);
         check("the stinger's tail", at, kit, 0.05);
+        // Florana's plant: its head (point 0) as it spits its shot (frame 8 of sequence
+        // 10), and its lash's two balls, its points 1 and 2 as its head comes down (frame 7
+        // of sequence 9).
+        let plant = rules(EnemyKind::Plant);
+        let spit = plant.plant.expect("a plant");
+        let at = at_frame(&through(&florana, &mut assets, 0x16FA, 0, 10), 8.0).translation;
+        let kit = Vec3::new(spit.muzzle.ahead, spit.muzzle.across, spit.muzzle.height);
+        check("the plant's head", at, kit, 0.05);
+        let at = at_frame(&through(&florana, &mut assets, 0x16FA, 1, 9), 7.0).translation;
+        let swing = &plant.swing;
+        let kit = Vec3::new(swing.ahead, swing.across, swing.height);
+        check("the plant's lash", at, kit, 0.05);
+        let at = at_frame(&through(&florana, &mut assets, 0x16FA, 2, 9), 7.0).translation;
+        let kit = Vec3::new(spit.second.ahead, spit.second.across, spit.second.height);
+        check("the plant's lash's second ball", at, kit, 0.05);
     }
 }

@@ -18,7 +18,7 @@ pub enum SyncError {
 }
 
 /// How a state-sync session behaves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SyncSettings {
     /// Every how many ticks a peer sends its state. 1, as sm64coopdx sends its players,
     /// keeps the others' view of a hero a round trip old at most.
@@ -40,6 +40,12 @@ pub struct SyncSettings {
     /// arrives, and then it breaks as it does here, with its blast and pickups, rather
     /// than vanishing.
     pub gone_grace_ticks: u64,
+    /// A thing further than `far` from every player's avatar is sent only every
+    /// `far_every` ticks, changed or not: no one is near enough to see its copies drift
+    /// between updates, and a level's far enemies, whose counters move every tick, would
+    /// otherwise cost as much as the near ones.
+    pub far: f32,
+    pub far_every: u64,
 }
 
 impl Default for SyncSettings {
@@ -51,6 +57,8 @@ impl Default for SyncSettings {
             roster_every: 30,
             refresh_every: 30,
             gone_grace_ticks: 20,
+            far: 30.0,
+            far_every: 6,
         }
     }
 }
@@ -665,17 +673,35 @@ impl SyncSession {
             .map_or_else(PlayerInput::default, |inputs| {
                 inputs.get(usize::from(self.slot))
             });
-        let mut owned: Vec<(SimId, Entity, Authority)> = world
-            .query_filtered::<(&SimId, Entity, &Authority), With<Owned>>()
+        let mut owned: Vec<(SimId, Entity, Authority, Option<Vec3>)> = world
+            .query_filtered::<(&SimId, Entity, &Authority, Option<&SimTransform>), With<Owned>>()
             .iter(world)
-            .map(|(id, entity, authority)| (*id, entity, *authority))
+            .map(|(id, entity, authority, transform)| {
+                (*id, entity, *authority, transform.map(|t| t.translation))
+            })
             .collect();
         owned.sort_by_key(|(id, ..)| *id);
+        let avatars: Vec<Vec3> = world
+            .query::<(&Avatar, &SimTransform)>()
+            .iter(world)
+            .filter(|(avatar, _)| self.present(avatar.0))
+            .map(|(_, transform)| transform.translation)
+            .collect();
+        let far_every = self.settings.far_every.max(1);
+        let far = self.settings.far * self.settings.far;
         let registry = world.resource::<SyncRegistry>();
         let mut states = Vec::new();
-        for (id, entity, authority) in owned {
-            let parts = registry.write(world.entity(entity));
+        for (id, entity, authority, at) in owned {
             let id = id.get();
+            // Far things take turns, by their numbers, so their updates spread over the
+            // ticks between.
+            let is_far = at.is_some_and(|at| {
+                !avatars.is_empty() && avatars.iter().all(|a| a.distance_squared(at) > far)
+            });
+            if is_far && !(tick + u64::from(id)).is_multiple_of(far_every) {
+                continue;
+            }
+            let parts = registry.write(world.entity(entity));
             // A thing that has just stopped changing is sent once more: the others' copies
             // ran on from the last update, and must be told it stopped.
             let repeat = self.last_sent.get(&id).filter(|(sent, ..)| *sent == parts);

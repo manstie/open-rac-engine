@@ -229,7 +229,12 @@ happened to it.
   guest's to the others. With eight players walking near the demo's start, it sent
   437 kB in a second (592 kB before unchanged things were left out), mostly the
   enemies, which move every tick [`rac_demo/tests/sync.rs`, 2026-11-26]; each guest
-  sends only its own. The others replace their copies with them in `FixedPreUpdate`,
+  sends only its own. A thing further than 30 u from every present player's avatar is
+  sent only every 6th tick, changed or not, the far things taking turns by their numbers
+  (`SyncSettings::far`, `far_every`; 2026-12-09): no one is near enough to see its copies
+  drift between, and a level's far enemies, whose counters move every tick, otherwise
+  cost as much as the near. With the demo's enemies of nine classes, that took the
+  eight-player host's upload from 1.93 MB to 0.78 MB a second. The others replace their copies with them in `FixedPreUpdate`,
   after `FixedFirst`, so a corrected entity slides to its new place, and put the input
   in that player's `PlayerInputs` slot, its presses once, so between updates they steer
   its hero as it is steered. Of two updates of one thing from one sender, the later

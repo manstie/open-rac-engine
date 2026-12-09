@@ -1104,4 +1104,119 @@
         respawn_ticks: 600, // the demo's
         drops: (bolts: (1, 3), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
     ),
+    plant: (
+        // Its model, class 0x16FA, drawn at 1.5× its class's scale (`plant_init`): a stalk
+        // about 6 u tall, its head on top. Rooted: it never moves.
+        radius: 1.0, // [placeholder]
+        height: 6.0, // [placeholder]
+        hitpoints: 12.0, // pvar +0x30
+        kill_xp: 30, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 2.0, run_speed: 2.0, accel: 6.0, turn_degrees_per_second: 120.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2C4, buried or resting
+            sight: 32.0, // +0x2CC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 40), // pvar +0x2D6, before it rises
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (580, 600), // +0x2D0, swaying before it rests
+            // It doesn't wander; its walker (0.00167 u/frame², 0.0333 u/frame, 0.00175,
+            // 0.0349) only turns it.
+            wander: (
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.5,
+                ticks: (0, 0),
+                walker: (accel: 6.0, speed: 2.0, turn_accel_degrees: 360.0, turn_degrees: 120.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 360.0,
+                body_turn_degrees: 120.0,
+            ),
+            chase: (accel: 6.0, speed: 2.0, turn_accel_degrees: 360.0, turn_degrees: 120.0, facing_degrees: 20.0, arrive: 0.5),
+            // State 7, its lash (sequence 9), at prey nearer than 9 u: a 1.75 u ball at its
+            // point 1 and a 1.5 u one at its point 2 (`plant.second`) through frames 0–9,
+            // pvar +0x45's damage, push 2.5. Its head swings from behind it over the top
+            // and down in front by frame 5, so the kit's balls are where the points are at
+            // frame 7, hurting from frame 5 [disc: its model].
+            swing: (
+                range: 9.0,
+                face_degrees: 180.0,
+                hit_ticks: (8, 17),
+                radius: 1.75,
+                ahead: 6.13,
+                across: 0.05,
+                height: 1.64,
+                hit: (damage: 6, knockback: 8.0, lift: 4.0), // the push [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // The reaction block, pvar +0x160 (`plant_init`); rooted, it isn't pushed.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 25.0,
+                drift: 0.0,
+                drift_ease: 1.0,
+            ),
+            plant: Some((
+                buried: 14, // sequence 0xE
+                // 0xB, or 0xC one time in two (but where pvar +0x2DC is set, one of the four).
+                rise: (11, 12),
+                rise_blend: (6, 14),
+                wind_up: 6, // state 6, blend 10
+                second: (ahead: 7.47, across: 0.47, height: 1.08),
+                second_radius: 1.5,
+                // It turns to its prey but through frames 3–18 of the lash.
+                lash_still: (4, 34),
+                aim: 7, // state 8
+                aim_blend: (8, 20),
+                rise_aim_blend: (10, 15),
+                shoot: 10, // state 9, blend 10
+                fire_tick: 14, // frame 8
+                shot_done: 62, // frame 32
+                // Its point 0 at frame 8 of sequence 10, its head thrown forward [disc: its
+                // model].
+                muzzle: (ahead: 5.13, across: 0.06, height: 2.7),
+                // Class 0x18A5: 0.5 u a frame at the target's place, hurting for pvar +0x44
+                // what it hits with a 0.6 u burst; out after 240 frames.
+                shot: (speed: 30.0, radius: 0.3, life_ticks: 240, hit: (damage: 6, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+                recover: 15, // state 10, 0xF, blend 30 (25–30 after a shot)
+                recover_rate: (0.85, 1.15), // the moby's +0x48
+                rest: 0, // blend 30
+                rest_one_in: 6,
+                ready: 13, // state 4, 0xD, blend 25
+                hurt: 4,
+                sway: (1, 15),
+                // walker_face on its walker: 0.00175 rad/frame², 0.0349 rad/frame.
+                turn_accel_degrees: 360.0,
+                turn_degrees: 120.0,
+            )),
+            size: (1.5, 1.5),
+            // Class 0x16FA's 17 sequences: 14 buried, 11 or 12 rising, 6 and 9 the lash, 7
+            // and 10 the shot, 15 recovering and, with 1, swaying; 13 turning to its prey, 0
+            // resting, 4 a hit. 16 (a death) isn't played by its update, nor are 2, 3, 5
+            // and 8.
+            sequences: (
+                stand: 1,
+                idle: (1, 15),
+                walk: 1, // unused
+                run: 1, // unused
+                land: 1, // unused
+                hop: 1, // unused
+                die: (16, 16), // it is gone at once
+                taunt: 0, // unused
+                hit: 4,
+                swing: 9,
+                ticks: [220, 251, 46, 80, 120, 249, 46, 40, 104, 126, 106, 126, 180, 120, 120, 247, 100],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 0, // gone at once, in pieces (`moby_killed`)
+        respawn_ticks: 600, // the demo's
+        drops: (bolts: (3, 6), bolt_value: 5, nanotech_chance: 0.2, nanotech: 2), // [placeholder]
+    ),
 )

@@ -104,6 +104,10 @@ pub struct Grunt {
     /// stinger).
     #[serde(default)]
     pub sting: Option<super::stinger::Sting>,
+    /// It is rooted, buried until it sees prey, then shoots or lashes at it (Florana's
+    /// plant): what it does is the plant's, not the grunt's states.
+    #[serde(default)]
+    pub plant: Option<super::plant::Plant>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -477,6 +481,10 @@ pub enum GruntState {
     Unload,
     /// The stinger's 5: backing off from its prey after a strike.
     BackOff,
+    /// The plant's 1 from its set-up: out of sight and reach under the ground.
+    Buried,
+    /// The plant's 3: rising out of it.
+    Rise,
 }
 
 /// What it has noticed (its +0x95).
@@ -610,6 +618,10 @@ impl GruntMind {
         } else if let Some(sits) = rules.sits {
             mind.enter(GruntState::Sit);
             mind.play(sits, 0, true);
+        } else if let Some(plant) = &rules.plant {
+            mind.enter(GruntState::Buried);
+            mind.play(plant.buried, 0, true);
+            mind.notice = between(rng, rules.notice_ticks);
         }
         mind
     }
@@ -621,7 +633,7 @@ impl GruntMind {
             GruntState::Wander | GruntState::Home | GruntState::Fly | GruntState::Unload => {
                 EnemyState::Patrol
             }
-            GruntState::Waiting => EnemyState::Waiting,
+            GruntState::Waiting | GruntState::Buried => EnemyState::Waiting,
             GruntState::Thrown | GruntState::Land => EnemyState::Aggro,
             GruntState::Chase
             | GruntState::StepBack
@@ -631,7 +643,8 @@ impl GruntMind {
             | GruntState::Turn
             | GruntState::Strafe
             | GruntState::Catch
-            | GruntState::BackOff => EnemyState::Aggro,
+            | GruntState::BackOff
+            | GruntState::Rise => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
             | GruntState::Fire
@@ -702,6 +715,14 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     }
     // A flock's member has no hit but its last (`flock_fly`).
     if rules.flock.is_some() {
+        return;
+    }
+    // A plant stands rooted through a hit, and its next tick goes on from it (its
+    // sub-mode 3).
+    if let Some(plant) = &rules.plant {
+        mind.enter_mode(GruntMode::Reacting);
+        mind.enter(GruntState::React);
+        mind.play(plant.hurt, 10, true);
         return;
     }
     // A dropship flies on through a hit, playing its own (its pilot's sub-mode 3).
@@ -856,6 +877,10 @@ pub fn step(
     } else if let Some(picket) = &rules.picket {
         let state = mind.state;
         super::picket::think(enemy, &mut mind, rules, picket, around, &mut outcome);
+        state
+    } else if let Some(plant) = &rules.plant {
+        let state = mind.state;
+        super::plant::think(enemy, &mut mind, rules, plant, around, rng, &mut outcome);
         state
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);
@@ -1423,6 +1448,8 @@ fn act(
         | GruntState::Land => {}
         // The stinger's, run by `stinger::act`.
         GruntState::BackOff => chase(mind, rules, 10),
+        // The plant's, run by `plant::think`.
+        GruntState::Buried | GruntState::Rise => {}
     }
 }
 

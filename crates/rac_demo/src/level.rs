@@ -1010,6 +1010,10 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         uya("stinger 1", EnemyKind::Stinger, at(56.0, -86.0), 90.0, 3.0),
         uya("stinger 2", EnemyKind::Stinger, at(62.0, -90.0), 90.0, 3.0),
         uya("stinger 3", EnemyKind::Stinger, at(68.0, -86.0), 90.0, 3.0),
+        // West of them, two of Florana's plants, buried until they see prey within 16 u,
+        // then rooted where they rose.
+        uya("plant 1", EnemyKind::Plant, at(36.0, -84.0), 90.0, 0.5),
+        uya("plant 2", EnemyKind::Plant, at(26.0, -92.0), 90.0, 0.5),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.
