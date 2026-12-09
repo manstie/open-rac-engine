@@ -47,8 +47,8 @@ pub use collision::{
     SwingTargetKind,
 };
 pub use controller::{
-    Abilities, AttackBlend, Clank, HeroMotion, HeroState, Hook, Hypershot, JumpKind, Ledge, Shock,
-    ShockStage, Side, StrafeSide, Strike, StrikeShape, SwingBeat, ThrownWrench,
+    Abilities, AttackBlend, Clank, HeroMotion, HeroState, Hook, Hypershot, JumpKind, LandedJump,
+    Ledge, Shock, ShockStage, Side, StrafeSide, Strike, StrikeShape, SwingBeat, ThrownWrench,
 };
 pub use gun::{GunArm, GunHand, GunPose, Hold, Shield, WhipHand, Zoom};
 pub use help::HelpMeasure;

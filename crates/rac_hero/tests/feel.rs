@@ -108,25 +108,48 @@ fn walking_reaches_6_17_at_37_per_second_squared() {
 }
 
 #[test]
-fn letting_go_skids_two_ticks_then_idles_from_1_5() {
-    // "Letting go of the stick": two frames at 17 u/s², then idle at no more than 1.5 u/s,
-    // which shrinks by 17.7 u/s² and stops about 6 frames later.
+fn letting_go_brakes_until_he_faces_the_sticks_way_then_idles_from_1_5() {
+    // "Letting go of the stick" [code; verified on UYA NTSC, `uyantsc-veldin-moves-1` and
+    // `-3`]: the skid's 17 u/s² until he faces within 1° of where the stick last pushed
+    // him, then idle with no more than 1.5 u/s, which shrinks by 17.7 u/s² and stops about
+    // 6 frames later. Facing that way already, he idles on the first tick, moving it at
+    // the braked speed.
     let mut rig = Rig::new();
     rig.run_up();
     let release = input(None, &[], &[]);
     rig.tick(&release);
-    assert!((rig.hero.speed - (6.17 - 17.0 / 60.0)).abs() < TOLERANCE);
-    rig.tick(&release);
-    assert!((rig.hero.speed - (6.17 - 2.0 * 17.0 / 60.0)).abs() < TOLERANCE);
-    rig.tick(&release);
     assert_eq!(rig.hero.state, HeroState::Idle);
     assert_eq!(rig.hero.speed, 1.5);
+    assert!((rig.horizontal_speed() - (6.17 - 17.0 / 60.0)).abs() < TOLERANCE);
     let mut ticks_to_stop = 0;
     while rig.hero.speed > 0.0 {
         rig.tick(&release);
         ticks_to_stop += 1;
     }
     assert_eq!(ticks_to_stop, 6);
+
+    // Let go while still turning, he brakes on as he comes round.
+    let mut rig = Rig::new();
+    rig.run_up();
+    let veer = input(Some([90, 90]), &[], &[]);
+    rig.ticks(2, &veer);
+    let speed = rig.hero.speed;
+    let mut braking = 0;
+    loop {
+        rig.tick(&release);
+        if rig.hero.state == HeroState::Idle {
+            break;
+        }
+        braking += 1;
+        assert!(
+            (rig.hero.speed - (speed - 17.0 / 60.0 * braking as f32)).abs() < TOLERANCE,
+            "{braking}: {}",
+            rig.hero.speed
+        );
+    }
+    // A turn of most of 45° takes him below the 1.5 he would have kept.
+    assert!(braking > 1, "{braking}");
+    assert!(rig.hero.speed < 1.5, "{}", rig.hero.speed);
 }
 
 /// Presses jump and holds it for `hold_ticks` ticks after the press, then lets go, and

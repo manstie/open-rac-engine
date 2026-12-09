@@ -70,8 +70,8 @@ plugins for game mash-ups, with a demo app around it.
 2. P1.21, co-op for up to eight: the owner's run of a state-sync game on two machines,
    then what is left of syncing the demo (things spawned during play, hits on another
    peer's things).
-3. P1.20, the UYA controller: RE.6's next step, the jump states' landing on the ground
-   as the code has it, then DL's takes.
+3. P1.20, the UYA controller: RE.6's next step, a UYA take of the air entries (flips
+   from a jump, the long jump from a run jump, the glide) replayed through the kit.
 4. P1.9's review lists how far UYA's guns are from the game and the next to fix (the
    agents' arms' pitch while walking). P1.10 has what is left in its task.
 5. P1.16, the kit in an unrelated Bevy app: the sandbox example, the dependency check in
@@ -241,6 +241,7 @@ Reverse-engineering tools that never ship live in `tools/` (`pine-probe`, `ghidr
 | 2026-11-30 | **D7: one hero controller, UYA's, with what DL does better; its numbers follow the disc.** The controller has one set of rules: UYA's, with DL's where they play better (chained rails ride on into the next rail). Every move DL has, UYA has too. No setting or profile turns a move on or off: the level and the hero's items do (the wall jump on walls marked `Material::WallJump`, zip lines and rails where the level has them, the 2026-10-12 ability flags). The profile is numbers only (jump heights, speeds, timings, the camera's), each commented with its game and address, one RON file per game, chosen by the disc given: DL's with a DL or Gladiator disc alone, otherwise UYA's. A project reusing the kit passes its own. Where DL's code differs from UYA's: a bug is left out and a move DL lacks is put in (the hero is UYA's); a choice is an option, a profile field holding UYA's whichever disc's numbers are played (`HeroProfile::with_options_of`), which a project can flip. The camera setting is the player's option. |
 | 2026-11-27 | **One vendor, UYA's.** The kit has UYA's vendor (P1.10, P3.19) and no other; DL's vendor isn't read or built. |
 | 2026-11-28 | **State sync: a thing retired on any peer is retired on every peer**, not only on its owner's word (P1.21; `netcode.md`, "State sync"). The peer of the player who broke a crate sees the break most surely, as their hero and shots are exact there; waiting for the owner would leave the crate standing wherever the owner's copy of the shot missed. Receivers wait 20 ticks first, so their own simulation's break, with its blast and pickups, usually comes before. |
+| 2026-12-09 | **RE.6 doesn't replay Deadlocked's move takes.** The feel tests replay UYA's; DL's traces stay unreplayed, and DL's numbers keep the checks they have (`deadlocked.rs`). |
 
 ## 6. Roadmap
 
@@ -333,20 +334,28 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   `strafe.rs` and `deadlocked.rs` check the controller against figures from our traces.
   - Done: `feel_trace.rs` replays UYA's three move takes (`uyantsc-veldin-moves-{1,2,3}`,
     their CSVs in `source/`) episode by episode on a flat floor and checks each move's
-    apex and path; the jumps, double jump, glide, heli jump, run jump, jump attack, combo,
-    look and strafe flips match to 0.002 u and the frame, landings included
-    (`hero-controller.md`, "Replaying the game's takes"). It found that a state's own
-    update starts the frame after its entry (`HeroMotion::update_lag`), a landing the
-    frame after touchdown (`HeroMotion::landing`), the jump attack's hold one tick
-    longer, and a jump landing with the stick behind him walking on from rest.
+    apex and path, and its states frame for frame where the floor allows; the jumps,
+    double jump, glide, heli jump, run jump, jump attack, combo, look and strafe flips
+    match to 0.002 u and the frame, landings included (`hero-controller.md`, "Replaying
+    the game's takes"). It found that a state's own update starts the frame after its
+    entry (`HeroMotion::update_lag`), a landing the frame after touchdown
+    (`HeroMotion::landing`), the jump attack's hold one tick longer, a jump landing with
+    the stick behind him walking on from rest, and a jump landing only once its move
+    reaches the ground (`motor::AIR_LANDING_REACH`). A jump finishes in its own state on
+    the ground (`HeroState::Landed`: the landed count, the re-jump, 0x502C58's exits),
+    its 11 frames there matching the takes, and the rig plays its landing through it.
+    Letting go of the walk brakes until he faces the move angle (`stop_within_degrees`).
+    Every episode on the flat now matches the game's states frame for frame.
   - Not done: the flips', the long jump's (from a run jump) and the glide's entries still
-    update on their entry tick; a standing jump doesn't stay in its state on the ground
-    (the jump states' landing, "Landings"); DL's takes aren't replayed.
-  - Next step: the jump states' landing on the ground as read (`hero-controller.md`,
-    "Landings", "A jump on the ground": a landed count, the re-jump within 8 frames, and
-    0x502C58's exits), with the rig playing the jump's own landing in place of the
-    walk's. The air entries (flips from a jump, the long jump from a run jump) have no
-    trace yet to check a change against.
+    update on their entry tick, with no take to check a change against; take 3 and the
+    long jump leave the flat floor ("Replaying the game's takes", "What doesn't yet").
+    DL's takes aren't replayed (§5, 2026-12-09).
+  - Next step: a UYA take of the air entries on flat ground, scripted as
+    `uyantsc-veldin-moves-{1,2,3}.sh` are (a flip pressed from a standing and a run jump
+    while strafing, a crouch early in a run jump for the long jump, the glide held from
+    a double jump), exported to CSV and added to `feel_trace.rs`'s `EXPECTED`; then each
+    entry's first update moved to the tick after it (`HeroMotion::update_lag`) where the
+    take shows it.
   - Parry's GJK lost precision against boxes hundreds of units across: at some sizes a
     landing sweep stopped 0.045 u inside the floor and the hero never landed.
     `ParryWorld` now cuts each box to the query's reach (`Body::near` in `collision.rs`).
@@ -827,8 +836,9 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     hero's camera mode").
   - **To do:**
     1. RE.6's feel tests check each move against the game its rule comes from, with that
-       game's numbers: UYA's move takes are replayed (RE.6); next the jump states'
-       landing on the ground, then DL's takes.
+       game's numbers: UYA's move takes are replayed, the jumps' landing on the ground
+       included (RE.6); next a take of the air entries. DL's takes aren't replayed (§5,
+       2026-12-09).
   - Open in the research: where DL's chained rails put him on the new rail (RE.3; the
     kit starts him at the rail's start).
 - [~] **P1.21** Two to eight players, by rollback or by state sync (§5, 2026-11-26;

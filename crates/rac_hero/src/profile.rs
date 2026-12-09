@@ -162,13 +162,13 @@ pub struct WalkProfile {
     pub turn_setting_off: ScaledTurnSpring,
     pub turn_moving: TurnSpring,
     pub turn_skidding: TurnSpring,
-    /// The walk's skid: after a sharp turn, and for a couple of ticks after the stick is
-    /// released.
+    /// The walk's skid: after a sharp turn, and after the stick is released.
     pub skid_brake: f32,
     /// The skid state's braking (state 3): after a long jump's landing or a charge.
     pub skid_state_brake: f32,
-    /// Ticks of skid braking after the stick is released.
-    pub stop_skid_ticks: u32,
+    /// With the wrench in hand, a released stick brakes at the skid rate until he faces
+    /// within this of the way it last pushed him.
+    pub stop_within_degrees: f32,
     /// The most speed left when the hero settles into idle.
     pub stop_residual: f32,
     pub stop_brake: f32,
@@ -248,6 +248,25 @@ pub struct AirProfile {
     /// `land_release_speed` of its ground speed.
     pub land_release_stick: f32,
     pub land_release_speed: f32,
+    pub landed: JumpLanded,
+}
+
+/// A jump on the ground (`HeroState::Landed`; `hero-controller.md`, "A jump on the
+/// ground"). Counts are the game's landed count, 1 on the frame he touches down.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JumpLanded {
+    /// A jump pressed within this many ticks jumps again: a run jump when he moves faster
+    /// than `run_jump_speed` of the walk speed within `run_jump_degrees` of his facing.
+    pub jump_window: u32,
+    pub run_jump_speed: f32,
+    pub run_jump_degrees: f32,
+    /// The stick past this walks him on.
+    pub walk_stick: f32,
+    /// Faster than this (u/s) once the count is past `skid_after`, he skids.
+    pub skid_above: f32,
+    pub skid_after: u32,
+    /// He stands at this count.
+    pub idle_at: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

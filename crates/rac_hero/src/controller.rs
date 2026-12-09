@@ -73,6 +73,35 @@ pub enum JumpKind {
     Water,
 }
 
+/// The jump a [`HeroState::Landed`] came down from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum LandedJump {
+    Jump(JumpKind),
+    DoubleJump,
+}
+
+impl LandedJump {
+    /// The air state it came down from, whose state the game keeps on the ground.
+    pub fn state(self) -> HeroState {
+        match self {
+            LandedJump::Jump(kind) => HeroState::Jump(kind),
+            LandedJump::DoubleJump => HeroState::DoubleJump,
+        }
+    }
+
+    /// The jumps that stay in their state on the ground: all of UYA's jump states but the
+    /// long jump, which skids at once, and the grind jumps, which have their own case.
+    fn of(state: HeroState) -> Option<Self> {
+        match state {
+            HeroState::Jump(JumpKind::Long) => None,
+            HeroState::Jump(kind) if kind.follows_rail() => None,
+            HeroState::Jump(kind) => Some(LandedJump::Jump(kind)),
+            HeroState::DoubleJump => Some(LandedJump::DoubleJump),
+            _ => None,
+        }
+    }
+}
+
 impl JumpKind {
     /// A jump off a rail, which follows it underneath.
     pub fn follows_rail(self) -> bool {
@@ -104,6 +133,11 @@ pub enum HeroState {
     Fall,
     Jump(JumpKind),
     DoubleJump,
+    /// A jump come down, finishing in its own state on the ground until the stick, a
+    /// crouch, a new jump, a skid or the end of its landing takes him out of it (UYA keeps
+    /// the jump's state there, with a landed count: `hero-controller.md`, "A jump on the
+    /// ground"). It counts as on the ground, and the game numbers it as the jump.
+    Landed(LandedJump),
     Glide,
     /// Pulling up to a ledge just caught.
     LedgeGrab,
@@ -169,6 +203,7 @@ impl HeroState {
             HeroState::Jump(JumpKind::Long) => 10,
             HeroState::Jump(JumpKind::Flip) => 11,
             HeroState::DoubleJump => 14,
+            HeroState::Landed(jump) => jump.state().game_number(),
             HeroState::Jump(JumpKind::Heli) => 15,
             HeroState::Jump(JumpKind::Wall) => 17,
             HeroState::Jump(JumpKind::Water) => 18,
@@ -554,6 +589,8 @@ pub struct HeroMotion {
     stick_newest: usize,
     /// Ticks of braking done since the stick was released.
     stop_ticks: u32,
+    /// The way the stick last pushed him (UYA's move angle), kept while it is let go.
+    move_yaw: f32,
     jump: JumpBlock,
     take_off_height: f32,
     double_jumped: bool,
@@ -723,6 +760,7 @@ impl HeroMotion {
             stick_angles: [0.0; STICK_HISTORY],
             stick_newest: 0,
             stop_ticks: 0,
+            move_yaw: yaw,
             jump: JumpBlock::default(),
             take_off_height: position.y,
             double_jumped: false,
@@ -1196,6 +1234,9 @@ fn step_upright(
     };
     let stick = read_stick(input.move_stick, &profile.stick);
     let wish = stick_on_ground(stick.vector, camera_yaw);
+    if stick.is_active() {
+        hero.move_yaw = yaw_of(wish);
+    }
     hero.record_stick(&stick);
     let axes = read_axes(input.move_stick, &profile.stick);
     let pushed = hero.stick_presses.update(axes, &profile.stick.flick);
@@ -1303,7 +1344,7 @@ fn step_upright(
     // next, as from the ground.
     let landed = hero.landing && hero.state.is_airborne();
     if landed && let Some(ground) = hero.ground {
-        land(hero, ground, &stick, wish, profile);
+        land(hero, ground, input, &stick, wish, profile);
     }
     hero.landing = false;
     let attack_waits = hero.state.is_airborne();
@@ -1337,6 +1378,7 @@ fn step_upright(
         HeroState::Walk if hero.off_edge_ticks > 0 => {
             off_edge_tick(hero, input, &stick, wish, profile);
         }
+        HeroState::Landed(_) => landed_tick(hero, input, &stick, wish, profile),
         _ => ground_tick(hero, input, &stick, wish, profile),
     }
     if attack_waits {
@@ -1498,12 +1540,19 @@ fn move_hero(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Collision
     // A charge or a long fall would outrun the collision's step limit, so the game caps
     // the whole motion at the radius less 0.02 (UYA 0x4ECDA0, DL 0x67F5E8).
     hero.velocity = hero.velocity.clamp_length_max(profile.body.max_step / TICK);
-    let outcome = motor::move_body(
+    // A jump or fall lands only once its move reaches the ground, as the game's does.
+    let landing_reach = if state.is_airborne() {
+        motor::AIR_LANDING_REACH
+    } else {
+        motor::LANDING_REACH
+    };
+    let outcome = motor::move_body_reaching(
         world,
         &profile.body,
         hero.position,
         hero.velocity * TICK,
         grounded,
+        landing_reach,
     );
     hero.position = outcome.position;
     hero.ticks += 1;
@@ -1590,10 +1639,20 @@ fn move_hero(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Collision
     try_grab(hero, profile, world);
 }
 
-fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, wish: Vec3, profile: &HeroProfile) {
+/// Comes down on `ground` from the air: a jump finishes in its own state there, a long
+/// jump skids, a fall lands as falls do, and anything else walks on.
+fn land(
+    hero: &mut HeroMotion,
+    ground: Ground,
+    input: &PlayerInput,
+    stick: &Stick,
+    wish: Vec3,
+    profile: &HeroProfile,
+) {
     let horizontal = hero.horizontal_velocity();
     let landing_from_long_jump = hero.state == HeroState::Jump(JumpKind::Long);
     let landing_from_fall = matches!(hero.state, HeroState::Fall | HeroState::LetGo);
+    let landed_jump = LandedJump::of(hero.state);
     hero.ground = Some(ground);
     hero.velocity.y = 0.0;
     hero.speed = match hero.state {
@@ -1608,16 +1667,10 @@ fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, wish: Vec3, profil
         }
         _ => horizontal.length(),
     };
-    // A jump (UYA's state type 4) that lands with the stick more than a quarter turn from
-    // his facing walks on from rest (UYA `hero_change_state`, entering state 2;
-    // `uyantsc-veldin-moves-3`: the strafe back flip lands at 0, the side flip at 5.5).
-    let jump_type = matches!(hero.state, HeroState::Jump(_) | HeroState::DoubleJump);
-    if jump_type && stick.is_active() && wrap(yaw_of(wish) - hero.yaw).abs() > FRAC_PI_2 {
-        hero.speed = 0.0;
-    }
-    // A jump that lands with the stick let go keeps little of its speed (UYA 0x503B68).
-    if matches!(hero.state, HeroState::Jump(_)) && stick.magnitude < profile.air.land_release_stick
-    {
+    // A jump that lands with the stick let go keeps little of its speed (UYA 0x503B68,
+    // the jump states' case, the double jump's included).
+    let jump_state = matches!(hero.state, HeroState::Jump(_) | HeroState::DoubleJump);
+    if jump_state && stick.magnitude < profile.air.land_release_stick {
         hero.speed = hero.speed.min(profile.air.land_release_speed);
     }
     hero.stop_ticks = 0;
@@ -1626,11 +1679,107 @@ fn land(hero: &mut HeroMotion, ground: Ground, stick: &Stick, wish: Vec3, profil
         hero.set_state(HeroState::Skid);
     } else if landing_from_fall {
         land_from_fall(hero, stick, profile);
+    } else if let Some(jump) = landed_jump {
+        hero.set_state(HeroState::Landed(jump));
+        leave_landing(hero, input, stick, wish, profile);
     } else {
         // A landing walks on at once, without the setting-off phase.
         hero.setting_off = !stick.is_active();
         hero.set_state(HeroState::Walk);
     }
+}
+
+/// The game's landed count (0x1A504C) on the tick he lands: it becomes 1 on the frame he
+/// touches down, which the kit lands on a tick later ([`HeroMotion::landing`]).
+const LANDED_COUNT_AT_LANDING: u32 = 2;
+
+/// What takes a jump on the ground out of its state, from the tick he lands: a jump press,
+/// crouch, the stick, his speed, or the end of the landing (UYA's jump states with the
+/// landed count set, `hero_transitions` and 0x502C58; `hero-controller.md`, "A jump on
+/// the ground"). Returns whether one did.
+fn leave_landing(
+    hero: &mut HeroMotion,
+    input: &PlayerInput,
+    stick: &Stick,
+    wish: Vec3,
+    profile: &HeroProfile,
+) -> bool {
+    let landed = &profile.air.landed;
+    let count = hero.ticks + LANDED_COUNT_AT_LANDING;
+    let free = hero.input_lock == 0;
+    let wish_direction = wish.normalize_or_zero();
+    let off_facing = wrap(yaw_of(wish) - hero.yaw).abs();
+    if free && hero.jump_press.within(landed.jump_window) {
+        // Strafing with the stick well over to a side or back, a flip; moving fast the way
+        // he faces, a run jump; otherwise a standing jump.
+        hero.jump_press.used = true;
+        let side = flip_side(hero, wish_direction);
+        if hero.strafing
+            && stick.magnitude > profile.strafe.flip_stick
+            && side != StrafeSide::Forward
+        {
+            start_flip(hero, wish_direction, stick, side, profile);
+        } else {
+            let running = stick.is_active()
+                && off_facing < landed.run_jump_degrees.to_radians()
+                && hero.speed > landed.run_jump_speed * profile.walk.speed;
+            let kind = if running {
+                JumpKind::Run
+            } else {
+                JumpKind::Standing
+            };
+            start_jump(hero, kind, profile);
+        }
+        wait_for_jump(hero);
+        return true;
+    }
+    if crouch_held(input) {
+        hero.set_state(HeroState::Crouch);
+        hero.speed = crouch_entry_speed(hero, &profile.walk);
+        let facing = hero.facing();
+        hero.set_horizontal_velocity(facing * hero.speed);
+        return true;
+    }
+    if free && stick.magnitude > landed.walk_stick {
+        // A jump (UYA's state type 4) walks on from rest with the stick more than a
+        // quarter turn from his facing (`hero_change_state`, entering state 2;
+        // `uyantsc-veldin-moves-3`: the strafe back flip lands at 0, the side flip at 5.5).
+        if off_facing > FRAC_PI_2 {
+            hero.speed = 0.0;
+        }
+        hero.setting_off = false;
+        hero.set_state(HeroState::Walk);
+        return true;
+    }
+    if hero.speed > landed.skid_above && count > landed.skid_after {
+        hero.set_state(HeroState::Skid);
+        return true;
+    }
+    if count >= landed.idle_at {
+        hero.set_state(HeroState::Idle);
+        return true;
+    }
+    false
+}
+
+/// A jump on the ground, each tick after the one he lands on. A state it leaves for starts
+/// its own update next tick, as the game's do, so he moves on as he was this tick.
+fn landed_tick(
+    hero: &mut HeroMotion,
+    input: &PlayerInput,
+    stick: &Stick,
+    wish: Vec3,
+    profile: &HeroProfile,
+) {
+    if leave_landing(hero, input, stick, wish, profile) {
+        return;
+    }
+    // The jump states' own motion on the ground isn't read; he brakes as standing does,
+    // the way he faces.
+    hero.speed = approach(hero.speed, 0.0, profile.walk.stop_brake * TICK);
+    let facing = hero.facing();
+    hero.set_horizontal_velocity(facing * hero.speed);
+    hero.velocity.y = 0.0;
 }
 
 /// A fall comes down standing and stays still a moment if it fell far; a shorter one walks
@@ -1953,10 +2102,23 @@ fn ground_tick(
                     hero.set_state(HeroState::Idle);
                 }
             }
-            HeroState::Walk if !hero.gun.out && hero.stop_ticks < walk.stop_skid_ticks => {
-                // Letting go with the wrench in hand: a couple of ticks of skid braking...
+            HeroState::Walk if !hero.gun.out => {
+                // Letting go with the wrench in hand sets the walk's skid flag: it brakes at
+                // the skid rate, turning on to where the stick last pushed him, and stands
+                // him once he faces within `stop_within_degrees` of it, with what little
+                // speed is left for the idle to brake from next tick (UYA
+                // `hero_transitions`, state 2; `uyantsc-veldin-moves-1`, two frames and
+                // three)...
+                turn(hero, hero.move_yaw, walk.turn_skidding);
                 hero.speed = approach(hero.speed, 0.0, walk.skid_brake * TICK);
-                hero.stop_ticks += 1;
+                if wrap(hero.move_yaw - hero.yaw).abs() < walk.stop_within_degrees.to_radians() {
+                    let facing = hero.facing();
+                    hero.set_horizontal_velocity(facing * hero.speed);
+                    hero.velocity.y = 0.0;
+                    hero.speed = hero.speed.min(walk.stop_residual);
+                    hero.set_state(HeroState::Idle);
+                    return;
+                }
             }
             HeroState::Walk if hero.gun.out && hero.stop_ticks < profile.gun.stop_ticks => {
                 // ...or with a gun, the walk's own braking, for a tick...
@@ -2655,7 +2817,11 @@ fn skid_to_a_stop(hero: &mut HeroMotion, profile: &HeroProfile) {
 /// cooled down, and on the ground (`hero-controller.md`, "Charge boots").
 fn can_charge(hero: &HeroMotion, profile: &HeroProfile) -> bool {
     let on_ground = match hero.state {
-        HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Crouch => true,
+        HeroState::Idle
+        | HeroState::Walk
+        | HeroState::Skid
+        | HeroState::Crouch
+        | HeroState::Landed(_) => true,
         // A jump still pushing off counts as on the ground.
         HeroState::Jump(_) => hero.pushing_off_ground(profile),
         _ => false,
@@ -2781,7 +2947,11 @@ fn try_get_on_rail(hero: &mut HeroMotion, profile: &HeroProfile, world: &dyn Col
     }
     let on_ground = matches!(
         hero.state,
-        HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Crouch
+        HeroState::Idle
+            | HeroState::Walk
+            | HeroState::Skid
+            | HeroState::Crouch
+            | HeroState::Landed(_)
     );
     // A jump off a rail lands on the rail it follows (`follow_rail_in_air`); only past that
     // rail's end, or aimed across a gap (UYA's flag 0x1A5214, which `hero_find_rail` takes

@@ -78,12 +78,15 @@ fn read(path: &std::path::Path) -> Vec<Frame> {
         .collect();
     // The game's held mask is the pad it polled, which the raw pad's capture shows on the
     // same frame or the next. But the game also clears bits of it while they are held
-    // (L1 for a frame now and then through the look), so a bit the raw pad shows on a
-    // frame and the next is held too: that fills the gaps without moving a press or a
-    // release.
+    // (L1 through the look), so a bit the raw pad shows on a frame and the next is held
+    // too, and so is L1 while the raw pad still shows it after a frame held: that fills
+    // the gaps without moving a press or a release (the look in `uyantsc-veldin-moves-2`
+    // ends the frame after the raw pad's last L1; X's release is the game's own).
+    const CLEARED: u32 = 0x04;
     for index in 0..frames.len() {
         let next = frames.get(index + 1).map_or(0, |frame| frame.raw);
-        frames[index].held |= frames[index].raw & next;
+        let before = index.checked_sub(1).map_or(0, |before| frames[before].held);
+        frames[index].held |= frames[index].raw & (next | (before & CLEARED));
     }
     frames
 }
@@ -118,10 +121,21 @@ fn counts(byte: u8, flip: bool) -> i8 {
     from_centre.clamp(-127, 127) as i8
 }
 
-fn input(frame: &Frame, before: u32) -> PlayerInput {
+/// The input the game read for `next`: `frame`'s buttons and stick. The capture's stick
+/// races the game's poll as its buttons do, so where the game's own stick on `next` shows
+/// it pushed or let go and `frame`'s doesn't yet, it read `next`'s (`uyantsc-veldin-moves-1`
+/// sets off walking on a row that shows the stick pushed for the first time).
+fn input(frame: &Frame, next: &Frame, before: u32) -> PlayerInput {
     let held = buttons(frame.held);
+    let centred = |frame: &Frame| frame.lx == 127 && frame.ly == 127;
+    let game_centred = next.stick == Vec2::ZERO;
+    let read = if centred(frame) != game_centred && centred(next) == game_centred {
+        next
+    } else {
+        frame
+    };
     PlayerInput {
-        move_stick: [counts(frame.lx, false), counts(frame.ly, true)],
+        move_stick: [counts(read.lx, false), counts(read.ly, true)],
         look: [0, 0],
         look_stick: [0, 0],
         held,
@@ -241,7 +255,13 @@ fn replay(frames: &[Frame], episode: &Episode, profile: &HeroProfile, print: boo
         } else {
             frames[index - 1].held
         };
-        step(&mut hero, &input(frame, before), camera, profile, &world);
+        step(
+            &mut hero,
+            &input(frame, next, before),
+            camera,
+            profile,
+            &world,
+        );
         let game = kit(next.pos);
         let frame_in = index + 1 - episode.from;
         let (game_height, kit_height) = (game.y - floor_y, hero.position.y - floor_y);
@@ -261,7 +281,7 @@ fn replay(frames: &[Frame], episode: &Episode, profile: &HeroProfile, print: boo
         if print {
             eprintln!(
                 "{:5} game {:>3} h {:6.3} vy {:6.3} v {:6.3} kit {:>3} h {:6.3} vy {:6.3} v {:6.3} \
-                 across {:5.3}",
+                 across {:5.3} facing off {:6.2}° camera {:7.4}",
                 index + 1,
                 next.state,
                 game_height,
@@ -272,6 +292,8 @@ fn replay(frames: &[Frame], episode: &Episode, profile: &HeroProfile, print: boo
                 hero.velocity.y,
                 across(hero.velocity).length(),
                 across(game - hero.position).length(),
+                wrap(hero.yaw - (next.yaw - FRAC_PI_2)).to_degrees(),
+                camera,
             );
         }
     }
@@ -323,15 +345,17 @@ fn report(name: &str) -> Vec<Replay> {
 }
 
 /// What one episode must match: the move, how far the kit's apex may be off the game's
-/// (height, frames) and how far its path across the floor may stray. `None` leaves a
-/// measure unchecked where the game's floor isn't flat (the long jump's slope, take 3's
-/// walk round Veldin) and the flat floor can't stand for it.
+/// (height, frames), how far its path across the floor may stray, and whether its states
+/// must be the game's frame for frame. `None` leaves a measure unchecked where the game's
+/// floor isn't flat (the long jump's slope, take 3's walk round Veldin) and the flat floor
+/// can't stand for it.
 struct Expect {
     take: &'static str,
     episode: usize,
     what: &'static str,
     apex: Option<(f32, usize)>,
     path: Option<f32>,
+    states: bool,
 }
 
 const EXPECTED: &[Expect] = &[
@@ -341,6 +365,7 @@ const EXPECTED: &[Expect] = &[
         what: "tapped jump",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -348,6 +373,7 @@ const EXPECTED: &[Expect] = &[
         what: "held jump",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -355,6 +381,7 @@ const EXPECTED: &[Expect] = &[
         what: "double jump",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -362,6 +389,7 @@ const EXPECTED: &[Expect] = &[
         what: "double jump into the glide",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -369,6 +397,7 @@ const EXPECTED: &[Expect] = &[
         what: "running heli jump",
         apex: Some((0.002, 0)),
         path: Some(0.1),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -376,6 +405,7 @@ const EXPECTED: &[Expect] = &[
         what: "run jump",
         apex: Some((0.002, 0)),
         path: Some(0.3),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-1.csv",
@@ -383,6 +413,7 @@ const EXPECTED: &[Expect] = &[
         what: "long jump (on a slope)",
         apex: None,
         path: None,
+        states: false,
     },
     Expect {
         take: "uyantsc-veldin-moves-2.csv",
@@ -390,6 +421,7 @@ const EXPECTED: &[Expect] = &[
         what: "wrench combo",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-2.csv",
@@ -397,6 +429,7 @@ const EXPECTED: &[Expect] = &[
         what: "jump attack",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-2.csv",
@@ -404,6 +437,7 @@ const EXPECTED: &[Expect] = &[
         what: "first-person look",
         apex: Some((0.002, 0)),
         path: Some(0.01),
+        states: true,
     },
     Expect {
         take: "uyantsc-veldin-moves-3.csv",
@@ -411,6 +445,7 @@ const EXPECTED: &[Expect] = &[
         what: "strafe walk and flips (into a wall on a rise)",
         apex: None,
         path: None,
+        states: false,
     },
 ];
 
@@ -446,6 +481,12 @@ fn the_kit_plays_uyas_veldin_move_takes_as_the_game_does() {
                 failures.push(format!(
                     "{}: path {:.3} u off the game's",
                     expect.what, replay.path_off
+                ));
+            }
+            if expect.states && replay.kit_states != replay.game_states {
+                failures.push(format!(
+                    "{}: states {:?} against the game's {:?}",
+                    expect.what, replay.kit_states, replay.game_states
                 ));
             }
         }

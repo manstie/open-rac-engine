@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use rac_hero::{HeroMotion, HeroState, JumpKind, Side, StrafeSide};
+use rac_hero::{HeroMotion, HeroState, JumpKind, LandedJump, Side, StrafeSide};
 
 /// A move the rig can play a clip for: roughly one per hero state, split where the games
 /// animate a state differently (walking off and running, crouching still and moving).
@@ -136,20 +136,17 @@ impl RigMove {
             HeroState::Crouch => RigMove::Crouch,
             // UYA plays the fall's sequence in state 121 too [verified].
             HeroState::Fall | HeroState::FallOut => RigMove::Fall,
-            HeroState::Jump(kind) => match kind {
-                JumpKind::Standing => RigMove::Jump,
-                JumpKind::Run => RigMove::RunJump,
-                JumpKind::Long => RigMove::LongJump,
-                JumpKind::Flip => RigMove::Flip(flip_side(hero)),
-                JumpKind::Heli => RigMove::HeliJump,
-                JumpKind::Wall => RigMove::WallJump,
-                JumpKind::Water => RigMove::WaterJump,
-                JumpKind::Ledge => RigMove::LedgeJump,
-                // DL's hop round on the rail; its own animation isn't read.
-                JumpKind::Grind | JumpKind::GrindTurn => RigMove::GrindJump,
-                JumpKind::GrindSwitch => RigMove::GrindSwitch,
-            },
+            HeroState::Jump(kind) => jump_move(hero, kind),
             HeroState::DoubleJump => RigMove::DoubleJump,
+            // A jump on the ground plays its own landing (UYA's jump states with the
+            // landed count set).
+            HeroState::Landed(jump) => {
+                let air = match jump {
+                    LandedJump::Jump(kind) => jump_move(hero, kind),
+                    LandedJump::DoubleJump => RigMove::DoubleJump,
+                };
+                air.landing().map_or(RigMove::Idle, RigMove::Land)
+            }
             HeroState::Glide => RigMove::Glide,
             HeroState::Combo(swing) => RigMove::Combo(swing),
             HeroState::JumpAttack => RigMove::JumpAttack,
@@ -236,6 +233,23 @@ pub const RUN_BELOW: f32 = 1.9;
 /// The flip's direction, as the controller chose it: the game plays sequence 28 plus that
 /// side (`hero-controller.md`, "Animations per state"). A crouch flip from a run moves
 /// forward as much as sideways, so the motion can't tell.
+/// A jump's own move.
+fn jump_move(hero: &HeroMotion, kind: JumpKind) -> RigMove {
+    match kind {
+        JumpKind::Standing => RigMove::Jump,
+        JumpKind::Run => RigMove::RunJump,
+        JumpKind::Long => RigMove::LongJump,
+        JumpKind::Flip => RigMove::Flip(flip_side(hero)),
+        JumpKind::Heli => RigMove::HeliJump,
+        JumpKind::Wall => RigMove::WallJump,
+        JumpKind::Water => RigMove::WaterJump,
+        JumpKind::Ledge => RigMove::LedgeJump,
+        // DL's hop round on the rail; its own animation isn't read.
+        JumpKind::Grind | JumpKind::GrindTurn => RigMove::GrindJump,
+        JumpKind::GrindSwitch => RigMove::GrindSwitch,
+    }
+}
+
 fn flip_side(hero: &HeroMotion) -> FlipSide {
     match hero.flip_side {
         StrafeSide::Left => FlipSide::Left,

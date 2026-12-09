@@ -445,6 +445,7 @@ fn try_fire(
             | HeroState::Fall
             | HeroState::Jump(_)
             | HeroState::DoubleJump
+            | HeroState::Landed(_)
             | HeroState::Glide
             | HeroState::LetGo
     );

@@ -272,7 +272,12 @@ pub fn prompts(hero: &HeroMotion, at: Vec3, tuning: &VendorTuning) -> bool {
     let (across, up) = offset(hero, at);
     let standing = matches!(
         hero.state,
-        HeroState::Idle | HeroState::Look | HeroState::Walk | HeroState::Skid | HeroState::Crouch
+        HeroState::Idle
+            | HeroState::Look
+            | HeroState::Walk
+            | HeroState::Skid
+            | HeroState::Crouch
+            | HeroState::Landed(_)
     );
     let to = at - hero.position;
     let facing = hero.facing();

@@ -69,7 +69,9 @@
         skid_brake: 17.0,
         // The skid state (3) brakes at 0.0075 u per frame, in UYA's and DL's code [code].
         skid_state_brake: 27.0,
-        stop_skid_ticks: 2,
+        // The release skid lasts until he faces within 1° of the move angle (0x503B68,
+        // state 2) [code; verified on UYA NTSC, uyantsc-veldin-moves-1].
+        stop_within_degrees: 1.0,
         stop_residual: 1.5,
         stop_brake: 17.7,
         // The walk's skid and slide, "Ground movement" [code, UYA NTSC; untraced].
@@ -132,6 +134,19 @@
         // (0.041666668 u per frame, 0x503B68) [code; verified on UYA NTSC].
         land_release_stick: 0.2,
         land_release_speed: 2.5,
+        // "A jump on the ground": a jump stays in its state there until a jump press in
+        // the last 8 frames, crouch, the stick past 0.3, a skid above 3 u/s (0.05 u a
+        // frame) past a count of 3, or the count reaching 13 (UYA 0x503B68, 0x502C58)
+        // [code].
+        landed: (
+            jump_window: 8,
+            run_jump_speed: 0.85,
+            run_jump_degrees: 60.0,
+            walk_stick: 0.3,
+            skid_above: 3.0,
+            skid_after: 3,
+            idle_at: 13,
+        ),
     ),
     fall: (
         // "Falling": gravity [measured on Gladiator PAL, code on R&C3 PAL], braking with

@@ -346,7 +346,7 @@ pub(super) fn try_attack(
     }
     let t = hero.ticks;
     let next = match hero.state {
-        HeroState::Idle | HeroState::Walk | HeroState::Skid => press
+        HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Landed(_) => press
             .within(melee.ground_press_window)
             .then_some(if crouch { Next::Throw } else { Next::Combo }),
         HeroState::Crouch => press
@@ -539,7 +539,7 @@ pub(super) fn try_glove_throw(
         || stick.magnitude >= throw.stick_below
         || !matches!(
             hero.state,
-            HeroState::Idle | HeroState::Walk | HeroState::Skid
+            HeroState::Idle | HeroState::Walk | HeroState::Skid | HeroState::Landed(_)
         )
     {
         return;

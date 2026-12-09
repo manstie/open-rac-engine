@@ -2,9 +2,13 @@
 
 How Ratchet moves in R&C3/UYA and Gladiator/Deadlocked (PLAN.md RE.3, fed by RE.5 and
 RE.8). It is the reference for the hero kit's controller (P1.5) and its feel-matching tests
-(RE.6). Last updated 2026-12-08 (the kit replays UYA's three move takes frame by frame,
-"Replaying the game's takes"; a new state's own update starts the frame after it is
-entered; a jump landing with the stick behind him walks on from rest). Before that,
+(RE.6). Last updated 2026-12-09 (a jump finishes in its own state on the ground, its
+landed count timed by the takes, "A jump on the ground"; a jump lands only once its move
+reaches the ground; the takes' stick races the game's poll; letting go of the walk brakes
+until he faces the move angle, "Letting go of the stick"). Before that, 2026-12-08 (the
+kit replays UYA's three move takes frame by frame, "Replaying the game's takes"; a new
+state's own update starts the frame after it is entered; a jump landing with the stick
+behind him walks on from rest). Before that,
 2026-10-20 (Deadlocked's ledges, shimmy and climb, read in DL NTSC's
 code and traced, and its missing wall jump, checked at a tall wall; the shimmy's 0.2 u side
 look and the climb's still push-off in both games; Deadlocked's flips, its missing crouch
@@ -165,10 +169,17 @@ R&C3/UYA, with UYA NTSC per-frame values and R&C3 PAL values in brackets.
   - The speed steps towards the target by 37 u/s², 0.010278 per frame (0.0148).
   - So top speed takes 10 frames (9).
 - **Letting go of the stick [verified on UYA NTSC]:**
-  1. Releasing the stick sets the walk state's skid flag (below), so for the next two
-     frames it brakes at the skid rate: 17 u/s², 0.0047222 per frame (0.0068).
-  2. Then the hero switches to idle with a residual speed of at most 1.5 u/s: 0.025 per
-     frame (0.030).
+  1. Releasing the stick sets the walk state's skid flag (below), so it brakes at the
+     skid rate, 17 u/s², 0.0047222 per frame (0.0068), turning on to the move angle the
+     stick left.
+  2. The walk's transitions keep it walking while the flag is set and his facing is 1°
+     or more off the move angle (`hero_transitions`, state 2: `|0x1A4D88| ≥ 0.01745`)
+     **[code, 2026-12-09]**; otherwise the hero switches to idle with a residual speed of
+     at most 1.5 u/s: 0.025 per frame (0.030). The frame he switches still moves at the
+     braked speed. Walking straight he idles on the first frame the stick reads let go;
+     the stops in `uyantsc-veldin-moves-1` braked one and two frames more, turning the
+     last 1.5° and 1.9° **[verified, 2026-12-09]**. (The "two frames" read here before
+     was the usual case, not the rule.)
   3. That speed shrinks by 17.7 u/s², 0.0049167 per frame (0.00708), so he stops about 6
      frames later.
   - The R&C3 PAL traces agree: every walk-to-idle switch drops to 0.030.
@@ -296,7 +307,8 @@ writers of the hero's lock-on block at 0x1A6000, libuya's `HeroLockOn`.
     17 u/s² and turning to the camera, until he faces within 2° of the camera's yaw
     (`hero_transitions`, through 0x4EA1F8 while L2 or R2 is held); then he idles with at
     most 1.5 u/s, as from a walk. In the trace that took 33 frames, because the camera
-    was still swinging round. The walk without strafing idles after 2 frames.
+    was still swinging round. The walk without strafing idles once he faces within 1° of
+    the move angle ("Letting go of the stick").
   - **Changing sides is damped**, by two 3-frame timers that aren't symmetric. Strafing
     right sets one; strafing left while it runs zeroes the speed, so right to left stops
     him for 2 frames. Strafing left sets the other; strafing right while it runs scales
@@ -651,8 +663,10 @@ the states 7, 9–18, 27 and a few scripted ones, the double jump among them).
   standing and run jumps.
 - UYA's walk flips anyway while strafing, so there the landing flip only adds a second
   frame to press in; in Deadlocked it is the only flip.
-- **In the kit:** no landing flip of its own. The hero flips from a strafe as UYA's does,
-  which covers every landing flip, so the landing window adds nothing (PLAN D7).
+- **In the kit:** the jump on the ground (`HeroState::Landed`, "A jump on the ground")
+  jumps or flips again on a press from its last 8 ticks, from the tick he lands. The
+  game's first chance comes a frame earlier, on the touchdown frame itself (the count at
+  1), which the kit, landing a tick after touchdown, doesn't have.
 
 #### The crouch flip [code, verified on UYA NTSC, 2026-10-15]
 
@@ -3085,10 +3099,20 @@ Read in the idle state's transitions (0x503B68) and the fidget picker 0x502930 o
     past a count of 5); otherwise, above 3 u/s past a count of 3 he skids (3), and he
     idles (0) once the count reaches 13 or the animation has ended. In the wade it walks
     in the water instead (0x2E).
-  - So the take with the stick held walks the frame after touchdown
-    ("Replaying the game's takes"), and a standing jump let go stays in state 7 on the
-    ground for 12 frames before idling (`uyantsc-veldin-moves-1`, the tapped and held
-    jumps). The kit lands every jump into the walk instead (`land`); not built yet.
+  - **Timing [verified on UYA NTSC, `uyantsc-veldin-moves-1`]:** the count reaches 1 on
+    the frame whose move touches down (its fall cut short), and 2 on the next. A jump let
+    go (the tapped and held jumps, the double jump) stays in its state 11 frames after
+    the touchdown frame and idles on the 12th, at 13; with the stick held it walks on the
+    first (the run jump), and pushed later it walks on the frame the game's stick shows it
+    (the heli jump, at 9).
+  - **In the kit:** `HeroState::Landed`, a grounded state the game numbers as its jump,
+    entered as he lands (a tick after touchdown, at the count of 2) by every jump state
+    but the long jump and the grind jumps (`leave_landing`, `landed_tick`; `uya.ron`,
+    `air.landed`). Its exits are the game's, in its order; the rig plays the jump's
+    landing through it. Not built: the wade's walk in the water (0x2E), the animation's
+    end as an exit (the count's 13 comes first in the takes), the 0x1A4F4E condition, and
+    the jump states' own motion on the ground (it calls the walk's speed helpers, not
+    read; the kit brakes him as idle does, which only a stick under 0.3 would show).
 - **Falls** (state 6) start with 10, a one-keyframe step-off pose, and change to 11 after
   17 frames or at once from more than 1.75 u up. Landing from 11 goes to idle playing 12:
   from keyframe 9 (blend −1) after under 90 frames of falling, from keyframe 4 (blend 6)
@@ -3400,8 +3424,8 @@ Read in DL's code on 2026-10-20 (`re/SCUS-97465/symbols.toml`), and traced in
   Triangle or R2, and X becomes X or L1. Off multiplayer levels (the global 0x21E824
   isn't 1: "Deadlocked's lock-on"), L2 becomes L2 or R2.
 - **Letting go of the walk with a gun in hand:** one frame braking at 30 u/s², then idle
-  at 1.5 u/s less one frame of 17.7 u/s². UYA's trace (the wrench in hand) skids two frames
-  at 17 first. The release skid depends on the held item, not on the game: UYA's walk arms
+  at 1.5 u/s less one frame of 17.7 u/s². UYA (the wrench in hand) skids at 17 until he
+  faces the move angle ("Letting go of the stick"). The release skid depends on the held item, not on the game: UYA's walk arms
   it only with the wrench in hand (item 9; `weapons.md`, "The hero's side of firing").
 - **The lock-strafe camera:** the strafe flag is 2 while idle and 1 while walking, so the
   hero faces the camera, with UYA's strafe turn; standing, he only turns once the camera
@@ -3508,18 +3532,34 @@ against the game's (ignored without the traces; `FEEL_TRACE_FRAMES=1` prints eac
   row i's pad and is compared with row i + 1. The held mask is the game's own
   (`pad_held`), which the look clears L1 out of, so the harness fills it from the raw pad
   (active low) when two raw rows agree.
+- **L1 through the look:** a bit the raw pad still shows on the frame after one held is
+  held too, for L1 only, which the look clears out of the game's mask (its end came a
+  frame early without it). X's releases are the game's own: carrying it moves them late.
+- **The stick** races the game's poll as the buttons do: the walk in take 1 sets off on
+  the row whose capture first shows the stick pushed, its release a row after. So where
+  the game's own stick (`stick_x`, `stick_y`) on row i + 1 is pushed or let go and row
+  i's capture isn't yet, the harness feeds row i + 1's.
+- **Landing:** the game lands a jump only once its move reaches the ground; the held
+  jump passes 0.047 u above the floor and lands the frame after. The kit's ground probe
+  in the air reaches just past the sweep's skin (`motor::AIR_LANDING_REACH`, 0.01 u),
+  where it reached 0.05 u and landed that jump a frame early.
 - **The camera:** while strafing it is the move angle less a quarter turn; otherwise it
   is worked out from the move angle and the stick ("Input"), and held with the stick let
   go.
 - **Whose apex and path match, to 0.002 u and the frame:** the tapped and held standing
   jumps, the double jump and its glide, the running heli jump, the run jump, the jump
   attack, the wrench combo, the look, and the strafe flips (2.742 u against 2.741),
-  their landings to the frame. The long
+  their landings to the frame. The states match frame for frame through every
+  episode on the flat (takes 1 and 2 but the long jump): the jumps' 11 frames on the
+  ground, the walks' starts and stops and the look's end included (the harness checks
+  them). The long
   jump's push-off speeds match frame by frame (2.955 to 7.822 u/s, off on frame 1164 in
   both); its apex differs because the game's floor there slopes.
 - **What doesn't yet:**
-  - **A standing jump stays in its state on the ground** for 12 frames in the game, where
-    the kit walks for 3 ticks and idles ("Landings", "A jump on the ground").
+  - **Take 3's strafe stop** idles a frame late: the kit's strafe turn is the game's
+    exactly (gain 0.042, damping 0.25, its target the move angle of the same frame), but
+    his facing reaches the stop 0.2° behind from drift earlier in the take, so it crosses
+    the 2° a frame later.
   - **The flips, the long jump from a run jump and the glide's entry** run their first
     update on their entry tick ("Vertical model"). The double jump's take is up to
     0.08 u off where the glide hands over to the fall.

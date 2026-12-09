@@ -138,6 +138,7 @@ fn turns_to_target_in(state: HeroState) -> bool {
             | HeroState::Skid
             | HeroState::Fall
             | HeroState::Jump(_)
+            | HeroState::Landed(_)
     )
 }
 

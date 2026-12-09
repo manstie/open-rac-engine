@@ -41,7 +41,11 @@ const GROUND_CLEARANCE: f32 = 0.02;
 const PROBE_RADIUS_FACTOR: f32 = 2.0 / 3.0;
 /// Extra probe length below an airborne capsule, so a landing is found on the tick the
 /// capsule reaches the ground rather than a tick later.
-const LANDING_REACH: f32 = 0.05;
+pub const LANDING_REACH: f32 = 0.05;
+/// The same for a jump or fall: just past the sweep's [`SKIN`]. Any more lands him early,
+/// as the game's move lands only once it reaches the ground: a held jump 0.047 u up comes
+/// down a frame later (`uyantsc-veldin-moves-1`).
+pub const AIR_LANDING_REACH: f32 = 2.0 * SKIN;
 
 pub fn capsule(body: &BodyProfile, airborne: bool) -> (CapsuleShape, f32) {
     let bottom = if airborne {
@@ -70,9 +74,22 @@ pub fn is_walkable(normal: Vec3, body: &BodyProfile) -> bool {
 pub fn move_body(
     world: &dyn CollisionWorld,
     body: &BodyProfile,
+    position: Vec3,
+    displacement: Vec3,
+    grounded: bool,
+) -> MoveOutcome {
+    move_body_reaching(world, body, position, displacement, grounded, LANDING_REACH)
+}
+
+/// [`move_body`], looking for ground `landing_reach` below the capsule when not
+/// `grounded`.
+pub fn move_body_reaching(
+    world: &dyn CollisionWorld,
+    body: &BodyProfile,
     mut position: Vec3,
     displacement: Vec3,
     grounded: bool,
+    landing_reach: f32,
 ) -> MoveOutcome {
     let airborne = !grounded;
     let (shape, centre_height) = capsule(body, airborne);
@@ -129,7 +146,7 @@ pub fn move_body(
             + if grounded {
                 body.ground_snap
             } else {
-                LANDING_REACH
+                landing_reach
             };
         if let Some(hit) = world.cast_sphere(probe_radius, probe_from, Vec3::NEG_Y * reach)
             && is_walkable(hit.normal, body)

@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use rac_hero::{
     BodyPlacement, Carry, Collider, GrindRail, HeroMotion, HeroProfile, HeroState, JumpKind,
-    Material, ParryWorld, Side,
+    LandedJump, Material, ParryWorld, Side,
     controller::{self, Abilities, StepEvents, TICK, step},
     motor,
     water::WaterVolume,
@@ -656,19 +656,92 @@ fn the_double_jump_waits_for_the_jumps_fifteenth_tick() {
     assert_ne!(rig.hero.state, HeroState::DoubleJump);
 }
 
+fn landed(hero: &HeroMotion) -> bool {
+    matches!(hero.state, HeroState::Landed(_))
+}
+
 #[test]
-fn a_press_just_before_landing_jumps_on_landing() {
-    // On the ground a press is kept for 7 ticks (9 walking).
+fn a_press_just_before_landing_jumps_again_as_he_lands() {
+    // "A jump on the ground": a press in the last 8 ticks jumps again on the tick he lands.
+    // From a double jump without the heli-pack, so the press can't double jump or glide.
+    let double_jump = |rig: &mut Rig| {
+        rig.hero.abilities.heli_pack = false;
+        rig.tick(&input(None, &[], &[Action::Jump]));
+        rig.ticks(16, &idle());
+        rig.tick(&input(None, &[], &[Action::Jump]));
+    };
+    let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
+    double_jump(&mut rig);
+    let lands_after = rig.until(200, &idle(), landed);
+    for (ticks_before, again) in [(7, true), (8, false)] {
+        let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
+        double_jump(&mut rig);
+        rig.ticks(lands_after - ticks_before - 1, &idle());
+        rig.tick(&input(None, &[], &[Action::Jump]));
+        rig.ticks(ticks_before - 1, &idle());
+        assert_eq!(rig.hero.state, HeroState::DoubleJump);
+        rig.tick(&idle());
+        let state = rig.hero.state;
+        if again {
+            assert_eq!(state, HeroState::Jump(JumpKind::Standing));
+            assert_eq!(rig.hero.ticks, 1, "a new jump");
+        } else {
+            assert_eq!(state, HeroState::Landed(LandedJump::DoubleJump));
+        }
+    }
+}
+
+#[test]
+fn a_jump_let_go_finishes_in_its_state_on_the_ground_then_stands() {
+    // "A jump on the ground" [code; verified on UYA NTSC, `uyantsc-veldin-moves-1`]: the
+    // tapped jump and the double jump stay in their states 11 frames on the ground, then
+    // idle.
+    for double in [false, true] {
+        let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
+        rig.tick(&input(None, &[], &[Action::Jump]));
+        if double {
+            rig.ticks(16, &idle());
+            rig.tick(&input(None, &[], &[Action::Jump]));
+        }
+        rig.until(200, &idle(), landed);
+        let (jump, number) = if double {
+            (LandedJump::DoubleJump, 14)
+        } else {
+            (LandedJump::Jump(JumpKind::Standing), 7)
+        };
+        assert_eq!(rig.hero.state, HeroState::Landed(jump));
+        assert_eq!(rig.hero.state.game_number(), number);
+        assert!(rig.hero.ground.is_some() && !rig.hero.state.is_airborne());
+        // 11 ticks in it, the landing's own included.
+        let stayed = rig.until(20, &idle(), |hero| !landed(hero));
+        assert_eq!(stayed, 11);
+        assert_eq!(rig.hero.state, HeroState::Idle);
+    }
+}
+
+#[test]
+fn a_jump_on_the_ground_walks_with_the_stick_and_crouches_with_crouch() {
+    // With the stick past 0.3 he walks on as he lands; with crouch held he crouches.
     let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
     rig.tick(&input(None, &[], &[Action::Jump]));
-    rig.ticks(5, &idle());
-    rig.until(120, &idle(), |hero| {
-        hero.position.y < 0.2 && hero.velocity.y < 0.0
-    });
+    rig.until(120, &idle(), |hero| hero.landing);
+    rig.tick(&input(FORWARD, &[], &[]));
+    assert_eq!(rig.hero.state, HeroState::Walk);
+
+    let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
     rig.tick(&input(None, &[], &[Action::Jump]));
-    rig.until(10, &idle(), |hero| !hero.state.is_airborne());
-    rig.tick(&idle());
-    assert!(rig.hero.state.is_airborne(), "{:?}", rig.hero.state);
+    rig.until(120, &idle(), landed);
+    rig.ticks(3, &idle());
+    rig.tick(&input(None, &[Action::Crouch], &[]));
+    assert_eq!(rig.hero.state, HeroState::Crouch);
+
+    // Pushed later, the stick still walks him on.
+    let mut rig = Rig::new(&[floor()], Vec3::ZERO, 0.0);
+    rig.tick(&input(None, &[], &[Action::Jump]));
+    rig.until(120, &idle(), landed);
+    rig.ticks(5, &idle());
+    rig.tick(&input(FORWARD, &[], &[]));
+    assert_eq!(rig.hero.state, HeroState::Walk);
 }
 
 #[test]

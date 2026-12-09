@@ -356,6 +356,7 @@ fn holds_gun_in(state: HeroState) -> bool {
             | HeroState::Fall
             | HeroState::Jump(_)
             | HeroState::DoubleJump
+            | HeroState::Landed(_)
             | HeroState::Glide
     )
 }
@@ -379,7 +380,11 @@ pub fn target(joints: &[JointDef], hero: &HeroMotion, phase: f32, time: f32) -> 
     clank(&mut b, run, time);
 
     match hero.state {
-        HeroState::Idle | HeroState::Look | HeroState::SurfaceIdle | HeroState::UnderwaterIdle => {}
+        HeroState::Idle
+        | HeroState::Look
+        | HeroState::Landed(_)
+        | HeroState::SurfaceIdle
+        | HeroState::UnderwaterIdle => {}
         HeroState::Walk | HeroState::Charge => {
             let charge = matches!(hero.state, HeroState::Charge);
             let stride = phase.sin();

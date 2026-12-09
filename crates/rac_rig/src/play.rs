@@ -38,9 +38,9 @@ const FALL_FAR_ABOVE: f32 = 1.75;
 const LONG_FALL_TICKS: u32 = 90;
 /// The walk changes between setting off and running only after this many ticks of it.
 const WALK_SETTLE_TICKS: u32 = 4;
-/// A landing plays while he is no faster than this. A jump that lands with the stick let
-/// go keeps at most 2.5 u/s (`uya.ron`, `air.land_release_speed`); with it held he walks
-/// off, as the game's landing gives way to the walk.
+/// A fall's landing plays while he is no faster than this. (A jump finishes on the ground
+/// in its own state, `HeroState::Landed`, and plays its landing there.) Either landing
+/// plays on into the idle, and gives way to the walk once he speeds up.
 const LANDING_UP_TO: f32 = 2.5;
 /// A skid out of a run whose cycle is between these frames takes the run's skid.
 const RUN_SKID_FRAMES: (f32, f32) = (3.0, 16.0);
@@ -208,6 +208,18 @@ impl Director {
             Some(RigMove::Idle) if firing.is_none() => {
                 let two_hands = gun_in(hero) == Hold::TwoHands;
                 Some(self.idle(previous, hurt, two_hands, animations, whole))
+            }
+            // A jump finishing on the ground plays its landing; a rig without one stands.
+            Some(land @ RigMove::Land(_)) => {
+                if previous != Some(land) {
+                    self.landing_speed = speed;
+                }
+                if clip(land).is_some() || animations.is_none() {
+                    Some(land)
+                } else {
+                    let two_hands = gun_in(hero) == Hold::TwoHands;
+                    Some(self.idle(previous, hurt, two_hands, animations, whole))
+                }
             }
             other => other,
         };
@@ -698,7 +710,7 @@ mod tests {
     use super::*;
     use crate::clips::{FidgetRule, RigKeyframe};
     use bevy::math::{Quat, Vec3};
-    use rac_hero::{HeroState, JumpKind};
+    use rac_hero::{HeroState, JumpKind, LandedJump};
 
     /// A clip of `count` keyframes `ticks` long each, whose frames count up from 0.
     fn clip(count: usize, ticks: f32, looping: bool) -> RigClip {
@@ -847,6 +859,30 @@ mod tests {
             seen |= director.current == Some(RigMove::Fidget(1));
         }
         assert!(seen);
+    }
+
+    #[test]
+    fn a_jump_on_the_ground_plays_its_landing_then_stands() {
+        let a = animations();
+        let mut director = Director::new(1);
+        let mut hero = HeroMotion::new(Vec3::ZERO, 0.0);
+        hero.state = HeroState::Jump(JumpKind::Standing);
+        run(&mut director, &hero, &a, 20);
+        hero.state = HeroState::Landed(LandedJump::Jump(JumpKind::Standing));
+        run(&mut director, &hero, &a, 3);
+        assert_eq!(director.current, Some(RigMove::Land(Landing::Jump)));
+        // Standing after it, the landing plays out.
+        hero.state = HeroState::Idle;
+        director.step(&hero, None, Some(&a), TICK);
+        assert_eq!(director.current, Some(RigMove::Land(Landing::Jump)));
+
+        // A rig without the jump's landing stands instead.
+        let mut a = a;
+        a.clips.remove(&RigMove::Land(Landing::Jump));
+        let mut director = Director::new(1);
+        hero.state = HeroState::Landed(LandedJump::Jump(JumpKind::Standing));
+        director.step(&hero, None, Some(&a), TICK);
+        assert_eq!(director.current, Some(RigMove::Idle));
     }
 
     #[test]
