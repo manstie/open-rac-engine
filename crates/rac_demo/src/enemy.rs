@@ -14,15 +14,19 @@
 //!   drops what it would for a hero, without his XP.
 
 pub mod brain;
+pub mod crawler;
 pub mod def;
 pub mod dropship;
 pub mod flock;
 pub mod grunt;
 pub mod gunboat;
+pub mod heavy;
 mod looks;
+pub mod lurker;
 pub mod picket;
 pub mod plant;
 pub mod shot;
+pub mod sparker;
 pub mod stinger;
 pub mod thrower;
 

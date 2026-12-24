@@ -13,7 +13,7 @@ sizes, names, constants and checksums are fine.
 |---|---|---|
 | `<serial>/hero.toml` | `tools/pine-probe` | Where the hero lives in EE memory, a per-frame counter, and typed fields |
 | `<serial>/symbols.toml` | `tools/ghidra/ApplySymbols.java`, and `tools/pine-probe`'s tests | Our names for code and data addresses, each with a confidence and how it was found |
-| `<serial>/symbols-<level>.toml` | the same | The same for another level's image, where its overlay's code sits elsewhere (UYA's Florana) |
+| `<serial>/symbols-<level>.toml` | the same | The same for another level's image, where its overlay's code sits elsewhere (UYA's Florana, the Crash Site and the Aquatos sewers) |
 
 Folders so far: SCES-52456 (R&C3 PAL), SCES-53285 (Gladiator PAL), SCUS-97353 (UYA) and
 SCUS-97465 (Deadlocked), each with both files. UYA's hero layout adds a `pad` region, so

@@ -49,6 +49,24 @@ pub enum EnemyKind {
     /// UYA's class 5882, Florana's plant: rooted, buried until it sees prey, then
     /// shooting at it or lashing down at it ([`super::plant`]).
     Plant,
+    /// UYA's classes 7005, 7006 and 7007, the Aquatos sewers' crawlers, small, middling
+    /// and large: chasing and lunging, the smaller tumbling as they die
+    /// ([`super::crawler`]).
+    CrawlerSmall,
+    CrawlerMid,
+    CrawlerBig,
+    /// UYA's classes 6559 and 6594, the Aquatos sewers' lurkers: hidden until prey comes
+    /// near, the one bursting out and the other dropping in, then along their routes
+    /// lobbing blobs, or swiping without one ([`super::lurker`]).
+    Lurker,
+    Dropper,
+    /// UYA's class 7176, the Crash Site's heavy: closing in, then firing its two guns in
+    /// turn ([`super::heavy`]); and the largest, rooted where they stand.
+    Heavy,
+    HeavyRooted,
+    /// UYA's class 7132, the Crash Site's sparker: charging its hands and zapping what is
+    /// before it ([`super::sparker`]).
+    Sparker,
 }
 
 /// Every archetype's definition.
@@ -70,6 +88,14 @@ pub struct Bestiary {
     pub thrower: EnemyDef,
     pub stinger: EnemyDef,
     pub plant: EnemyDef,
+    pub crawler_small: EnemyDef,
+    pub crawler_mid: EnemyDef,
+    pub crawler_big: EnemyDef,
+    pub lurker: EnemyDef,
+    pub dropper: EnemyDef,
+    pub heavy: EnemyDef,
+    pub heavy_rooted: EnemyDef,
+    pub sparker: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -97,6 +123,14 @@ impl Bestiary {
             EnemyKind::Thrower => &self.thrower,
             EnemyKind::Stinger => &self.stinger,
             EnemyKind::Plant => &self.plant,
+            EnemyKind::CrawlerSmall => &self.crawler_small,
+            EnemyKind::CrawlerMid => &self.crawler_mid,
+            EnemyKind::CrawlerBig => &self.crawler_big,
+            EnemyKind::Lurker => &self.lurker,
+            EnemyKind::Heavy => &self.heavy,
+            EnemyKind::HeavyRooted => &self.heavy_rooted,
+            EnemyKind::Sparker => &self.sparker,
+            EnemyKind::Dropper => &self.dropper,
         }
     }
 }
@@ -242,6 +276,10 @@ pub struct ShotDef {
     /// Ticks before it fizzles out.
     pub life_ticks: u32,
     pub hit: HeroHit,
+    /// u/s² pulling it down, for one lobbed (the sewers' lurker's, class 0x1A98); 0 flies
+    /// straight.
+    #[serde(default)]
+    pub gravity: f32,
 }
 
 /// What hitting a hero does (`rac_hero::HurtHero`).

@@ -78,8 +78,10 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's are done and Florana's three roaming classes (its thrower, stinger
-   and plant); next the rangers (0x1AE6), or Florana's boss (0x16CB, RE.11).
+   (P3.20). Veldin's are done, Florana's three roaming classes (its thrower, stinger
+   and plant), the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash Site's
+   heavy (0x1C08) and sparker (0x1BDC); next the Crash Site's 0x1625, Florana's boss
+   (0x16CB), or another level's (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -496,6 +498,44 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     not read (`enemies.md`, "Class 5835").
   - Next step: the rangers (0x1AE6), or 0x16CB in full: its sub-mode handlers, its first
     part (0x34E6B0), its jump (0x34EFD0), and the level points it uses.
+  - The Aquatos sewers' enemies (`enemies.md`, "The Aquatos sewers' enemies"; addresses
+    in `re/SCUS-97353/symbols-sewers.toml`): classes 0x199F (39), 0x19C2 (16), 0x1B5D
+    (321), 0x1B5E (236) and 0x1B5F (120) call its `enemy_find_target` (0x41D298).
+  - Done: classes 7005–7007 (0x1B5D–0x1B5F), the sewers' crawlers (`enemies.md`,
+    "Classes 7005–7007"): three sizes on one code, each with its own block of numbers;
+    waiting for a spawner and growing in, idling or wandering 4–8 u round home, chasing
+    and lunging in (a rush of six walker steps a frame through frames 11–18 while more
+    than 1.75 u away, then a 1.1 u ball at its mouth); the two smaller die from any hit by
+    tumbling away and bursting into what they meet, the largest takes four. Their points
+    on the models. Not read: the group alert, the spawners, the reaction block. Not traced.
+  - Done: classes 6559 and 6594 (0x199F, 0x19C2), the sewers' lurker and dropper
+    (`enemies.md`, "Classes 6559 and 6594"): hidden until triggered (level areas, watched
+    mobies), out through a cover or dropping in from above, along their routes lobbing
+    5-blob volleys (class 0x1A98, under 30 u/s², at 1.5× the distance a second) every 60
+    frames or within 6 u, or without a route swiping within 4 u; home when the prey
+    leaves their area. Their numbers and points on the models. Not read: the path walker,
+    the reaction block beyond the hit, pvar +0x234. Not traced.
+  - The Crash Site's enemies (`enemies.md`, "The Crash Site's enemies"; addresses in
+    `re/SCUS-97353/symbols-crash.toml`): classes 0x1625 (67), 0x1BDC (39) and 0x1C08 (8)
+    call its `enemy_find_target` (0x42D5F8). Every level's moby array is found through the
+    core's pointer at 0x1A57D8.
+  - Done: class 7176 (0x1C08), the Crash Site's heavy (`enemies.md`, "Class 7176"): a
+    hovering robot running in along its path, closing to 25 u, aiming, then firing its two
+    guns in turn for 240 frames (class 0xD1B, a line moving 20–50 u/s for 50 frames, 40
+    damage on the Crash Site), lowering them and closing in again; the largest rooted,
+    turning where they stand; losing prey it stands alert 580–600 frames. Its numbers and
+    its guns' points on the model. Not read: its cover points (state 6) in full, its
+    teleport, its guns' pitch. Not traced.
+  - Done: class 7132 (0x1BDC), the Crash Site's sparker (`enemies.md`, "Class 7132"):
+    wandering round its home, walking up to 1.8 u, charging 41 frames, then a zap from
+    each hand (class 0x1B6F, 1.5× the way to its prey, at most 2.75 u, 30 damage), backing
+    off home and coming again. Its numbers and its hands' points on the model. Not read:
+    its paths, flying (other levels), group alert. Not traced.
+  - `enemy_react` (0x42A068) picks a hit's sequence from the model's tagged sequences and
+    gives a flinch no reaction (`enemies.md`, "The Crash Site's enemies"); the heavy's hit
+    sequence is 6, not 0 as first inferred.
+  - Next step: class 0x1625 (update 0x34FA90, about 1,700 lines decompiled); or 0x16CB in
+    full, or the rangers (0x1AE6).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1069,8 +1109,56 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done for the plant: its group's alert, the dirt it throws up rising, the effect
     at its roots, its shot's burst after 240 frames and splash, its sounds; the lash's
     balls only hurt where the head comes down (frames 5–9), not on its way over.
-  - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails), or
-    the rangers once RE.11 reads them.
+  - Done: classes 7005–7007, the sewers' crawlers (`EnemyKind::CrawlerSmall`,
+    `CrawlerMid`, `CrawlerBig`, `grunt.crawler`, `enemy/crawler.rs`), on the grunt's brain
+    in place of its states: idle until it sees prey, chasing and lunging in, wandering
+    round home after losing it; the two smaller tumble from a killing hit and burst into
+    the enemies they meet, the largest reacts and comes on. Six stand in a nest in the
+    open south-west (round −40, −62). Tests: `rac_demo/tests/crawler.rs`; a disc test
+    checks each size's lunge point. Seen on Xvfb with the disc (`kitdemo-crawler.orin`):
+    the nearest small one comes at the hero, stops at his body and lunges, knocking him
+    back.
+  - Not done for the crawlers: walking on walls and ceilings, the spawners and growing
+    in, the group alert, their level areas for sight (stand-in distances), sounds and
+    particles; the game's collision keeps them out of the hero, the kit stops them at his
+    body (stand-in).
+  - Done: classes 6559 and 6594, the sewers' lurker and dropper (`EnemyKind::Lurker`,
+    `Dropper`, `grunt.lurker`, `enemy/lurker.rs`), on the grunt's brain in place of its
+    states: hidden (`GruntState::Buried`) until prey is within 16 u, out at the home end of
+    its route or falling in, walking the route and lobbing volleys of blobs (enemy shots
+    now take a gravity, `ShotDef::gravity`), or without a route swiping with two balls;
+    a hit stops it, losing its prey it goes home. The lurker stands west of the crawlers'
+    nest on a route, the dropper west of the pool without one. Tests:
+    `rac_demo/tests/lurker.rs`; a disc test checks their swipes' and mouths' points. Seen
+    on Xvfb with the disc (`kitdemo-lurker.orin`): the lurker comes out, lobs and kills
+    the hero with one blob (13 to his 10); the dropper, swapped into the lurker's place
+    for one run, fell in, came at him and swiped.
+  - Done: class 7176, the Crash Site's heavy (`EnemyKind::Heavy`, `HeavyRooted`,
+    `grunt.heavy`, `enemy/heavy.rs`), on the grunt's brain in place of its states: calm
+    until prey is within 32 u, running in along its route, closing to 25 u, aiming and
+    firing its guns in turn for 240 ticks, lowering them; the rooted kind only turns; a hit
+    stops it; losing prey it stands alert, then calm. Both stand in the open north-west.
+    Tests: `rac_demo/tests/heavy.rs`; a disc test checks its guns' points. Seen on Xvfb
+    with both moved 30 u from the start for one run: they turn and fire, and the first
+    shot kills the hero (40 to his 10).
+  - Not done for the heavy: its cover points, teleport, level areas (stand-in sights), the
+    guns' pitch (shots aimed 0.5 u over the feet instead, stand-in), the call to its group,
+    its explosion, sounds.
+  - Done: class 7132, the Crash Site's sparker (`EnemyKind::Sparker`, `grunt.sparker`,
+    `enemy/sparker.rs`): wandering and idling round its home, walking up to its prey,
+    charging, zapping from both hands (the kit's still beam), backing off home; a flinch
+    doesn't stop it (`React::shrugs`, also the heavy's). Two wander east of the heavies.
+    Tests: `rac_demo/tests/sparker.rs`; the disc points test checks its hands. Seen on
+    Xvfb with both moved 10 u from the start for one run: they walk up and strike, and
+    the hero dies (30 a zap to his 10); the zap's looks weren't caught on a frame.
+  - Not done for the sparker: its paths and flying, level areas (stand-in sights), the
+    zap's push and first-frame-only hurt (stand-in: the beam hurts once along its line
+    through its 20 frames), sparks while charging, group alert, explosion, sounds.
+  - Not done for the lurkers: the covers, their trampling of other enemies, their level
+    areas and triggers (stand-in distances), the blob's bounce and its look, what they
+    leave dying, sounds.
+  - Next step: the shots' looks (class 0x1B33's sparks and bursts, 0x1B3C's trails, the
+    lurkers' blobs), or the next classes as RE.11 reads them.
 - [x] **P1.23** **The Hypershot**, UYA's swingshot: swinging from and pulling to
   Versa-Targets, read in UYA's code (`hero-controller.md`, "The Hypershot"), in the kit
   as a move the item grants (`Abilities::hypershot`), with its models from the disc (the
@@ -1336,6 +1424,17 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Done: class 5882's model (0x16FA) from Florana's core, at 1.5× its class's scale.
     Seen on Xvfb: a tall plant with a ring of tentacles round its head, rising out of the
     ground.
+  - Done: the crawlers' models (0x1B5D, 0x1B5E, 0x1B5F) from the Aquatos sewers' core
+    (level 28), the same from both discs. Seen on Xvfb: green many-legged creatures, the
+    three sizes.
+  - Done: the lurker's and dropper's models (0x199F, 0x19C2) from the sewers' core, at
+    1.25× their classes' scale, the same from both discs. Seen on Xvfb: big green bulbous
+    creatures, the dropper with red claws.
+  - Done: the heavy's model (0x1C08) from the Crash Site's core (level 17), at half its
+    class's scale for the walking kind and whole for the rooted, the same from both discs.
+    Seen on Xvfb: a legless robot hovering over its feet, a gun on each arm.
+  - Done: the sparker's model (0x1BDC) from the Crash Site's core, at its class's scale.
+    Seen on Xvfb: a white round body on long clawed legs.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

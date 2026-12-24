@@ -108,6 +108,22 @@ pub struct Grunt {
     /// plant): what it does is the plant's, not the grunt's states.
     #[serde(default)]
     pub plant: Option<super::plant::Plant>,
+    /// It is one of the sewers' crawlers: idling, chasing and lunging, and the smaller
+    /// sizes tumbling as they die (what it does is the crawler's, not the grunt's states).
+    #[serde(default)]
+    pub crawler: Option<super::crawler::Crawler>,
+    /// It is one of the sewers' lurkers: hidden until prey comes near, then out along its
+    /// route, lobbing blobs (what it does is the lurker's, not the grunt's states).
+    #[serde(default)]
+    pub lurker: Option<super::lurker::Lurker>,
+    /// It is the Crash Site's heavy: closing in, then firing its two guns in turn (what it
+    /// does is the heavy's, not the grunt's states).
+    #[serde(default)]
+    pub heavy: Option<super::heavy::Heavy>,
+    /// The Crash Site's sparker: charging its hands and zapping what is before it
+    /// ([`super::sparker`]).
+    #[serde(default)]
+    pub sparker: Option<super::sparker::Sparker>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -347,6 +363,10 @@ pub struct React {
     /// grade 2, else a flinch (grade 1).
     pub small: f32,
     pub big: f32,
+    /// A flinch (grade 1) gets no reaction at all (`enemy_react`, 0x42A068 in the Crash
+    /// Site's image, for the kinds that use it).
+    #[serde(default)]
+    pub shrugs: bool,
     /// u/s of launch across and up for a kill (grade 4); grade 2 takes half, grade 3 three
     /// quarters, a flinch none.
     pub across: f32,
@@ -622,6 +642,18 @@ impl GruntMind {
             mind.enter(GruntState::Buried);
             mind.play(plant.buried, 0, true);
             mind.notice = between(rng, rules.notice_ticks);
+        } else if rules.crawler.is_some() {
+            mind.enter(GruntState::Stand);
+            mind.play(rules.sequences.stand, 0, true);
+        } else if let Some(lurker) = &rules.lurker {
+            mind.enter(GruntState::Buried);
+            mind.play(lurker.hidden, 0, true);
+        } else if rules.heavy.is_some() {
+            mind.enter(GruntState::Stand);
+            mind.play(rules.sequences.stand, 0, true);
+            mind.notice = between(rng, rules.notice_ticks);
+        } else if let Some(sparker) = &rules.sparker {
+            super::sparker::start(enemy, &mut mind, rules, sparker, rng);
         }
         mind
     }
@@ -732,6 +764,9 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
         }
         return;
     }
+    if grade == 1 && rules.react.shrugs {
+        return;
+    }
     react(enemy, rules, grade);
 }
 
@@ -741,6 +776,13 @@ pub fn killed(enemy: &mut EnemyMotion, rules: &Grunt) {
         return;
     }
     react(enemy, rules, 4);
+    // A smaller crawler tumbles away from its hitter (its state 8).
+    if let Some(tumble) = rules.crawler.and_then(|crawler| crawler.tumble)
+        && let Some(mut mind) = enemy.grunt.take()
+    {
+        super::crawler::start_tumble(enemy, &mut mind, &tumble);
+        enemy.grunt = Some(mind);
+    }
 }
 
 /// Made calm by a gun's affliction (infected, or a duck).
@@ -819,7 +861,16 @@ pub fn step(
             outcome.respawned = true;
             return outcome;
         }
-        if enemy.ticks < def.death_ticks {
+        let tumble = rules.crawler.and_then(|crawler| crawler.tumble);
+        if let Some(tumble) = tumble.filter(|_| enemy.ticks < def.death_ticks) {
+            let burst =
+                super::crawler::tumble(enemy, &mut mind, rules, &tumble, around, rng, &mut outcome);
+            brain::travel(enemy, def, None, around);
+            // It bursts: gone next tick.
+            if burst {
+                enemy.ticks = def.death_ticks - 1;
+            }
+        } else if enemy.ticks < def.death_ticks {
             if rules.flight.is_some() {
                 brake(enemy, &mut mind, &rules.chase);
                 brain::glide(enemy, def, around);
@@ -881,6 +932,31 @@ pub fn step(
     } else if let Some(plant) = &rules.plant {
         let state = mind.state;
         super::plant::think(enemy, &mut mind, rules, plant, around, rng, &mut outcome);
+        state
+    } else if let Some(crawler) = &rules.crawler {
+        let state = mind.state;
+        super::crawler::think(
+            enemy,
+            &mut mind,
+            def.radius,
+            rules,
+            crawler,
+            around,
+            rng,
+            &mut outcome,
+        );
+        state
+    } else if let Some(lurker) = &rules.lurker {
+        let state = mind.state;
+        super::lurker::think(enemy, &mut mind, rules, lurker, around, rng, &mut outcome);
+        state
+    } else if let Some(heavy) = &rules.heavy {
+        let state = mind.state;
+        super::heavy::think(enemy, &mut mind, rules, heavy, around, rng, &mut outcome);
+        state
+    } else if let Some(sparker) = &rules.sparker {
+        let state = mind.state;
+        super::sparker::think(enemy, &mut mind, rules, sparker, around, rng, &mut outcome);
         state
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);

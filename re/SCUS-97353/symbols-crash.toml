@@ -1,0 +1,159 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in the Crash
+# Site's image. Format: re/README.md. Found 2026-12-14 by static analysis in Ghidra
+# (project `uya-crash`) of `uyantsc-crash-play.p2s` (docs/re-setup.md), for its enemies
+# (PLAN.md RE.11; docs/research/enemies.md, "The Crash Site's enemies").
+
+release = "SCUS-97353"
+image = "The Crash Site (level 17), warped to from Veldin; uyantsc-crash-play.p2s (2026-10-15)"
+notes = """
+The Crash Site's level overlay puts its code, and the shared enemy functions with it, at
+other addresses than Veldin's (symbols.toml), Florana's and the sewers', so these hold only
+in the Crash Site's image, but for the core's data (below 0x200000).
+"""
+
+[[symbol]]
+name = "moby_array_pointer"
+address = 0x001A57D8
+kind = "data"
+confidence = "high"
+note = "The core's pointer to the moby array (0x100-byte records; also at 0x780F8, 0x1A61DC and 0x1A71A0), the same address in every level's image read: 0x1BC87C0 here, 0x195E440 in the sewers', 0x1C8E380 in Florana's, 0x1D36D00 in Veldin's."
+
+[[symbol]]
+name = "current_level"
+address = 0x001D545C
+kind = "data"
+confidence = "medium"
+note = "The level's number: 17 here. The heavy's death counts kills on level 17 (0x1D67BC) and the class 0x1BDC's states test it for 6 and 11."
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x0042D5F8
+kind = "function"
+confidence = "high"
+note = "The Crash Site's copy of Veldin's enemy_find_target (0x4539A8), matched by its first nine instructions. Its target's place (pvar +0x220) is the target's position, with a height from the target's class added for mobies but not for the hero."
+
+[[symbol]]
+name = "heavy_update"
+address = 0x003AAB60
+kind = "function"
+confidence = "high"
+note = "Class 0x1C08 (7176), the heavy: its update, a switch on its sub-mode, then on its state (4 route, 5 close in, 6 cover points, 7 aim, 8 fire, 9 lower)."
+
+[[symbol]]
+name = "heavy_pre_update"
+address = 0x003ABC28
+kind = "function"
+confidence = "high"
+note = "The heavy's first part each frame: set-up on state 0, hits (0x429940), the health block, the target search (calm: range pvar +0x2E4 in area +0x2E0; otherwise +0x2EC in +0x2E8; 256 after a hit), and death."
+
+[[symbol]]
+name = "heavy_init"
+address = 0x003ABF50
+kind = "function"
+confidence = "high"
+note = "The heavy's set-up: walker 0.00833 u/frame², 0.1667 u/frame, turn 0.00698 rad/frame², 0.209 rad/frame; health 100 if unset; reaction block state 10, sub-mode 3; hidden for its teleport in if pvar +0x424."
+
+[[symbol]]
+name = "heavy_die"
+address = 0x003AC298
+kind = "function"
+confidence = "high"
+note = "The heavy's death: counts kills on level 17 (at 40, 0x42FE58(0x13)), its explosion and the death list (0x428A20)."
+
+[[symbol]]
+name = "heavy_post_update"
+address = 0x003AC368
+kind = "function"
+confidence = "medium"
+note = "The heavy's last part each frame: its timers (pvars +0x2F0, +0x2F4), the state's frame count, its glow's pulse, and its two guns' joints aimed (0x425EC8 on pvars +0x300 and +0x380)."
+
+[[symbol]]
+name = "heavy_alert_group"
+address = 0x003AC4C8
+kind = "function"
+confidence = "medium"
+note = "As the heavy is hit, every moby of its class in its group gets pvar +0x2F8 = 1, which sends it after prey once its notice runs out."
+
+[[symbol]]
+name = "heavy_turn_rooted"
+address = 0x003AC580
+kind = "function"
+confidence = "medium"
+note = "A rooted heavy's turn toward pvar +0x220 (pvar +0x428): its matrix turned about its up by its own turn numbers (pvars +0x84 to +0x8C)."
+
+[[symbol]]
+name = "enemy_bolt_shot_spawn"
+address = 0x00324878
+kind = "function"
+confidence = "high"
+note = "Spawns class 0xD1B, a shot moving along a line (damage as a float, speed in u/s, maker, place, way). The heavy's guns fire it."
+
+[[symbol]]
+name = "enemy_bolt_shot_update"
+address = 0x00324418
+kind = "function"
+confidence = "high"
+note = "Class 0xD1B's update: for 50 frames its head moves its speed along its way, a line test from the last place hurting what it meets (not its maker, not class 0x1625); then it waits for its tail to catch up and is gone by frame 180."
+
+[[symbol]]
+name = "crash_grunt_update"
+address = 0x0034FA90
+kind = "function"
+confidence = "medium"
+note = "Class 0x1625 (5669): an enemy (67 here), its update not read yet."
+
+[[symbol]]
+name = "sparker_update"
+address = 0x003A8488
+kind = "function"
+confidence = "high"
+note = "Class 0x1BDC (7132), the sparker (39 here): wanders round its home, walks up to its prey, charges 41 frames with sparks at its points 3 and 4, zaps from both at frame 8 of sequence 4, then backs off home (states 2-10)."
+
+[[symbol]]
+name = "sparker_pre_update"
+address = 0x003A9BB0
+kind = "function"
+confidence = "medium"
+note = "The sparker's each-frame work before its update: its hits and target search."
+
+[[symbol]]
+name = "sparker_init"
+address = 0x003A9E60
+kind = "function"
+confidence = "high"
+note = "The sparker's set-up: home at its place, reaction block (state 0xB, sub-mode 3), walker 0.00444 u/frame^2 and 0.0833 u/frame, health 1 if unset, starting to wander (state 3, sequence 3)."
+
+[[symbol]]
+name = "sparker_die"
+address = 0x003AA0E8
+kind = "function"
+confidence = "high"
+note = "The sparker's death: an explosion (0x4286F0); with pvar +0x324 it comes back at its start (0x3AA228)."
+
+[[symbol]]
+name = "sparker_alert_group"
+address = 0x003AA438
+kind = "function"
+confidence = "medium"
+note = "Sets +0x2D8 to 1 on the sparkers of its group."
+
+[[symbol]]
+name = "sparker_zap_spawn"
+address = 0x003A4AE0
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x1B6F, the sparker's zap, from one of its points to an end point."
+
+[[symbol]]
+name = "sparker_zap_update"
+address = 0x003A4C60
+kind = "function"
+confidence = "high"
+note = "Class 0x1B6F's update: held to its maker's point; on its first frame a world line test cuts its end, a moby line test finds what it meets and a 0.25 u ball of its maker's damage lands there; drawn 20 frames."
+
+[[symbol]]
+name = "enemy_react"
+address = 0x0042A068
+kind = "function"
+confidence = "high"
+note = "A hit's reaction: none for grade 1; grade 2 plays the model's sequence tagged kind 0 (else kind 1, else block +0x11), grade 3 kind 1 (else kind 0, else +0x12), with half or three quarters of the block's launch."

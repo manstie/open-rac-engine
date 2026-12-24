@@ -1400,3 +1400,413 @@ Measured as for Veldin's ("Where the attacks' points are"), class 0x16AD's point
 - The walker's sideways step (0x42DDE0), and the trail's and copies' drawing.
 - The blade's initial way: its hand joint's axis, not checked against the model.
 - A trace of a throw.
+
+## The Aquatos sewers' enemies [code, data, UYA NTSC, 2026-12-09]
+
+- **The image:** `cache/ghidra/ee/uya-sewers.ee.bin`, the EE memory of
+  `uyantsc-sewers-swim.p2s` (its SHA-1 matches), in the Ghidra project `uya-sewers`. The
+  moby array's base pointer is at 0x1DEC9C. `enemy_find_target` is at 0x41D298.
+- **Its enemies**, the classes whose update reaches `enemy_find_target` (the level's table
+  of pointer, class and update, 12-byte records, at 0x2F3A08 and on at 0x2F3B10):
+
+  | Class | Count | What it is |
+  |---|---|---|
+  | 6559 (0x199F) | 39 | the lurker, below |
+  | 6594 (0x19C2) | 16 | the dropper, the lurker's kin, below |
+  | 7005 (0x1B5D) | 321 | the small crawler, below |
+  | 7006 (0x1B5E) | 236 | the middle crawler, below |
+  | 7007 (0x1B5F) | 120 | the large crawler, below |
+
+  The counts are mobies in the image, most of them waiting hidden for their spawners.
+
+## Classes 7005–7007 (0x1B5D–0x1B5F), the sewers' crawlers [code, data, UYA NTSC, 2026-12-09; not traced]
+
+Three sizes of one many-legged creature, on one code with a block of numbers each. They
+wait hidden until a spawner lets them out, grow in, then idle or wander near home until
+they see prey; they chase it and lunge in with their mouths. The two smaller sizes die
+from any hit by tumbling away from the hitter and bursting, which hurts the enemies they
+meet; the largest takes four hits, reacting to each. They walk on walls and ceilings,
+keeping their own up. The name is ours. The addresses are the sewers' image's.
+
+| | Small 0x1B5D | Middle 0x1B5E | Large 0x1B5F |
+|---|---|---|---|
+| Update | 0x399E28 | 0x39B7D0 | 0x39D400 |
+| Numbers | 0x1DDE00 | 0x1DDF40 | 0x1DE080 |
+| Health (pvar +0x30) | 1 | 1 | 4 |
+| Damage of its lunge (+0x44) | 3 | 7 | 9 |
+| Size of its joints at rest | 1.0 u tall, 2 u across | 1.5 u, 3.5 u | 2.3 u, 3.8 u |
+| Sequence lengths, in ticks | 60, 320, 60, 120, 60 | 60, 320, 56, 120, 72 | 60, 322, 60, 120, 74, 62 |
+
+The three updates are the same code (0x1B5D's first part 0x39AF78, set-up 0x39B2D8,
+post-update 0x39B520, group alert 0x39B620). Each reads its own block, 0x140 bytes apart:
+
+| Offset | Small, middle, large | What |
+|---|---|---|
+| +0x00, +0x04 | 4 u/s; 16, 200, 200 u/s² | its walker's speed and acceleration chasing (×1/60 and ×1/3600 into `walker_set_params`); wandering at half |
+| +0x08 | 3, 5, 5 u | its lunge's reach |
+| +0x0C | 0.5 | the least dot of its facing and the way to its prey for a lunge |
+| +0x10, +0x14 | 20, 40, 40 u/s; 40, 80, 80 u/s² | its fast walker for the lunge's rush |
+| +0x18 | 6 | steps of the rush a frame |
+| +0x1C | 4, 5, 5 | the tumble's sequence speed |
+| +0x20, +0x24 | 10 u/s and 800 u/s², then 5 and 200 for the others | the tumble's walker |
+| +0x28, +0x2C | 0.5 u at 0.7 u up, 0.8 at 0.9, 1.0 at 1.2 | the ball it probes with as it tumbles (the large one's go unused) |
+| +0x34 | 400 | frames of wandering before it idles |
+| +0x3C | 300 | one time in this many a frame, chasing, it pauses |
+
+### States (+0x20)
+
+Its sequences run two ticks a frame: 0 walking, 1 idle, 2 appearing, 3 the pause and the
+tumble, 4 the lunge, and the large one's 5 its hit.
+
+| State | Does | Ends |
+|---|---|---|
+| 1 | waits hidden for its spawner | let out: state 2 |
+| 2 **appear** | its scale grows to full over 30 frames | idle |
+| 3 **idle** | sequence 1 | with prey, one time in 60 a frame or after 60 frames: chase |
+| 4 **wander** | at half speed to points 4–8 u from home, a new one within 0.75 u | after 400 frames, or seeing prey: idle |
+| 5 **alerted** | by its group (0x39B620) | |
+| 6 **chase** | its walker toward its prey's place (pvar +0x160). One time in 300 a frame: pause. Within +0x08 of it and facing it (dot above +0x0C): **lunge**, sequence 4, blend 10 | no prey: wander |
+| 6 **lunge** (sub-state +0xBC 1) | through frames 11–18, while more than 1.75 u from its prey's place, +0x18 steps toward it a frame, each a sixth of the way left as far as its fast walker allows, with its walker's arrival distance (+0xA4) at 0 meanwhile. After the steps, a 1.1 u ball at its point 0 hurts for +0x44, pushing 1.5 (`ball_damage_at_point`, mobies too when its target isn't the hero) | at the end: chase. One of them (0x1A73E8) pauses instead |
+| 7 **pause** | sequence 3 | at the end: back to what it was doing |
+| 8 **tumble** (small and middle) | any killing hit: it faces its hitter and goes backward on its tumble walker, sequence 3 at speed +0x1C, probing a ball of +0x28 at +0x2C along its up. Meeting something, it bursts there, hurting for 5, push 1 (flags 0x10000: mobies, not the hero [inferred]) | it bursts one time in 60 ÷ its rate a frame, or at the sequence's end |
+| 8 **hit** (large) | sequence 5 | at the end: chase |
+| 9 | bursts and is removed | |
+
+- **Its sight** keeps to its level areas (pvars +0x180, +0x188, `enemy_find_target`'s other
+  argument), not a distance.
+
+### Where its points are [data, UYA NTSC, from the sewers' core, level 28]
+
+Point 0, its mouth, at frame 15 of sequence 4 as it rushes in, ahead, right and up from
+its origin: small (0.20, 0, 0.38), middle (0.36, 0, 0.88), large (1.54, 0.09, 0.56).
+
+### In the kit
+
+`EnemyKind::CrawlerSmall`, `CrawlerMid` and `CrawlerBig` (`rac_demo/src/enemy/crawler.rs`,
+`enemies.ron`) run them on the grunt's brain, in the open south-west of the demo level.
+Stand-ins: a sight of 12 u calm and 20 u otherwise for its level areas; it stops at the
+hero's body as it chases and rushes, where the game's collision would stop it; the
+pushes. Left out: walking on walls and ceilings, waiting for spawners and appearing, the
+group alert, the one that pauses after a lunge, sounds and particles.
+
+### Not read yet
+
+- The spawners, and what the group alert does.
+- The reaction block's own sequences, and the tumble's burst's effect.
+- A trace.
+
+## Classes 6559 and 6594 (0x199F, 0x19C2), the sewers' lurkers [code, data, UYA NTSC, 2026-12-09; not traced]
+
+Two big creatures on one design, drawn at 1.25× their classes' scale: about 6.4 u and
+8.5 u tall. Each waits hidden until its prey comes near. The lurker (0x199F) then bursts
+out through a cover at one end of its route, and the dropper (0x19C2) drops in from
+above. They walk their routes and stop to lob volleys of blobs at their prey. Without a
+route they walk at their prey and swipe. The names are ours. The addresses are the
+sewers' image's.
+
+| | Lurker 0x199F | Dropper 0x19C2 |
+|---|---|---|
+| Update | 0x38E738 | 0x3915C8 |
+| First part (hits, search) | 0x38FAE8 | 0x3926B8 |
+| Set-up | 0x38FC30 | 0x392800 |
+| Death | 0x38FF08 | 0x392AF8 |
+| Post-update | 0x390288 | 0x392C48 |
+| Numbers | 0x1DDC70 | 0x1DDCD8 |
+| Health (pvar +0x30) | 40 | 20 |
+| Damage of its blobs | 13 (pvar +0x44) | 5 (fixed) |
+| In the image | 39, hidden (state 0xB, sub-mode 3) | 16, hidden above (state 0xC, sub-mode 4) |
+| Sequences, in ticks | 122, 182, 80, 80, 20, 60, 120, 80, 120, 28, 30, 60, 60 | 120, 180, 80, 80, 20, 62, 120, 122, 80 |
+
+- **Its set-up:**
+  - Its scale is 1.25× its class's.
+  - Its walker gets 0.0111 u/frame² (40 u/s²) and 0.1 u/frame (6 u/s), turning at
+    0.00698 rad/frame² and at most 0.209 rad/frame (720°/s). It faces within 20° (+0xA0)
+    and arrives within 0.5 u (+0xA4).
+  - Health is 20 if unset.
+  - Its reaction block plays sequence 7 for a hit and for its death (the dropper's 8),
+    with no launch. It grades at 0.2 and 0.75 of its health, and its reaction runs in
+    sub-mode 2.
+  - With a cover (pvars +0x2E0, +0x2F8, mobies), it is hidden: state 0xB, sub-mode 3, no
+    collision.
+  - If a level byte records it as killed already, it and its covers are removed
+    [inferred].
+- **Its search** (first part): `enemy_find_target` with 10 and 1, within its level areas
+  (pvars +0x304, +0x308; the dropper's +0x324, +0x328).
+- **Its routes:** two each (lurker pvars +0x2D0 and +0x2E8, dropper's +0x2F0 and +0x308),
+  each an index into the level's paths (0x21C940). Every one in the image has the first.
+  Its triggers (lurker +0x2D4–+0x2E4, the second set +0x2EC–+0x2FC):
+  - a level area its prey enters (`0x41CB00`, the area test);
+  - a watched moby that is gone, or within 7 u of its prey;
+  - a moby that dies.
+- **Its blobs** (class 0x1A98, made by 0x393930, update 0x393440): each frame it moves on
+  its velocity and falls by 30 u/s² (`0x1DDC80`). It is tested against mobies (a 0.1 u
+  ball) and along its line against the world.
+  - Touching the world, it bounces at a third of its speed. Touching a moby but its
+    maker, it stops. Either way it bursts the next frame: a 0.5 u ball (`0x1DDD08`) hurts
+    the hero for its damage, push 1, with ten splashes of particles.
+  - It goes after 300 frames (`0x1DDD04`), or once nearly still.
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 0xB, 0xC | hidden (sub-mode 3), or the dropper hidden above (sub-mode 4) | triggered: shown, collision back; with a cover, **emerge**; the dropper **falls** |
+| 2 **emerge** | put at the end of its route nearer home (pvar +0x2C0), facing its prey; sequence 0. Past frame 20 its cover is removed with an effect (`0x4151D0` with 20 [inferred: a frame test]) | at the end: **walk** |
+| 10 **fall** (the dropper) | sequence 8; falls 0.583 u a frame (35 u/s) to the ground under it, about 5 u in the image | at the end: **walk** (sequence 2, blend 8) |
+| 1 | idle, sequence 1 | with prey (by its sub-mode): **walk** |
+| 4 **walk** | on entering, its walker set for a path and sent along its route to the end farther from home (`0x420AF0`), sequence 2. With a route, each frame (`0x420788`, true at the route's end). Without one, at its prey (`walker_step`) | its prey leaving its area: **home**. Without a route, within 4 u (`0x1DDC84`): **swipe**. With one, at the route's end, after 60 frames in the state, or its prey more than 3 u above or below: **aim**; and within 6 u, **aim** too, overriding the swipe, so with a route it never swipes |
+| 6 **home** | sequence 3; walks to home | within its arrival distance: state 1 |
+| 7 **aim** | turns to its prey (`walker_face`), sequence 4 | at the end: **shoot** (sequence 5, blend 3) |
+| 8 **shoot** | turns to it. Past frame 2, a blob a frame from its point 2, 5 of them (`0x1DDC70`). Each is aimed at its prey's place, all after the first off by up to 0.05× the distance (`0x1DDC74`, `0x412F60`), at 1.5× the distance a second (`0x1DDC7C`), its rise solved to come down there (`0x40E9F8`) | at the end: **walk** |
+| 9 **swipe** | turns to it, sequence 6. Past frame 11 to 20 a 1 u ball at its point 0, and past frame 26 to 32 one at its point 1, each hurting the hero for 5, push 1.5 (`ball_damage_at_point`) | at the end: **walk** |
+
+- **Walking**, each frame it also hurts other mobies within 4 u of it for 8, push 1 (the
+  dropper 3 u and 5; `0x40D8E8` with flags 0x10000, not the hero) [inferred: it tramples
+  what is in its way].
+- **A hit** (sub-mode 2): its reaction. Then with a target it walks, or with none it idles.
+- **Dying**, it leaves a pickup (class 0x8C4, 1.5 u up) unless a level byte says not, and
+  removes its covers. From its points 4–7 it throws splashes, each with a harmless blob.
+
+### Where its points are [data, UYA NTSC, from the sewers' core, level 28]
+
+At its class's scale, ahead, right and up, before the 1.25 it is drawn at:
+- **Point 0 through its swipe** (sequence 6): up at its right at frame 11 (2.04, 2.51,
+  3.01), down in front at frame 13 (3.91, 0.06, 1.38). It sweeps across to (3.13, −0.73,
+  1.01) at frame 17 and (2.74, 0.01, 1.10) at frame 20. The dropper's is much the same.
+- **Point 1:** down in front at frame 28: the lurker's (3.48, −0.50, 1.89), the dropper's
+  (3.91, 0.01, 1.39). Then out to its right by frame 30.
+- **Point 2, its mouth,** at frame 3.5 of sequence 5: (0.55, −0.06, 2.32).
+
+### In the kit
+
+`EnemyKind::Lurker` and `Dropper` (`rac_demo/src/enemy/lurker.rs`, `enemies.ron`) run them
+on the grunt's brain. The lurker stands west of the crawlers' nest on a 16 u route; the
+dropper stands west of the pool with no route, so it swipes.
+- **Stand-ins:**
+  - What wakes them is prey within 16 u, where the game's are level areas and watched
+    mobies.
+  - Losing prey is the grunt's.
+  - The swipe's balls stay where the points are at frames 17 and 28.
+  - The blob is a 0.5 u ball for both its touch and its burst.
+  - Its look is the kit's placeholder shot.
+- **Left out:** the covers, the trampling, what it leaves dying, and sounds.
+- At the kit hero's 10 health, one of the lurker's blobs (13) kills him.
+
+### Not read yet
+
+- The reaction block's sequences beyond the hit, and sequences 7–12 of the lurker.
+- What +0x234 is: it gates its sub-mode 0 and the end of a reaction [inferred: it has a
+  target].
+- The path walker (`0x4207D8`) and the walker's path settings (+0x78, +0x7C 0.7, +0x80
+  4π).
+- A trace.
+
+## The Crash Site's enemies [code, data, UYA NTSC, 2026-12-14]
+
+- **The image:** `cache/ghidra/ee/uya-crash.ee.bin`, the EE memory of
+  `uyantsc-crash-play.p2s` (level 17), in the Ghidra project `uya-crash`. Addresses are in
+  `re/SCUS-97353/symbols-crash.toml`.
+- **Finding a level's moby array:** the core keeps a pointer to it at 0x1A57D8 (and
+  0x780F8, 0x1A61DC, 0x1A71A0), at the same address in every level's image read; the
+  sewers' 0x1DEC9C is a copy in their level data that other levels don't have.
+  `enemy_find_target` is at 0x42D5F8, found by its first nine instructions.
+- **Its enemies**, the classes whose update reaches `enemy_find_target` (the level's table
+  of pointer, class and update, 12-byte records, around 0x2FE280–0x2FE840):
+
+  | Class | Count | Update | Also placed on (the disc's moby lists) | What it is |
+  |---|---|---|---|---|
+  | 5669 (0x1625) | 67 | 0x34FA90 | levels 5, 10, 14 | not read; its update is long (1,700 lines decompiled); the heavy's shots pass through it, so it fights on the heavies' side |
+  | 7132 (0x1BDC) | 39 | 0x3A8488 | levels 5, 6, 21 | the sparker, below |
+  | 7176 (0x1C08) | 8 | 0x3AAB60 | levels 5, 11 | the heavy, below |
+
+- **A hit's reaction** (`enemy_react`, 0x42A068, with the class's own reaction table at
+  0x42A9F0) [code]:
+  - A flinch (grade 1) gets no reaction at all.
+  - Grade 2 plays the model's sequence tagged kind 0, or else one tagged kind 1, or else
+    the reaction block's +0x11; grade 3 kind 1, else kind 0, else +0x12. The launch is
+    half the block's for grade 2 and three quarters for grade 3.
+  - The tags: the class's data (moby +0x24) has its sequence table at +0x48; each
+    sequence's +0x14 points to a descriptor whose byte 0 is its kind. The heavy's sequence
+    6 is tagged kind 0; 0x1625's 16 kind 0 and 17 kind 1; the sparker has none.
+
+## Class 7176 (0x1C08), the Crash Site's heavy [code, data, UYA NTSC, 2026-12-14; not traced]
+
+A big hovering robot with a gun on each arm (its model has no legs and floats over its
+origin). Seeing prey, it runs in along its path if it has one, then closes in to 25 u,
+raises its guns and fires them in turn for 240 frames, then lowers them and closes in
+again. The three largest on the Crash Site are rooted and turn where they stand. The name
+is ours. The addresses are the Crash Site's image's.
+
+### Numbers on the Crash Site [data]
+
+| | Walking (5) | Rooted (3) |
+|---|---|---|
+| Scale (moby +0x2C) | 0.3379 (half its class's 0.6758; one is 0.5069) | 0.6758 |
+| Health (pvar +0x30) | 140 | 140 |
+| Shot damage (pvar +0x44, a byte) | 40 | 40 |
+| Shot speed (pvar +0x40C, u/s) | 20–50 (30 the first) | 25, 25, 50 |
+| Path speed (pvar +0x404, u/s) | 5–22 (20 the first) | unused |
+| Path (pvar +0x2FC) | 6 of the 8 have one | none |
+| Rooted (pvar +0x428) | 0 | 1 |
+| Teleports in (pvar +0x424) | 1 | 1 |
+
+On level 5 (from the disc's moby list, not memory) its health is 40, its shots' damage 15,
+their speed 30–35 and its path speed 14–20.
+
+### Set-up (`heavy_init`, on state 0)
+
+- Its walker: 0.00833 u/frame² (30 u/s²), 0.1667 u/frame (10 u/s), turning at 0.00698
+  rad/frame² (1440°/s²) and at most 0.209 rad/frame (720°/s); facing within 20° (+0xA0),
+  arriving 0.5 u (+0xA4).
+- Health 100 if unset.
+- Its reaction block (+0x160): state 10, sub-mode 3, its hit sequences (+0x171, +0x172) 0,
+  no launch; a hit plays sequence 6, the one its model tags (above).
+- With pvar +0x424 it is hidden until it teleports in (`0x3E3200`'s effect as its
+  sub-mode 2 begins).
+- Idle: state 1, sub-mode 0, sequence 0.
+
+### Each frame (`heavy_pre_update`)
+
+- A hit (`0x429940`) plays a sound, sets +0x42A (its search then reaches 256 u, any level
+  area) and calls its group (`heavy_alert_group`: every moby of its class in its group
+  gets +0x2F8 = 1).
+- The target search: calm (sub-mode 0) within pvar +0x2E4 (32) in level area +0x2E0;
+  otherwise within +0x2EC (48) in area +0x2E8; 10 u above or below.
+- Its target's place (pvar +0x220) is the hero's position, his feet, with no height
+  added (`enemy_find_target` adds one for other mobies).
+
+### Sub-modes (+0x95)
+
+- **0, calm:** on its first frame a notice of 0–30 frames (+0x2F6). With prey, or called
+  by its group, once the notice is out: close in (state 5, sub-mode 2, sequence 1), or
+  run its path (state 4), or go to a cover point (state 6) when its area (+0x408) has
+  points.
+- **1, alert:** with prey, the same at once; without, once +0x2F0 is out, idle.
+- **2, fighting:** losing its prey, it plays sequence 0 and stands alert: state 3,
+  sub-mode 1, +0x2F0 580–600 frames.
+- **3, a hit's reaction:** dead, it dies; at its end, close in, or stand alert.
+
+### States (+0x20)
+
+| State | What it does | Then |
+|---|---|---|
+| 4 run its path | its walker set to pvar +0x404 u/s and 2.5× that per second², along its path (`0x4320A8`), turning to its prey | at the path's end, close in; nothing sets the walker back, so it closes in at the path's speed |
+| 5 close in | walks at its target's place (`0x430938`); rooted, not at all | within 25 u (3D), or at once rooted: aim |
+| 6 cover | to the point of its area's that suits (nearest its prey of those over 2 u from it) | within 1 u, facing its prey within 16°: aim |
+| 7 aim | sequence 3, turning to its prey (`0x431F00`; rooted `heavy_turn_rooted`) | at its end: fire (sequence 4, blend 10) |
+| 8 fire | sequence 4, looped, turning to its prey; its guns' joints pitched to it (+0x364, +0x3E4). At frames 2, 6, … 26 a shot from its point 2, at 4, 8, … 28 from its point 3, each straight at its target's place: about 57 shots in all | after 240 frames: lower (sequence 5, blend 10) |
+| 9 lower | sequence 5 | at its end: close in, or cover |
+
+### The shot (class 0xD1B, `enemy_bolt_shot_spawn` 0x324878, update 0x324418)
+
+- A line, not a ball: its head moves its speed (the spawn's u/s ÷ 60 a frame) along its
+  way for 50 frames, a line test (`0x3D4540`) from where it was hurting the first thing it
+  meets, with a hit record of its damage and a push of 0.0667 u/frame along its way
+  (flags 0x10001: the hero and mobies). It passes its maker and class 0x1625.
+- After 50 frames it waits for its tail to catch up, and is gone by frame 180.
+
+### Death (`heavy_die`)
+
+An explosion, then the death list (`0x428A20`); no death sequence. On level 17 it counts
+kills (0x1D67BC), and at 40 calls `0x42FE58(0x13)` [not read: what that opens].
+
+### Where its points are [data, UYA NTSC, from the Crash Site's core]
+
+At its class's scale, ahead, right, up: its point 2 (the right gun) at frame 2 of
+sequence 4 (5.70, 5.22, 6.73); its point 3 (the left gun) at frame 4 (5.42, −5.61, 6.15).
+The joints reach 8.9 u up and its head (point 4) 10.3 u, so it is about 10.4 u tall at its
+class's scale and 5.2 u at the walking ones' half.
+
+### In the kit
+
+`rac_demo`'s `heavy.rs`, kinds `Heavy` (half scale, a route) and `HeavyRooted`, with its
+numbers above. Its shots are the kit's balls (0.3 u), aimed 0.5 u over its prey's feet so
+they meet the kit hero's body rather than the ground before him [stand-in]. A hit plays
+sequence 6; a flinch nothing (`React::shrugs`). Seen on Xvfb with both placed 30 u from the demo's start: they
+turn to the hero and fire, and at 40 a shot the hero (10 health) dies at the first.
+
+### Not read yet
+
+- The cover points (state 6) beyond the outline above, its level areas, and the teleport.
+- The guns' pitch (`0x425EC8`) and what moby +0x42 is when it fires (the code fires only
+  while it is 4).
+- Sequence 2, and class 0x1625's update.
+- A trace.
+
+## Class 7132 (0x1BDC), the Crash Site's sparker [code, data, UYA NTSC, 2026-12-14; not traced]
+
+A small creature, about 1.5 u tall, that wanders round its home, walks up to its prey,
+charges sparks in its hands and zaps from both. The name is ours. The addresses are the
+Crash Site's image's: update 0x3A8488, pre-update 0x3A9BB0, set-up 0x3A9E60, death
+0x3AA0E8, post-update 0x3AA2A0, its group's alert 0x3AA438.
+
+### Numbers on the Crash Site [data]
+
+Health 5 (pvar +0x30; 1 if unset), its zaps' damage 30 (+0x44), its size its class's
+(scale 0.0698). It looks within 16 u calm (pvar +0x2C4, area +0x2C0) and 32 u otherwise
+(+0x2CC, area +0x2C8), 10 u above or below.
+
+### Set-up
+
+- Its walker: 0.00444 u/frame² (16 u/s²), 0.0833 u/frame (5 u/s), turning at 0.00698
+  rad/frame² (1440°/s²) and at most 0.2094 rad/frame (720°/s); facing within 20° (+0xA0).
+- Its reaction block (+0x160): state 0xB, sub-mode 3, +0x11 0, no launch speeds (+0x1C to
+  +0x2C stay 0). Its model tags no sequences, so a hit plays sequence 0.
+- It starts wandering (state 3, sequence 3), or along its path (state 1) when pvar +0x2F0
+  isn't −1. With pvar +0x2F4 it flies (other levels).
+
+### Sub-modes
+
+- **0, calm:** with prey, a notice of 0–30 frames (+0x2D6), then it alerts its group, plays
+  sequence 3 and walks at its prey (state 7, sub-mode 2); with a path, state 5.
+- **1, alert:** with prey, state 7; without, once +0x2D0 is out, idle (state 2,
+  sub-mode 0).
+- **2, fighting:** losing its prey, it stands alert: state 4, sub-mode 1, +0x2D0 580–600.
+- **3, a hit's reaction:** dead, it dies; at its end, state 7 with prey, else stands
+  alert.
+
+### States
+
+| State | What it does | Then |
+|---|---|---|
+| 2 idle | sequence 1 (240 ticks) | at its end: wander (sequence 3) |
+| 3 wander | on entry a point at a random bearing 4–8 u from home (+0x310), 300–530 frames (+0x2D4), its walker 0.00222 u/frame² and 0.0417 u/frame (8 u/s², 2.5 u/s); it moves along its facing (`0x430A88`), turning slowly to its point (`0x4200C8`: 0.00126 rad/frame², 0.01745 rad/frame, about 260°/s² and 60°/s); within 0.75 u a new point 2–6 u from home | its time out: idle |
+| 5 path | along its path | then state 7 |
+| 6 | wanders as 3 until +0xBC reaches 0 | state 7 |
+| 7 approach | its walker back to 16 u/s² and 5 u/s, walking at its target's place (`0x430938`) | within 1.8 u, facing it within 15°: charge (sequence 0, blend 10) |
+| 8 charge | turns to its prey (`0x431F00`), sparks growing at its points 3 and 4 | 41 frames in: strike (sequence 4, blend 10) |
+| 9 strike | sequence 4 (60 ticks); at frame 4 it marks its target's place (+0x2E0); at frame 8 a zap from each of its points 3 and 4 (`0x3A4AE0`), ending at hand + (mark − hand) × 1.5, at most 2.75 u from the hand | at its end: back off (sequence 3) |
+| 10 back off | to its home plus a random offset within 0.5 u | within 0.5 u: state 7 |
+
+### The zap (class 0x1B6F, update 0x3A4C60)
+
+Held to its maker's point. On its first frame a line test against the world (flags 2)
+cuts its end, then one against mobies (flags 0) finds what it meets, and a 0.25 u ball of
+its maker's damage lands where it meets it, pushing along its line. It is drawn for 20
+frames (0x1DE1D0), sparking, then gone.
+
+### Death
+
+It explodes (`0x4286F0`); with pvar +0x324 it comes back at its start (`0x3AA228`).
+
+### Where its points are [data, UYA NTSC, from the Crash Site's core]
+
+At its class's scale, ahead, right, up, frame 8 of sequence 4: point 3 (0.88, 0.57,
+1.30), point 4 (0.57, −0.83, 1.39). Its sequences' lengths in ticks: 90, 240, 282, 42,
+60, 26, 42, 90.
+
+### In the kit
+
+`rac_demo`'s `sparker.rs`, kind `Sparker`, with its numbers above. Its zap is the kit's
+still beam from the hand to the cut end, hurting each hero once along its line through
+its 20 frames, with no push [stand-in: the game's hurts on its first frame only, pushing
+along its line]. Seen on Xvfb with two placed 10 u from the demo's start for one run: they
+walk up to the hero and strike, and he dies (30 a zap to his 10 health). The zap's looks
+weren't caught on a frame, and a fighter was overhead, so what killed him is inferred; that
+the zaps hit is checked by `tests/sparker.rs`.
+
+### Not read yet
+
+- Its paths (state 1, 5), its flying (+0x2F4), state 6's +0xBC, and its group's alert.
+- The sparks as it charges, its sounds, and the count of kills on the Crash Site.
+- A trace.

@@ -1,0 +1,194 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in the Aquatos
+# sewers' image. Format: re/README.md. Found 2026-12-09 by static analysis in Ghidra
+# (project `uya-sewers`) of `uyantsc-sewers-swim.p2s` (docs/re-setup.md), for its
+# enemies (PLAN.md RE.11; docs/research/enemies.md, "The Aquatos sewers' enemies").
+
+release = "SCUS-97353"
+image = "The Aquatos sewers (level 28), warped to from Veldin; uyantsc-sewers-swim.p2s (2026-10-13)"
+notes = """
+The sewers' level overlay puts its code, and the shared enemy functions with it, at other
+addresses than Veldin's (symbols.toml) and Florana's (symbols-florana.toml), so these hold
+only in the sewers' image.
+"""
+
+[[symbol]]
+name = "moby_array"
+address = 0x001DEC9C
+kind = "data"
+confidence = "high"
+note = "Pointer to the sewers' moby array (0x100-byte records). Read in the image: the crawlers are in it."
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x0041D298
+kind = "function"
+confidence = "medium"
+note = "The sewers' copy of Veldin's enemy_find_target, matched by its code: every enemy class's update reaches it."
+
+[[symbol]]
+name = "crawler_small_update"
+address = 0x00399E28
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1B5D (7005), the small crawler: states 1-9 (wait, appear, idle, wander, alerted, chase and lunge, pause, tumble, burst) on its numbers at 0x1DDE00."
+
+[[symbol]]
+name = "crawler_mid_update"
+address = 0x0039B7D0
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1B5E (7006), the middle crawler: the small one's code on its numbers at 0x1DDF40."
+
+[[symbol]]
+name = "crawler_big_update"
+address = 0x0039D400
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1B5F (7007), the large crawler: the same code on 0x1DE080, but a hit plays sequence 5 and it comes on rather than tumbling."
+
+[[symbol]]
+name = "crawler_pre_update"
+address = 0x0039AF78
+kind = "function"
+confidence = "medium"
+note = "The small crawler's first part: its set-up on the first frame, its hits, and its target search within its level areas (pvars +0x180, +0x188)."
+
+[[symbol]]
+name = "crawler_init"
+address = 0x0039B2D8
+kind = "function"
+confidence = "medium"
+note = "The small crawler's set-up: home, reaction block and walker from 0x1DDE00."
+
+[[symbol]]
+name = "crawler_post_update"
+address = 0x0039B520
+kind = "function"
+confidence = "low"
+note = "The small crawler's post-update: its timers and frames in state."
+
+[[symbol]]
+name = "crawler_group_alert"
+address = 0x0039B620
+kind = "function"
+confidence = "low"
+note = "Alerts the crawlers of the hit one's moby group (state 5). Not read further."
+
+[[symbol]]
+name = "crawler_small_numbers"
+address = 0x001DDE00
+kind = "data"
+confidence = "high"
+note = "The small crawler's block (0x140 bytes): chase speed 4 and acceleration 16 (+0x00, +0x04), lunge reach 3 (+0x08), facing dot 0.5 (+0x0C), rush walker 20, 40 (+0x10, +0x14), 6 rush steps (+0x18), tumble rate 4, walker 10, 800, probe 0.5 at 0.7 up (+0x1C-+0x2C), 400 wander frames (+0x34), pause one in 300 (+0x3C)."
+
+[[symbol]]
+name = "crawler_mid_numbers"
+address = 0x001DDF40
+kind = "data"
+confidence = "high"
+note = "The middle crawler's block: as the small's but acceleration 200, reach 5, rush walker 40, 80, tumble rate 5, walker 5, 200, probe 0.8 at 0.9 up."
+
+[[symbol]]
+name = "crawler_big_numbers"
+address = 0x001DE080
+kind = "data"
+confidence = "high"
+note = "The large crawler's block: as the middle's but probe 1.0 at 1.2 up (unused: it doesn't tumble)."
+
+[[symbol]]
+name = "lurker_update"
+address = 0x0038E738
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x199F (6559), the lurker: hidden (0xB) until triggered, out through its cover (2), along its route (4) lobbing 5-blob volleys (7, 8), or without one swiping within 4 u (9); home (6), idle (1)."
+
+[[symbol]]
+name = "lurker_pre_update"
+address = 0x0038FAE8
+kind = "function"
+confidence = "medium"
+note = "The lurker's first part: its set-up on the first frame, its hits (alerting its moby group), and its target search within its level areas (pvars +0x304, +0x308)."
+
+[[symbol]]
+name = "lurker_init"
+address = 0x0038FC30
+kind = "function"
+confidence = "medium"
+note = "The lurker's set-up: scale 1.25x its class's, walker 40 u/s2 and 6 u/s, reaction block (hit and death sequence 7), hidden (state 0xB) with a cover."
+
+[[symbol]]
+name = "lurker_die"
+address = 0x0038FF08
+kind = "function"
+confidence = "medium"
+note = "The lurker's death: a pickup (class 0x8C4) unless a level byte says not, its covers removed."
+
+[[symbol]]
+name = "lurker_post_update"
+address = 0x00390288
+kind = "function"
+confidence = "low"
+note = "The lurker's post-update: its timers and frames in state."
+
+[[symbol]]
+name = "lurker_triggered"
+address = 0x003903F8
+kind = "function"
+confidence = "medium"
+note = "Whether one of the lurker's two triggers fired: its prey in a level area, a watched moby gone or within 7 u of its prey, or a moby dead."
+
+[[symbol]]
+name = "dropper_update"
+address = 0x003915C8
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x19C2 (6594), the dropper: the lurker's states, plus hidden above (0xC) and falling in at 35 u/s (10)."
+
+[[symbol]]
+name = "dropper_init"
+address = 0x00392800
+kind = "function"
+confidence = "medium"
+note = "The dropper's set-up, as the lurker's (hit and death sequence 8)."
+
+[[symbol]]
+name = "lurker_blob_spawn"
+address = 0x00393930
+kind = "function"
+confidence = "medium"
+note = "Makes a blob (class 0x1A98) at a point with a velocity, damage and gravity, owned by its maker."
+
+[[symbol]]
+name = "lurker_blob_update"
+address = 0x00393440
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1A98, the lurkers' blob: falls under its gravity, bounces or stops on what it touches, then bursts (a 0.5 u ball hurting the hero); 300 frames at most."
+
+[[symbol]]
+name = "lurker_numbers"
+address = 0x001DDC70
+kind = "data"
+confidence = "high"
+note = "The lurker's numbers: volley 5, scatter 0.05, from frame 2, lob 1.5, gravity 30, swipe within 4 u, its balls' frames 11-20 and 26-32."
+
+[[symbol]]
+name = "dropper_numbers"
+address = 0x001DDCD8
+kind = "data"
+confidence = "high"
+note = "The dropper's numbers, the lurker's again at 0x1DDCD8 (swipe within 4 u at 0x1DDCEC)."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x0040C4F8
+kind = "function"
+confidence = "medium"
+note = "The sewers' copy of Veldin's moby_set_state (0x441FB8), matched by its code: the state at once, the last call in a frame wins."
+
+[[symbol]]
+name = "ball_damage_at_point"
+address = 0x0040DA30
+kind = "function"
+confidence = "medium"
+note = "The sewers' copy of Veldin's ball_damage_at_point (0x443790): a ball at a moby's point, through 0x40D8E8 (radius, damage, push, moby, place, flags: 1 the hero, 0x10000 other mobies)."

@@ -374,11 +374,20 @@ pub(crate) fn dress(
             ))
             .id();
         let parts = match enemy.kind {
-            EnemyKind::Charger | EnemyKind::Grunt | EnemyKind::Beamer | EnemyKind::Thrower => {
-                &looks.charger
-            }
+            EnemyKind::Charger
+            | EnemyKind::Grunt
+            | EnemyKind::Beamer
+            | EnemyKind::Thrower
+            | EnemyKind::CrawlerSmall
+            | EnemyKind::CrawlerMid
+            | EnemyKind::CrawlerBig
+            | EnemyKind::Lurker
+            | EnemyKind::Sparker
+            | EnemyKind::Dropper => &looks.charger,
             EnemyKind::Shooter
             | EnemyKind::Gunner
+            | EnemyKind::Heavy
+            | EnemyKind::HeavyRooted
             | EnemyKind::Flyer
             | EnemyKind::Gunboat
             | EnemyKind::Dropship

@@ -19,8 +19,9 @@ use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
-/// Florana 2), and the class whose model it wears (`docs/research/enemies.md`): the
-/// beamer, class 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
+/// Florana 2, the Crash Site 17, the Aquatos sewers 28), and the class whose model it
+/// wears (`docs/research/enemies.md`): the beamer, class 0x18A2, wears 0x1F02's, as
+/// Veldin's variant does (`moby_set_class`).
 pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Grunt, 1, 0x16BD),
     (EnemyKind::Gunner, 1, 0x16E4),
@@ -34,6 +35,14 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Thrower, 2, 0x16AD),
     (EnemyKind::Stinger, 2, 0x19DB),
     (EnemyKind::Plant, 2, 0x16FA),
+    (EnemyKind::CrawlerSmall, 28, 0x1B5D),
+    (EnemyKind::CrawlerMid, 28, 0x1B5E),
+    (EnemyKind::CrawlerBig, 28, 0x1B5F),
+    (EnemyKind::Lurker, 28, 0x199F),
+    (EnemyKind::Dropper, 28, 0x19C2),
+    (EnemyKind::Heavy, 17, 0x1C08),
+    (EnemyKind::HeavyRooted, 17, 0x1C08),
+    (EnemyKind::Sparker, 17, 0x1BDC),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -516,5 +525,72 @@ mod tests {
         let at = at_frame(&through(&florana, &mut assets, 0x16FA, 2, 9), 7.0).translation;
         let kit = Vec3::new(spit.second.ahead, spit.second.across, spit.second.height);
         check("the plant's lash's second ball", at, kit, 0.05);
+
+        // The Aquatos sewers' crawlers, from level 28's core: the ball of each one's lunge,
+        // its point 0 as it rushes in (frame 15 of sequence 4).
+        let sewers = Core::read_uya(&mut disc, 28).expect("the sewers");
+        for (kind, class) in [
+            (EnemyKind::CrawlerSmall, 0x1B5D),
+            (EnemyKind::CrawlerMid, 0x1B5E),
+            (EnemyKind::CrawlerBig, 0x1B5F),
+        ] {
+            let at = at_frame(&through(&sewers, &mut assets, class, 0, 4), 15.0).translation;
+            let swing = &rules(kind).swing;
+            let kit = Vec3::new(swing.ahead, swing.across, swing.height);
+            check(&format!("{kind:?}'s lunge"), at, kit, 0.05);
+        }
+        // The sewers' lurker and dropper: their swipe's balls, point 0 at frame 17 and point
+        // 1 at frame 28 of sequence 6, and their blobs' mouth, point 2 at frame 3.5 of
+        // sequence 5.
+        for (kind, class) in [(EnemyKind::Lurker, 0x199F), (EnemyKind::Dropper, 0x19C2)] {
+            let rules = rules(kind);
+            let lurker = rules.lurker.expect("a lurker");
+            let swing = &rules.swing;
+            let first = Vec3::new(swing.ahead, swing.across, swing.height);
+            let second = &lurker.second;
+            let second = Vec3::new(second.ahead, second.across, second.height);
+            let muzzle = &lurker.muzzle;
+            let muzzle = Vec3::new(muzzle.ahead, muzzle.across, muzzle.height);
+            for (what, point, sequence, frame, kit) in [
+                ("swipe", 0, 6, 17.0, first),
+                ("second ball", 1, 6, 28.0, second),
+                ("mouth", 2, 5, 3.5, muzzle),
+            ] {
+                let at = at_frame(
+                    &through(&sewers, &mut assets, class, point, sequence),
+                    frame,
+                );
+                check(&format!("{kind:?}'s {what}"), at.translation, kit, 0.05);
+            }
+        }
+
+        // The Crash Site's heavy: its guns, point 2 at frame 2 and point 3 at frame 4 of
+        // sequence 4, as each first fires.
+        let crash = Core::read_uya(&mut disc, 17).expect("the Crash Site");
+        for kind in [EnemyKind::Heavy, EnemyKind::HeavyRooted] {
+            let heavy = rules(kind).heavy.expect("a heavy");
+            for (gun, (point, frame)) in heavy.muzzles.iter().zip([(2, 2.0), (3, 4.0)]) {
+                let at = at_frame(&through(&crash, &mut assets, 0x1C08, point, 4), frame);
+                let kit = Vec3::new(gun.ahead, gun.across, gun.height);
+                check(
+                    &format!("{kind:?}'s gun {point}"),
+                    at.translation,
+                    kit,
+                    0.05,
+                );
+            }
+        }
+        // Its sparker: its hands, points 3 and 4 at frame 8 of sequence 4, as it zaps.
+        let sparker = rules(EnemyKind::Sparker).sparker.expect("a sparker");
+        for (hand, point) in sparker.hands.iter().zip([3, 4]) {
+            let at = at_frame(&through(&crash, &mut assets, 0x1BDC, point, 4), 8.0);
+            let kit = Vec3::new(hand.ahead, hand.across, hand.height);
+            check(
+                &format!("the sparker's hand {point}"),
+                at.translation,
+                kit,
+                0.05,
+            );
+        }
     }
 }

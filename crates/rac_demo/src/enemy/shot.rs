@@ -1,6 +1,6 @@
-//! The shooter's shots: balls that fly straight, hurt the first hero they touch and stop at
-//! the first wall. One fired at another enemy (`brain`'s foes) hurts the first enemy but its
-//! shooter instead, and passes the heroes.
+//! The shooter's shots: balls that fly straight, or fall when lobbed, hurt the first hero
+//! they touch and stop at the first wall. One fired at another enemy (`brain`'s foes) hurts
+//! the first enemy but its shooter instead, and passes the heroes.
 //!
 //! A beam (class 6306's, `beamer_beam_update`) is a shot held at the hand it left: its tip
 //! moves on and lies where it meets the world, and it hurts what the line from the hand to
@@ -20,6 +20,8 @@ pub struct ShotMotion {
     /// u/s.
     pub velocity: Vec3,
     pub radius: f32,
+    /// u/s² down (`ShotDef::gravity`).
+    pub gravity: f32,
     pub ticks_left: u32,
     pub hit: HeroHit,
     /// Fired by this enemy at another.
@@ -37,6 +39,7 @@ impl ShotMotion {
             position,
             velocity,
             radius: def.radius,
+            gravity: def.gravity,
             ticks_left: def.life_ticks,
             hit: def.hit,
             turned: None,
@@ -96,6 +99,7 @@ pub fn step(
     enemies: &[EnemyView],
     world: &dyn CollisionWorld,
 ) -> Option<ShotEnd> {
+    shot.velocity.y -= shot.gravity * TICK;
     let motion = shot.velocity * TICK;
     let wall = world.cast_sphere(shot.radius, shot.position, motion);
     shot.position += motion * wall.map_or(1.0, |hit| hit.fraction);
@@ -227,6 +231,7 @@ mod tests {
                     knockback: 5.0,
                     lift: 3.0,
                 },
+                gravity: 0.0,
             },
         )
     }
@@ -257,6 +262,33 @@ mod tests {
         };
         assert_eq!(strike.player, 1);
         assert_eq!(strike.knockback, Vec3::new(0.0, 3.0, -5.0));
+    }
+
+    #[test]
+    fn a_lobbed_shot_falls_on_its_arc_onto_the_hero() {
+        let world = ParryWorld::new(&[]);
+        let hero = HeroView {
+            player: 0,
+            position: Vec3::new(0.0, 0.0, -6.0),
+            alive: true,
+        };
+        // Up 6 u/s, along 6 u/s under 12 u/s²: back to its height 1 s later, 6 u on, at
+        // the hero's knees.
+        let mut shot = shot(Vec3::new(0.0, 6.0, -6.0));
+        shot.gravity = 12.0;
+        shot.ticks_left = 120;
+        let mut highest: f32 = 0.0;
+        let mut end = None;
+        for _ in 0..120 {
+            end = step(&mut shot, &[hero], &SHAPE, &[], &world);
+            highest = highest.max(shot.position.y);
+            if end.is_some() {
+                break;
+            }
+        }
+        assert!(matches!(end, Some(ShotEnd::Hero(_))), "{end:?}");
+        // 1 u up, then 6²/(2·12) = 1.5 u higher.
+        assert!((2.4..2.6).contains(&highest), "{highest}");
     }
 
     #[test]
@@ -383,6 +415,7 @@ mod tests {
                 radius: self.radius,
                 life_ticks: self.ticks_left,
                 hit: self.hit,
+                gravity: self.gravity,
             }
         }
     }

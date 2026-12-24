@@ -1014,6 +1014,99 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         // then rooted where they rose.
         uya("plant 1", EnemyKind::Plant, at(36.0, -84.0), 90.0, 0.5),
         uya("plant 2", EnemyKind::Plant, at(26.0, -92.0), 90.0, 0.5),
+        // In the open south-west, a nest of the sewers' crawlers: a large one, two middling
+        // and three small, idle until they see prey, wandering up to 8 u after.
+        uya(
+            "crawler big",
+            EnemyKind::CrawlerBig,
+            at(-40.0, -62.0),
+            0.0,
+            8.0,
+        ),
+        uya(
+            "crawler mid 1",
+            EnemyKind::CrawlerMid,
+            at(-46.0, -66.0),
+            0.0,
+            8.0,
+        ),
+        uya(
+            "crawler mid 2",
+            EnemyKind::CrawlerMid,
+            at(-34.0, -66.0),
+            0.0,
+            8.0,
+        ),
+        uya(
+            "crawler small 1",
+            EnemyKind::CrawlerSmall,
+            at(-40.0, -70.0),
+            0.0,
+            8.0,
+        ),
+        uya(
+            "crawler small 2",
+            EnemyKind::CrawlerSmall,
+            at(-45.0, -57.0),
+            0.0,
+            8.0,
+        ),
+        uya(
+            "crawler small 3",
+            EnemyKind::CrawlerSmall,
+            at(-35.0, -57.0),
+            0.0,
+            8.0,
+        ),
+        // North-west of them, a sewer lurker hidden at the east end of its 16 u route north
+        // of the magnetic pipe's ceiling, coming out when prey nears; and west of the pool
+        // a dropper, without a route, so it swipes.
+        spawn(
+            "lurker",
+            EnemyKind::Lurker,
+            at(-58.0, -50.0),
+            90.0,
+            vec![at(-58.0, -50.0), at(-74.0, -50.0)],
+        ),
+        spawn(
+            "dropper",
+            EnemyKind::Dropper,
+            at(-76.0, -34.0),
+            90.0,
+            Vec::new(),
+        ),
+        // In the open north-west, beyond the flyers, two of the Crash Site's heavies: one
+        // that runs in along its route when it sees prey, then closes in and fires, and a
+        // big one rooted where it stands.
+        spawn(
+            "heavy",
+            EnemyKind::Heavy,
+            at(-40.0, 66.0),
+            180.0,
+            vec![at(-40.0, 58.0), at(-30.0, 52.0)],
+        ),
+        spawn(
+            "heavy rooted",
+            EnemyKind::HeavyRooted,
+            at(-66.0, 70.0),
+            180.0,
+            Vec::new(),
+        ),
+        // East of them, two of the Crash Site's sparkers wandering round their homes.
+        spawn(
+            "sparker",
+            EnemyKind::Sparker,
+            at(-18.0, 66.0),
+            180.0,
+            Vec::new(),
+        ),
+        spawn(
+            "sparker 2",
+            EnemyKind::Sparker,
+            at(-10.0, 72.0),
+            180.0,
+            Vec::new(),
+        ),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.
