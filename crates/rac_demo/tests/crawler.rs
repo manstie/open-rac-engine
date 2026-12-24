@@ -192,6 +192,7 @@ fn tumbling_into_another_enemy_it_bursts_there_and_hurts_it() {
         height: 1.0,
         alive: true,
         infected: false,
+        ally: false,
         waiting: None,
         group: None,
         crowds: true,

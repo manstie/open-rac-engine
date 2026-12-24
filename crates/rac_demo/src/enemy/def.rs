@@ -72,6 +72,10 @@ pub enum EnemyKind {
     Trooper,
     /// The trooper flying on its jetpack ([`super::trooper::Jet`]).
     TrooperFlying,
+    /// UYA's class 6886: the heroes' own soldiers, fighting the enemies beside them
+    /// ([`super::ranger`]); and one who keeps his place, firing from cover.
+    Ranger,
+    RangerCover,
     /// UYA's class 5835, Florana's boss: cutting up close, dodging the wrench, throwing its
     /// blade and calling its two waves from its perch ([`super::boss`]).
     Boss,
@@ -106,6 +110,8 @@ pub struct Bestiary {
     pub sparker: EnemyDef,
     pub trooper: EnemyDef,
     pub trooper_flying: EnemyDef,
+    pub ranger: EnemyDef,
+    pub ranger_cover: EnemyDef,
     pub boss: EnemyDef,
 }
 
@@ -143,6 +149,8 @@ impl Bestiary {
             EnemyKind::Sparker => &self.sparker,
             EnemyKind::Trooper => &self.trooper,
             EnemyKind::TrooperFlying => &self.trooper_flying,
+            EnemyKind::Ranger => &self.ranger,
+            EnemyKind::RangerCover => &self.ranger_cover,
             EnemyKind::Boss => &self.boss,
             EnemyKind::Dropper => &self.dropper,
         }
@@ -161,6 +169,10 @@ pub struct EnemyDef {
     pub radius: f32,
     pub height: f32,
     pub hitpoints: f32,
+    /// It is on the heroes' side: it fights the enemies, which fight it as they do the
+    /// heroes, and the heroes can't hit it or aim at it.
+    #[serde(default)]
+    pub ally: bool,
     /// What killing it gives the gun that did it (`rac_combat::KillXp`).
     pub kill_xp: u32,
     pub senses: Senses,

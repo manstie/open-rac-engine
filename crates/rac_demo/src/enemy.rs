@@ -9,6 +9,8 @@
 //!   their hurtbox, each hit makes them reel, and the last kills them. Dead, they drop
 //!   bolts, nanotech and ammo ([`crate::drops`]), and a while later come back at home.
 //! - The shooter's shots, and the beams of UYA's beamer, are [`EnemyShot`]s.
+//! - UYA's rangers ([`ranger`]) are enemies on the heroes' side: the others fight them as
+//!   they do the heroes, and the heroes' weapons pass them by.
 //! - Infected by the Infector, an enemy fights the others, and they fight back: their hits
 //!   on each other ([`FoeHits`]) land at the start of the next tick, and an enemy killed so
 //!   drops what it would for a hero, without his XP.
@@ -26,6 +28,7 @@ mod looks;
 pub mod lurker;
 pub mod picket;
 pub mod plant;
+pub mod ranger;
 pub mod shot;
 pub mod sparker;
 pub mod stinger;
@@ -146,6 +149,19 @@ pub fn enemy_bundle(
         SimTransform::from_translation(home).with_rotation(motion.rotation()),
         EnemyBody(motion),
     )
+}
+
+/// What puts an enemy within reach of the heroes' wrench, guns and lock-on. An ally
+/// ([`EnemyDef::ally`]) goes without: whoever spawns [`enemy_bundle`] takes them off it.
+pub type InReach = (Hurtbox, AimTarget, Hostile);
+
+/// Brings an enemy into play, its hit points full, within the heroes' reach unless it is on
+/// their side.
+fn bring_in(commands: &mut Commands, entity: Entity, hitpoints: &mut Hitpoints, def: &EnemyDef) {
+    *hitpoints = Hitpoints::full(def.hitpoints);
+    if !def.ally {
+        commands.entity(entity).insert((hurtbox(def), Hostile));
+    }
 }
 
 /// What the wrench and guns hit and aim at, and its hit points.
@@ -315,13 +331,10 @@ fn run_enemies(
         drops.extend(outcome.drops);
         wakes.extend(outcome.wakes);
         if outcome.hidden {
-            commands
-                .entity(*entity)
-                .remove::<(Hurtbox, AimTarget, Hostile)>();
+            commands.entity(*entity).remove::<InReach>();
         }
         if outcome.shown {
-            **hitpoints = Hitpoints::full(def.hitpoints);
-            commands.entity(*entity).insert((hurtbox(def), Hostile));
+            bring_in(&mut commands, *entity, hitpoints, def);
         }
         for strike in outcome.hits {
             hurt.write(HurtHero {
@@ -341,8 +354,7 @@ fn run_enemies(
         // Back as cargo, or parked, it stays out of reach until it is let out or sent.
         let waits = body.0.group.is_some() && def.boss().is_none();
         if outcome.respawned && !waits && def.dropship().is_none() {
-            **hitpoints = Hitpoints::full(def.hitpoints);
-            commands.entity(*entity).insert((hurtbox(def), Hostile));
+            bring_in(&mut commands, *entity, hitpoints, def);
         }
         transform.translation = body.0.position;
         transform.rotation = body.0.rotation();
@@ -368,8 +380,7 @@ fn run_enemies(
         if !grunt::drop_out(&mut body.0, rules, drop.at, drop.yaw) {
             continue;
         }
-        **hitpoints = Hitpoints::full(def.hitpoints);
-        commands.entity(*entity).insert((hurtbox(def), Hostile));
+        bring_in(&mut commands, *entity, hitpoints, def);
         transform.translation = body.0.position;
         transform.rotation = body.0.rotation();
         previous.0 = **transform;
@@ -384,8 +395,7 @@ fn run_enemies(
             if body.0.group != Some(group) || !grunt::wake(&mut body.0, rules, &mut rng) {
                 continue;
             }
-            **hitpoints = Hitpoints::full(def.hitpoints);
-            commands.entity(*entity).insert((hurtbox(def), Hostile));
+            bring_in(&mut commands, *entity, hitpoints, def);
             transform.translation = body.0.position;
             transform.rotation = body.0.rotation();
             previous.0 = **transform;

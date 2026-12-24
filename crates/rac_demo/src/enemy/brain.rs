@@ -266,6 +266,8 @@ pub struct EnemyView {
     /// Alive and not a duck.
     pub alive: bool,
     pub infected: bool,
+    /// On the heroes' side ([`EnemyDef::ally`]).
+    pub ally: bool,
     /// Waiting for a dropship, in this group.
     pub waiting: Option<u8>,
     /// The group it belongs to, waiting or in play.
@@ -283,6 +285,7 @@ impl EnemyView {
             height: def.height,
             alive: enemy.is_alive() && !enemy.duck,
             infected: enemy.infected > 0,
+            ally: def.ally,
             // A dropship waits parked, not as cargo.
             waiting: enemy
                 .group
@@ -294,6 +297,11 @@ impl EnemyView {
 
     pub fn centre(&self) -> Vec3 {
         self.position + Vec3::Y * (self.height / 2.0)
+    }
+
+    /// It fights the enemies, not the heroes: an ally, or infected.
+    pub fn turned(&self) -> bool {
+        self.ally || self.infected
     }
 
     /// How far `point` is outside its body, an upright capsule; negative inside.
@@ -422,7 +430,10 @@ pub fn struck_by(enemy: &mut EnemyMotion, def: &EnemyDef, by: Entity, damage: f3
         enemy.foe = Some(by);
         enemy.calm = 0;
     }
-    reel(enemy, def, damage, push);
+    // A ranger's stray bolt does nothing more.
+    if damage > 0.0 {
+        reel(enemy, def, damage, push);
+    }
 }
 
 fn reel(enemy: &mut EnemyMotion, def: &EnemyDef, damage: f32, push: Vec3) {
@@ -809,20 +820,36 @@ pub(super) fn prey(enemy: &EnemyMotion, around: &Surroundings) -> Option<Prey> {
     })
 }
 
-/// The enemy it fights, while that one is still its foe: alive, and infected if this one
+/// Whether it fights the enemies, not the heroes: infected, or on the heroes' side.
+pub(super) fn turned(enemy: &EnemyMotion, around: &Surroundings) -> bool {
+    enemy.infected > 0
+        || around
+            .enemies
+            .iter()
+            .any(|other| other.entity == around.me && other.ally)
+}
+
+/// Whether it goes after `other` unprovoked: turned, after those that aren't; otherwise
+/// after the heroes' allies as after the heroes, but not the infected.
+pub(super) fn hunts(turned: bool, other: &EnemyView, around: &Surroundings) -> bool {
+    other.entity != around.me && other.alive && if turned { !other.turned() } else { other.ally }
+}
+
+/// The enemy it fights, while that one is still its foe: alive, and turned if this one
 /// isn't or the other way round. An infected enemy fights those that aren't, and they
 /// fight back; its infection over, they are no longer foes.
 fn foe<'a>(enemy: &EnemyMotion, around: &'a Surroundings) -> Option<&'a EnemyView> {
     let foe = enemy.foe?;
-    let infected = enemy.infected > 0;
+    let turned = turned(enemy, around);
     around
         .enemies
         .iter()
-        .find(|other| other.entity == foe && other.alive && other.infected != infected)
+        .find(|other| other.entity == foe && other.alive && other.turned() != turned)
 }
 
 /// Whether it noticed something to go after, which it then is: infected, the nearest
-/// other enemy it sees that isn't, near enough home; otherwise a hero.
+/// other enemy it sees that isn't, near enough home; otherwise a hero, or, seeing none, an
+/// ally of theirs.
 fn notice(enemy: &mut EnemyMotion, def: &EnemyDef, around: &Surroundings) -> bool {
     if enemy.calm > 0 || enemy.duck {
         return false;
@@ -832,15 +859,19 @@ fn notice(enemy: &mut EnemyMotion, def: &EnemyDef, around: &Surroundings) -> boo
         return enemy.foe.is_some();
     }
     enemy.target = notice_hero(enemy, def, around);
-    enemy.target.is_some()
+    if enemy.target.is_none() {
+        enemy.foe = notice_foe(enemy, def, around);
+    }
+    enemy.target.is_some() || enemy.foe.is_some()
 }
 
 fn notice_foe(enemy: &EnemyMotion, def: &EnemyDef, around: &Surroundings) -> Option<Entity> {
     let eye = enemy.eye(def);
+    let turned = turned(enemy, around);
     around
         .enemies
         .iter()
-        .filter(|other| other.entity != around.me && other.alive && !other.infected)
+        .filter(|other| hunts(turned, other, around))
         .filter(|other| flat(other.position - enemy.home).length() <= def.senses.leash)
         .map(|other| (other.centre().distance(eye), other))
         .filter(|&(distance, other)| {

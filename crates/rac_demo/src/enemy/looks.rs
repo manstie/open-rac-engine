@@ -29,6 +29,8 @@ pub struct EnemyLooks {
     infected: Handle<StandardMaterial>,
     charger: Vec<PartLook>,
     shooter: Vec<PartLook>,
+    /// The shooter in the heroes' colours.
+    ranger: Vec<PartLook>,
     shot: Handle<Mesh>,
     burst: Handle<Mesh>,
     shot_look: Handle<StandardMaterial>,
@@ -87,6 +89,7 @@ impl EnemyLooks {
         let visor = plain(0.95, 0.8, 0.2);
         let violet = plain(0.32, 0.25, 0.55);
         let eye = plain(0.3, 0.9, 0.95);
+        let blue = plain(0.15, 0.4, 0.85);
         let gunmetal = plain(0.35, 0.35, 0.4);
         let mut glowing = |base: Color, emissive: LinearRgba| {
             materials.add(StandardMaterial {
@@ -162,11 +165,24 @@ impl EnemyLooks {
                 )
             },
         ];
+        let ranger = shooter
+            .iter()
+            .map(|part| PartLook {
+                normal: if part.normal == violet {
+                    blue.clone()
+                } else {
+                    part.normal.clone()
+                },
+                tell: None,
+                ..part.clone()
+            })
+            .collect();
         Self {
             lit,
             infected,
             charger,
             shooter,
+            ranger,
             shot: meshes.add(Sphere::new(0.2)),
             burst: meshes.add(Sphere::new(0.45)),
             shot_look,
@@ -427,6 +443,7 @@ pub(crate) fn dress(
             | EnemyKind::Picket
             | EnemyKind::Stinger
             | EnemyKind::Plant => &looks.shooter,
+            EnemyKind::Ranger | EnemyKind::RangerCover => &looks.ranger,
         };
         for part in parts {
             commands.spawn((

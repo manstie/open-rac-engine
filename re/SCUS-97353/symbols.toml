@@ -6995,13 +6995,6 @@ confidence = "low"
 note = "(at, size, count, on a moby, shot): the gunboat shot's burst; 10, 2, 1 on a moby, 15, 5, 0 on the world [not read]."
 
 [[symbol]]
-name = "streak_shot_update"
-address = 0x003AFB88
-kind = "function"
-confidence = "low"
-note = "Class 0x19C5's update (class_update_table): a shot drawn as a growing streak, its tail moving 1/3 u/frame for 15 frames then 2/3, its length growing 1/3 a frame; coll_line from its last head, a hit's damage fading over frames 84-90, removed at 90. Who fires it isn't known."
-
-[[symbol]]
 name = "moby_set_triggered"
 address = 0x00452F40
 kind = "function"
@@ -7584,8 +7577,99 @@ note = "Turns the body's turret joints (vehicle +0x08, +0x0C) to its target, and
 name = "ranger_brain_update"
 address = 0x003320A0
 kind = "function"
+confidence = "high"
+note = "Class 0x1B78's update (no model): drives a ranger (class 0x1AE6, the moby at pvar +0x50) through its class's interface (4, 0x9C; the table at 0x2BB530), under orders from a moby of class 0x1B77 (+0xB8); signs it up as a target on team 1. States: an order's number + 5 (7 fights, 9 stands, 0xA fires standing, 0xB cover, 0xC keeps by a moby)."
+
+[[symbol]]
+name = "ranger_brain_init"
+address = 0x00333758
+kind = "function"
+confidence = "high"
+note = "States 0 and 1 of a ranger's brain: takes its ranger, first order (moby number at pvar +0x44) and shows it."
+
+[[symbol]]
+name = "ranger_next_order"
+address = 0x003338F0
+kind = "function"
 confidence = "medium"
-note = "Class 0x1B78's update (no model): drives a ranger (class 0x1AE6, the moby at pvar +0x50) through its class's interface (4, 0x9C), under a parent of class 0x1B77; signs it up as a target on team 1."
+note = "Takes the brain's next order (pvar +0x5C, its state less 5), with its time, path and arrival."
+
+[[symbol]]
+name = "ranger_order_events"
+address = 0x00334240
+kind = "function"
+confidence = "medium"
+note = "Tests what the order's bytes +0x30 to +0x3B ask for (a hero or moby near, an enemy in sight, hurt, arrived, done) and reports each to the orders' links."
+
+[[symbol]]
+name = "ranger_find_target"
+address = 0x00333C28
+kind = "function"
+confidence = "high"
+note = "The brain's search: enemy_find_target for team 3 in the order's area or within +0x54 (+0x5C for 300-480 frames after it had one), 10 u up or down; 1 found, 2 lost lately, 0 none."
+
+[[symbol]]
+name = "ranger_approach"
+address = 0x003351A0
+kind = "function"
+confidence = "high"
+note = "Runs (or walks, order +0x97) at the target, taking a new way (0x333D30) when it moves 1 u, or the ranger reaches its point or goes 4 u."
+
+[[symbol]]
+name = "ranger_way_to"
+address = 0x00333D30
+kind = "function"
+confidence = "high"
+note = "A point toward the target: straight, or the first clear way 10 degrees at a time to either side, up to 100, at least the given distance on."
+
+[[symbol]]
+name = "ranger_cover"
+address = 0x00335720
+kind = "function"
+confidence = "high"
+note = "The brain's state 0xB: crouch, stay down 120-240 frames, stand, fire 60-150 frames."
+
+[[symbol]]
+name = "ranger_update"
+address = 0x003C7618
+kind = "function"
+confidence = "high"
+note = "Class 0x1AE6's update: plays the state its brain gives it (29, by a jump table at 0x2BF0F0)."
+
+[[symbol]]
+name = "ranger_pre_update"
+address = 0x003C91E8
+kind = "function"
+confidence = "high"
+note = "Hits (enemy_take_hit on pvar +0xD0, unless its order's +0x94) and its top half (pvar +0x550, class 0x19C1) onto its point 0."
+
+[[symbol]]
+name = "ranger_play"
+address = 0x003C9350
+kind = "function"
+confidence = "high"
+note = "(speed, moby, sequence, frame, blend): plays a sequence on both halves unless it already does."
+
+[[symbol]]
+name = "ranger_fire"
+address = 0x003C93E0
+kind = "function"
+confidence = "high"
+note = "A bolt from its top's point 0 at pvar +0x4A0: aimed with the order's damage (+0x80) by its share (+0x84), else up to 0.2 u off and harmless; at most 25 degrees off its top's way."
+
+[[symbol]]
+name = "ranger_bolt_spawn"
+address = 0x003AFF80
+kind = "function"
+confidence = "high"
+note = "(damage, speed [unused by the flight], shooter, from, direction, four colours): class 0x19C5."
+
+[[symbol]]
+name = "ranger_bolt_update"
+address = 0x003AFB88
+kind = "function"
+confidence = "high"
+note = "Class 0x19C5's update: a ranger's bolt, drawn as a growing streak: its tail moves 1/3 u/frame for 15 frames, then 0.833, and its length grows 1/3 a frame; coll_line from its last head, passing its shooter; a hit's damage fades over frames 84-90, removed at 90."
 
 [[symbol]]
 name = "dropship_update"

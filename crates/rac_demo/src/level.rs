@@ -1141,6 +1141,29 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             180.0,
             vec![aloft(-66.0, -98.0), aloft(-52.0, -86.0)],
         ),
+        // South of the sparkers, three of the heroes' rangers holding the way to them: two that
+        // run at what comes near, and one firing from cover.
+        spawn(
+            "ranger 1",
+            EnemyKind::Ranger,
+            at(-14.0, -83.0),
+            0.0,
+            Vec::new(),
+        ),
+        spawn(
+            "ranger 2",
+            EnemyKind::Ranger,
+            at(-9.0, -85.0),
+            0.0,
+            Vec::new(),
+        ),
+        spawn(
+            "ranger cover",
+            EnemyKind::RangerCover,
+            at(-18.0, -81.0),
+            0.0,
+            Vec::new(),
+        ),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.

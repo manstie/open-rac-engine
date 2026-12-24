@@ -46,6 +46,8 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Trooper, 17, 0x1625),
     (EnemyKind::TrooperFlying, 17, 0x1625),
     (EnemyKind::Boss, 2, 0x16CB),
+    (EnemyKind::Ranger, 1, 0x1AE6),
+    (EnemyKind::RangerCover, 1, 0x1AE6),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -70,10 +72,13 @@ const RIDERS: &[(EnemyKind, usize, EnemyKind, u8)] = &[
 ];
 
 /// Whose top half is a class of its own, and on which of its model's points: the Crash
-/// Site's trooper's, set up by `0x353560` and placed by `0x352978`.
+/// Site's trooper's, set up by `0x353560` and placed by `0x352978`, and the rangers'
+/// (`ranger_pre_update`).
 const TOPS: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Trooper, 0, 0x1610),
     (EnemyKind::TrooperFlying, 0, 0x1610),
+    (EnemyKind::Ranger, 0, 0x19C1),
+    (EnemyKind::RangerCover, 0, 0x19C1),
 ];
 
 /// An enemy's model read from the disc, waiting for its materials.
@@ -568,6 +573,19 @@ mod tests {
         let at = at_frame(&through(&florana, &mut assets, 0x16FA, 2, 9), 7.0).translation;
         let kit = Vec3::new(spit.second.ahead, spit.second.across, spit.second.height);
         check("the plant's lash's second ball", at, kit, 0.05);
+        // Veldin's rangers: their legs' point 0, where their top is, and its, their rifle's
+        // muzzle, as they begin to fire.
+        for kind in [EnemyKind::Ranger, EnemyKind::RangerCover] {
+            let ranger = rules(kind).ranger.expect("a ranger");
+            for (what, class, kit) in [
+                ("waist", 0x1AE6, ranger.waist),
+                ("muzzle", 0x19C1, ranger.muzzle),
+            ] {
+                let at = at_frame(&through(&core, &mut assets, class, 0, 2), 0.0);
+                let kit = Vec3::new(kit.ahead, kit.across, kit.height);
+                check(&format!("{kind:?}'s {what}"), at.translation, kit, 0.05);
+            }
+        }
         // Florana's boss: his hand and his blade, 1 u along his point 0's x axis, through his
         // cut's two swings (sequence 14), and his hand and the blade's way as he lets go
         // (frame 16 of sequence 16).

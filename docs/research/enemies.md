@@ -50,7 +50,7 @@ per-second values beside them where the kit will want them.
   | 6317 (0x18AD) | 3 | 0x3A3228 | the flyer, below |
 | 6577 (0x19B1) | 3 | 0x3ADAC0 | the gunboat, below: carries a gunner and grunts |
 | 6836 (0x1AB4) | 1 | 0x3BB5B0 | the gunboat's kin, below: fires without pause from its route |
-  | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296); two at the start fight the beamers. 29 states by a jump table (0x2BF0F0); hit by `enemy_take_hit` from its pre-update (0x3C91E8), but doesn't search for targets: the rangers, it seems [not read] |
+  | 6886 (0x1AE6) | 28 | 0x3C7618 | high up (z about 296); two at the start fight the beamers: the rangers, the heroes' soldiers, not enemies ("Class 6886") |
   | 7693 (0x1E0D) | 11 | 0x3DFEB8 | a breakable: hit, it breaks into its pieces (0x44ED60) and is freed |
   | 6776 (0x1A78), 7303 (0x1C87) | 10, 6 | 0x3B7330 | flocks of shootable flyers on looped paths, harmless (below) |
   | 500, 501, 511 | 131, 14, 41 | 0x33A5C0 | crates (`crate_update`) |
@@ -1018,16 +1018,108 @@ of screen fades, the camera and music [not read further].
 - What flags 23 and 45 are.
 - A trace.
 
-## Class 7032 (0x1B78), the rangers' brains [code, data, UYA NTSC, 2026-12-07]
+## Class 7032 (0x1B78), the rangers' brains [code, data, UYA NTSC, 2026-12-24; not traced]
 
-No model. Each drives a ranger (class 0x1AE6) through that class's interface (4, 0x9C),
-and is not an enemy. Its update is `ranger_brain_update` (0x3320A0).
+No model. Each drives a ranger (class 0x1AE6, below) through that class's interface (4,
+0x9C: a table of functions, most of which put the ranger in one state), and is not an
+enemy. Its update is `ranger_brain_update` (0x3320A0).
 
-- **Data:** 27 in the image, in pairs, threes and a block of ten at z 100. Three hold
-  rangers (pvar +0x50), each at its ranger's place, under a parent of class 0x1B77.
+- **Data:** 27 in the image. Three hold rangers (pvar +0x50, a moby number), each at its
+  ranger's place. A brain takes its **orders** from a moby of class 0x1B77 (its moby
+  +0xB8, first pvar +0x44; 122 on Veldin), which also link to the orders that follow
+  them.
 - **Code:** they sign up as targets on team 1, the heroes' side (`enemy_roster_add`);
-  enemies are team 3.
-- **Not read:** their states (2 to 7 at least), and the rangers themselves.
+  enemies are team 3. A brain does nothing while its ranger reels (interface +0x6C).
+
+**An order's numbers** (pvars of class 0x1B77, with their commonest values on Veldin):
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x50, +0x54 | none, 16 u | the level area it looks for enemies in, or how far without one |
+| +0x58, +0x5C | none, 32 u | the same for a while after it has had one |
+| +0x60, +0x64, +0x6C | | a moby, a point and a path to go to or aim at |
+| +0x7C | 0 | how long it stays, in frames |
+| +0x80 | 1 | its bolts' damage (0 for the two that fight at Veldin's start) |
+| +0x84 | 1 in 89 of 122, 0.25 in 22 | the share of its bolts that are aimed and hurt |
+| +0x8C | 0xFFFFFF | a wait, in frames (state 4) |
+| +0x94 | 1 in 76 | its rangers can't be hurt |
+| +0x97 | 0 | it walks rather than runs |
+
+An order is done, and the next taken (`ranger_next_order`, 0x3338F0), on what its bytes
++0x30 to +0x3B ask for (0x334240): the hero or a moby near or in an area, an enemy in its
+sight, its ranger hurt, its place reached, its action over, a mission's flag.
+
+**What it does by its state** (an order's number + 5):
+
+| State | What |
+|---|---|
+| 5, 6 | goes to its order's place |
+| 7 **fight** | below |
+| 8 | walks its path, or to random points 2–10 u round the middle of an area, standing 60–180 frames between |
+| 9 | stands: each time its sequence ends, one time in 15 the ranger's state 4, else 5 |
+| 0xA | fires at what it sees from where it stands |
+| 0xB **cover** | below |
+| 0xC | keeps by the hero or a moby: within 7 u it stands, turning when more than 75° off, else runs to within 5 u |
+| 0xF to 0x1C | scripted acts: turning to something and playing a sequence, the jump from a dropship (0x11), leaving |
+
+- **Fighting** (state 7): it looks every frame (`ranger_find_target`, 0x333C28, through
+  `enemy_find_target`: 10 u above or below, team 3). With an enemy it runs to within 5 u
+  of it, then stands and fires (the ranger's state 0xE) until it is more than 7 u away. It
+  looks with the wider sight for 300–480 frames after it last had one; losing it as it
+  runs, it goes on to where it was. With none it stands, as state 9.
+- **Its way there** (0x333D30): straight, or with the world between them the first clear
+  way 10° at a time to either side, up to 100°, at least 12 u on.
+- **Cover** (state 0xB, 0x335720): it crouches (state 0x15), stays down 120–240 frames
+  (0x16), stands up (0x17) and fires (0xE) for 60–150 frames, then again.
+
+## Class 6886 (0x1AE6), the rangers [code, data, UYA NTSC, 2026-12-24; not traced]
+
+The heroes' soldiers, in two halves as the Crash Site's trooper is: the legs are the moby
+itself, its top half (class 0x19C1, moby at pvar +0x550) stands on their point 0
+(`ranger_pre_update`, 0x3C91E8). Both have the same 21 sequences and mostly play one
+together (`ranger_play`, 0x3C9350). `ranger_update` (0x3C7618) only plays the state its
+brain gives it.
+
+- **Its body:** 30 health (pvar +0x30), scale 0.0867 (its top 0.1237).
+- **Its states**, by number:
+
+  | State | What | Sequence |
+  |---|---|---|
+  | 2, 4 | stands | 0, at 0.75–1 |
+  | 5 | stands, shifting | 1, at 0.75–1 |
+  | 9 | walks: 0.00194 u/frame² (7 u/s²), 0.0417 u/frame (2.5 u/s) | 6, at 1.1 × its share of its speed, at least 0.77 |
+  | 0xA | runs: 0.00667 u/frame² (24 u/s²), 0.125 u/frame (7.5 u/s) | 7, at 0.9 × the same, at least 0.63 |
+  | 0xB | turns on the spot to its aim | 6, at 6 × its share of its turn |
+  | 0xC | fires as it faces | 2 |
+  | 0xE | aims and fires, below | 2 and 6 |
+  | 0xF | jumps: 0.133 u/frame across, 0.5 up, gravity 0.00833, falls at most 0.667 | 9 |
+  | 0x10 to 0x14 | leaves a dropship on its jets, and lands | 14 to 18 |
+  | 0x15, 0x16, 0x17 | crouches, stays down, stands up | 11, 12, 13 |
+  | 0x18 | throws | 3 |
+  | 0x1B | reels from a hit | 8 |
+  | 0x1C | gone: both halves break into pieces with an explosion | |
+
+- **Its turn** is 0.419 rad/frame (1,440°/s) at most and 0.00349 rad/frame² (720°/s²) as
+  it aims; 1.68 and 0.0140 as it walks and runs.
+- **Aiming** (state 0xE): its top turns to its aim (pvar +0x4A0) by itself while that is
+  within 60° of where its legs last settled. Beyond, its legs step round to it (sequence
+  6, no shots) until within 5°.
+- **Firing:** sequence 2 at half speed, begun again as it passes frame 6, a bolt each time
+  it begins: 24 frames and a blend of 3, so a bolt about every 27.
+- **Its bolt** (`ranger_fire`, 0x3C93E0; class 0x19C5 by `ranger_bolt_spawn`, 0x3AFF80,
+  flown by 0x3AFB88), from its top's point 0:
+  - By its order's share (+0x84) it is aimed, with the order's damage; otherwise it goes up
+    to 0.2 u off on each axis and does none.
+  - It goes at most 25° to either side of the way its top faces.
+  - Its front flies at 0.667 u/frame (40 u/s) for 15 frames, then 1.167 (70 u/s), and is
+    gone at 90, its damage fading over the last 6. It passes its shooter and stops at
+    whatever else it meets, a red streak.
+- **Hits:** `enemy_take_hit`, unless its order guards it (+0x94), with its reaction block
+  at pvar +0xD0: state 0x1B, sequence 8 for every grade, the grades' shares the usual
+  (0.2, 0.75), no launch across and 0.0167 u/frame up. Its model carries no launches. One
+  that kills it sends it to 0x1C at once.
+- **Not read:** its set-up's variants (pvars +0x558, +0x559), its throw's grenade
+  (0x361880), its jets' flames and smoke (0x3CA658, 0x3CAF70), its footsteps' sounds.
 
 ## Classes 6776 and 7303 (0x1A78, 0x1C87), the flocks [code, data, UYA NTSC, 2026-12-07; not traced]
 

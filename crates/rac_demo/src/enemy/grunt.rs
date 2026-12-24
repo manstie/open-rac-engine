@@ -128,6 +128,9 @@ pub struct Grunt {
     /// and firing from it ([`super::trooper`]).
     #[serde(default)]
     pub trooper: Option<super::trooper::Trooper>,
+    /// A ranger, fighting the enemies for the heroes ([`super::ranger`]).
+    #[serde(default)]
+    pub ranger: Option<super::ranger::Ranger>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -660,7 +663,7 @@ pub struct GruntMind {
     /// The stinger's chase angle and bob, drawn as it starts.
     #[serde(default)]
     pub sting: Option<super::stinger::StingMind>,
-    /// The trooper's top half.
+    /// The trooper's top half, or the ranger's.
     #[serde(default)]
     pub top: Option<super::trooper::TopMind>,
     /// The boss's stage, and what it has taken.
@@ -749,6 +752,8 @@ impl GruntMind {
             super::sparker::start(enemy, mind, rules, sparker, rng);
         } else if rules.trooper.is_some() {
             super::trooper::start(enemy, mind, rules, rng);
+        } else if let Some(ranger) = &rules.ranger {
+            super::ranger::start(enemy, mind, rules, ranger, rng);
         }
     }
 
@@ -1077,6 +1082,10 @@ pub fn step(
         let state = mind.state;
         super::trooper::think(enemy, &mut mind, rules, trooper, around, rng, &mut outcome);
         state
+    } else if let Some(ranger) = &rules.ranger {
+        let state = mind.state;
+        super::ranger::think(enemy, &mut mind, rules, ranger, around, rng, &mut outcome);
+        state
     } else if let Some(boss) = &rules.boss {
         let state = mind.state;
         super::boss::think(
@@ -1105,6 +1114,12 @@ pub fn step(
         }
         state
     };
+    // Whatever it fired at a foe is meant for that one, not the heroes.
+    if prey.is_some_and(|prey| prey.foe) {
+        for shot in &mut outcome.shots {
+            shot.turned = Some(around.me);
+        }
+    }
 
     if let Some(flight) = &rules.flight {
         if mind.state == GruntState::React {
@@ -1286,8 +1301,9 @@ fn landed(
 }
 
 /// `enemy_find_target`: the best living prey within its sight of home, by distance plus
-/// distance × the angle off its facing. Infected, it looks for the enemies that aren't;
-/// a duck looks for nothing.
+/// distance × the angle off its facing, a hero's 20 less (`enemy_target_score`). Its prey
+/// is a hero or an ally of theirs; turned, the enemies that aren't; a duck looks for
+/// nothing.
 fn search(
     enemy: &mut EnemyMotion,
     mind: &GruntMind,
@@ -1314,25 +1330,35 @@ fn search(
     if enemy.duck {
         return;
     }
-    if enemy.infected > 0 {
-        enemy.foe = around
-            .enemies
-            .iter()
-            .filter(|other| other.entity != around.me && other.alive && !other.infected)
-            .filter(|other| in_reach(other.position))
-            .map(|other| (score(other.centre()), other.entity))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, entity)| entity);
+    let turned = brain::turned(enemy, around);
+    let foe = around
+        .enemies
+        .iter()
+        .filter(|other| brain::hunts(turned, other, around) && in_reach(other.position))
+        .map(|other| (score(other.centre()), other.entity))
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if turned {
+        enemy.foe = foe.map(|(_, entity)| entity);
         return;
     }
-    enemy.target = around
+    let hero = around
         .heroes
         .iter()
         .filter(|hero| hero.alive && in_reach(hero.position))
         .map(|hero| (score(around.hero_shape.centre(hero.position)), hero.player))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, player)| player);
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match (hero, foe) {
+        (Some((hero, _)), Some((ally, entity))) if ally < hero - HERO_FIRST => {
+            enemy.foe = Some(entity);
+        }
+        (None, Some((_, entity))) => enemy.foe = Some(entity),
+        (hero, _) => enemy.target = hero.map(|(_, player)| player),
+    }
 }
+
+/// How much farther a hero may be than an ally of his and still be the one it goes after
+/// (`enemy_target_score`).
+const HERO_FIRST: f32 = 20.0;
 
 /// The sub-mode's rules: when it starts chasing and when it gives up.
 fn notice(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, prey: bool, rng: &mut SimRng) {

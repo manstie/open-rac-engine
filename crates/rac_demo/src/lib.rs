@@ -573,7 +573,7 @@ pub fn spawn_demo(
     commands.insert_resource(pickup_looks);
     for spawn in enemy_spawns() {
         let def = bestiary.get(spawn.kind);
-        commands.spawn((
+        let mut entity = commands.spawn((
             Name::new(spawn.name),
             DemoEntity,
             enemy_bundle(
@@ -585,6 +585,9 @@ pub fn spawn_demo(
                 spawn.group,
             ),
         ));
+        if def.ally {
+            entity.remove::<enemy::InReach>();
+        }
     }
 
     commands.spawn((

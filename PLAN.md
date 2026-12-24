@@ -78,9 +78,9 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's are done, Florana's thrower, stinger, plant and boss, the Aquatos
-   sewers' five (crawlers, lurker, dropper) and the Crash Site's heavy (0x1C08), sparker
-   (0x1BDC) and trooper (0x1625, on foot and flying); next the rangers (0x1AE6), or
+   (P3.20). Veldin's are done, its allied rangers among them, Florana's thrower, stinger,
+   plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash
+   Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying); next
    another level's (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
@@ -438,8 +438,7 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     traced. Its shot's damage (+0x44, 0) and hover height (+0x398, −1, off) are Veldin's own
     pvars: nothing in its code or its wait to spawn (`spawn_wait`) sets them.
   - Veldin's other classes sorted (`enemies.md`, the classes table): enemies are those that
-    call `enemy_find_target`; 6886 (0x1AE6) seems the rangers and 7693 (0x1E0D) a
-    breakable.
+    call `enemy_find_target`; 6886 (0x1AE6) is the rangers and 7693 (0x1E0D) a breakable.
   - Done: class 6577 (0x19B1), Veldin's gunboat (`enemies.md`, "Class 6577"): a hovering
     craft carrying a gunner and grunts on its points, holding its route's height and
     facing across it and sliding along it toward its target, firing 330-frame sweeps of
@@ -452,8 +451,7 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     takes a dropship (class 0x1A90) from a pool, flies it along its paths, drops a group's
     troops at each stop through their spawner interface, and leaves; it is triggered by a
     flag, a group's or a moby's end, or a gunboat's death. Veldin's first brings two
-    beamers, and none fire. Class 7032 (0x1B78) is the rangers' brains, allies (team 1),
-    not enemies.
+    beamers, and none fire.
   - Done: the dropship itself (class 0x1A90; `enemies.md`, "The dropship"): its update,
     its vehicle description (health 100, two turrets and guns, three drop points on point
     8) and death; the cargo goes through each cargo class's own interface 2 (the beamer's
@@ -463,8 +461,11 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     flocks of shootable, harmless craft (a pod and a fighter) on looped level paths at
     50 u/s, weaving and bobbing, hidden while the camera is in a level area; one hit downs
     one. Their leader moves the group; `area_contains` (0x453210) is the level's area test.
-  - Next step: the rangers (0x1AE6). The dropship's shot (0x3CCE70) waits until a level's
-    dropships fire.
+  - Done: classes 6886 and 7032 (0x1AE6, 0x1B78), Veldin's rangers and their brains
+    (`enemies.md`, "Class 6886" and "Class 7032"): allies (team 1), a pair of legs with a
+    top half of its own (class 0x19C1) that only plays states, driven by a brain that
+    carries out orders from class 0x1B77's mobies. Not traced.
+  - The dropship's shot (0x3CCE70) waits until a level's dropships fire.
   - Florana's enemies (`enemies.md`, "Florana's enemies"; addresses in
     `re/SCUS-97353/symbols-florana.toml`, as its level code sits elsewhere than Veldin's):
     classes 0x16AD (53), 0x16CB (2), 0x16FA (4) and 0x19DB (47) call its
@@ -547,7 +548,9 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     fallback. The kit takes the models' now; a flinch gets no reaction from any kind, drift
     eases to 1 u/s, not 2, and a landed body brakes. Not read: the record's byte +0x01, and
     class 0x1F02's (the beamer's model).
-  - Next step: the rangers (0x1AE6), or another level's enemies.
+  - Next step: another level's enemies. The savestates kept cover Veldin, Florana, the
+    sewers, Phoenix and the Crash Site, so it starts with a warp to a new level on a
+    private instance and a savestate there (`docs/re-setup.md`).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1185,6 +1188,20 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     his cutscenes and lines, health bar, looking at the hero, what
     sets his sights (stand-in: the thrower's), the two classes that hurt him less, his
     group's alert, the blade's trail, sounds.
+  - Done: classes 6886 and 7032, Veldin's rangers, the heroes' allies (`EnemyKind::Ranger`
+    and `RangerCover`, `grunt.ranger`, `enemy/ranger.rs`): they fight what comes near their
+    post and walk back to it, two running at their prey and one firing from cover, south of
+    the sparkers. The kit has sides for them (`EnemyDef::ally`): enemies hunt allies as
+    well as heroes, preferring heroes, and the heroes' weapons pass allies by
+    (`enemy::InReach`). Tests: `rac_demo/tests/ranger.rs`; the disc points test checks
+    their waist and muzzle. Seen on Xvfb with them and a sparker moved near the start for
+    one run: two run at it and fire, the third crouches; the bolts' streaks, hits and the
+    walk back weren't caught.
+  - Infected heavies' and troopers' shots passed through their foes and hurt heroes, as
+    each kind had to mark its own; `grunt::step` marks every shot fired at a foe now.
+  - Not done for the rangers: orders but the one (class 0x1B77's), a bolt's change of speed
+    (40 then 70 u/s; the kit's stay at 40), the throw, the jump, arriving by dropship, their
+    explosion, sounds.
   - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
     its prey (goal 1), its teleports, only one of a group firing at a time, holding fire
     behind another, stray shots, level areas (stand-in sights), its explosion, sounds.
@@ -1479,6 +1496,9 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Done: the trooper's two models (0x1625, and its top 0x1610 on its point 0,
     `enemy_models.rs`'s `TOPS`), 1.25× their classes' scale. Seen on Xvfb: a blue-armoured
     rifleman with a jetpack.
+  - Done: the rangers' model (0x1AE6, and its top 0x19C1 on its point 0) from Veldin's
+    core. Seen on Xvfb: a round green armoured body on thin legs, a gun for a right arm and
+    an aerial.
   - Done: the boss's model and his blade's (0x16CB and 0x1743) from Florana's core, the
     blade in his hand and in flight as the thrower's is. Seen on Xvfb: a big green-skinned
     pirate with a curved blade.

@@ -326,6 +326,7 @@ mod tests {
             height: 1.3,
             alive: true,
             infected: entity == shooter,
+            ally: false,
             waiting: None,
             group: None,
             crowds: true,

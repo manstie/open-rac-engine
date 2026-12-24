@@ -163,7 +163,7 @@ pub struct TopMind {
 }
 
 impl TopMind {
-    fn new(sequence: u8) -> Self {
+    pub(super) fn new(sequence: u8) -> Self {
         Self {
             sequence,
             ticks: 0,
@@ -180,7 +180,7 @@ impl TopMind {
         }
     }
 
-    fn play(&mut self, sequence: u8, blend: u32) {
+    pub(super) fn play(&mut self, sequence: u8, blend: u32) {
         self.sequence = sequence;
         self.ticks = 0;
         self.part = 0.0;
@@ -189,19 +189,20 @@ impl TopMind {
         self.plays += 1;
     }
 
-    fn length(&self, trooper: &Trooper) -> u32 {
-        match trooper.top_ticks.get(usize::from(self.sequence)) {
+    fn length(&self, lengths: &[u32; MAX_SEQUENCES]) -> u32 {
+        match lengths.get(usize::from(self.sequence)) {
             Some(&ticks) if ticks != 0 => ticks,
             _ => 60,
         }
     }
 
     /// Whether its sequence ends with this tick, as [`grunt::sequence_ends`].
-    fn ends(&self, trooper: &Trooper) -> bool {
-        self.blend_left == 0 && self.ticks + (self.part + self.rate) as u32 >= self.length(trooper)
+    fn ends(&self, lengths: &[u32; MAX_SEQUENCES]) -> bool {
+        self.blend_left == 0 && self.ticks + (self.part + self.rate) as u32 >= self.length(lengths)
     }
 
-    fn tick(&mut self, trooper: &Trooper) {
+    /// Moves its sequence on a tick, by its class's sequences' `lengths`.
+    pub(super) fn tick(&mut self, lengths: &[u32; MAX_SEQUENCES]) {
         if self.blend_left > 0 {
             self.blend_left -= 1;
             return;
@@ -210,7 +211,7 @@ impl TopMind {
         let whole = self.part as u32;
         self.part -= whole as f32;
         self.ticks += whole;
-        if self.ticks >= self.length(trooper) {
+        if self.ticks >= self.length(lengths) {
             self.ticks = 0;
         }
     }
@@ -280,7 +281,7 @@ pub(super) fn think(
     its.act(outcome);
     let prey = Vec3::from_array(its.mind.last_seen);
     top.turn(trooper, enemy, prey);
-    top.tick(trooper);
+    top.tick(&trooper.top_ticks);
     top.was = enemy.position.to_array();
     mind.top = Some(top);
 }
@@ -299,7 +300,7 @@ struct Its<'a, 'w> {
 impl Its<'_, '_> {
     fn act(&mut self, outcome: &mut Outcome) {
         let ended = grunt::sequence_ends(self.mind, self.rules) && self.mind.state_ticks > 0;
-        let top_ended = self.top.ends(self.trooper) && self.mind.state_ticks > 0;
+        let top_ended = self.top.ends(&self.trooper.top_ticks) && self.mind.state_ticks > 0;
         // A flyer's legs stay in one sequence, so its top's times what it does.
         let over = if self.flies() { top_ended } else { ended };
         let sees = brain::prey(self.enemy, self.around).is_some();

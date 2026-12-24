@@ -2368,6 +2368,241 @@
         respawn_ticks: 900, // the demo's
         drops: (bolts: (6, 10), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
+    ranger: (
+        // Class 0x1AE6 (6886), the rangers, the heroes' soldiers, update 0x3C7618, with its
+        // top half, class 0x19C1, and what drives it, class 0x1B78 (0x3320A0); its numbers on
+        // Veldin (pvars).
+        radius: 0.5, // [placeholder: from its model's size]
+        height: 2.2,
+        hitpoints: 30.0, // pvar +0x30
+        ally: true,
+        kill_xp: 0,
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 2.5, run_speed: 7.5, accel: 24.0, turn_degrees_per_second: 1440.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Its orders' commonest (class 0x1B77's pvars +0x54 and +0x5C), round itself in
+            // the game or in a level area, 10 u above or below [stand-in: round its post].
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8, // its brain looks every frame
+            notice_ticks: (0, 0),
+            give_up_one_in: 1, // unused
+            alerted_ticks: (0, 0), // unused
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 7.0, speed: 2.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+                body_turn_accel_degrees: 2880.0,
+                body_turn_degrees: 5760.0,
+            ),
+            // Running (state 0xA): 0.00667 u/frame², 0.125 u/frame, 0.0140 rad/frame², 1.68
+            // rad/frame; facing within 90° (+0x1A0).
+            chase: (accel: 24.0, speed: 7.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+            swing: ( // unused: it has none
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block (pvar +0xD0): no launch across, 0.0167 u/frame up, 0.00694
+            // and 0.00972 u/frame²; its model has no launches of its own.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+            ),
+            ranger: Some((
+                // Its brain's state 7.
+                near: 5.0,
+                far: 7.0,
+                keen_ticks: (300, 480),
+                // State 9: 0.00194 u/frame², 0.0417 u/frame.
+                walk: (accel: 7.0, speed: 2.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+                run_rate: 0.9,
+                walk_rate: 1.1,
+                least_share: 0.7,
+                stand_one_in: 15,
+                stand_rate: (0.75, 1.0),
+                // State 0xE: sequence 2 at 0.5, begun again at its frame 6.
+                fire: 2,
+                fire_rate: 0.5,
+                fire_ticks: 12,
+                fire_blend: 3, // pvar +0x47C as it fires
+                twist_degrees: 60.0,
+                settled_degrees: 5.0,
+                turn_accel_degrees: 720.0,
+                turn_degrees: 1440.0,
+                // Its top's spring (`0x44B5C8`: gain 0.03, damping 0.3) as an ease, the one
+                // over the other.
+                top_ease: 0.1,
+                aimed_share: 1.0, // class 0x1B77's +0x84, 1 in 89 of Veldin's 122
+                stray: 0.2,
+                spread_degrees: 25.0,
+                // Its points as sequence 2 begins [disc: its models].
+                waist: (ahead: 0.07, across: 0.23, height: 1.37),
+                muzzle: (ahead: 1.24, across: -0.76, height: 0.13),
+                // Class 0x19C5 (`0x3AFF80`): its front at 0.667 u/frame for 15 frames, then
+                // 1.167 [the kit's keeps to the first], gone at 90; 1 damage (+0x80).
+                shot: (speed: 40.0, radius: 0.2, life_ticks: 90, hit: (damage: 1, knockback: 0.0, lift: 0.0)),
+                top_ticks: [60, 180, 20, 80, 80, 80, 60, 40, 60, 60, 280, 20, 60, 22, 28, 28, 40, 28, 30, 122, 4],
+            )),
+            size: (1.0, 1.0),
+            // 0 standing, 1 shifting, 2 firing, 6 walking, 7 running, 8 a hit, 11 crouching,
+            // 12 crouched, 13 standing up; 3 a throw, 9 a jump, 14 to 18 its jets, unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 6,
+                run: 7,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (8, 8), // it breaks up at once (state 0x1C)
+                taunt: 0, // unused
+                hit: 8,
+                swing: 0, // unused
+                ticks: [60, 180, 20, 80, 80, 80, 62, 38, 60, 60, 280, 20, 60, 22, 28, 28, 40, 28, 30, 122, 4],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 30, // it breaks up at once [stand-in]
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (0, 0), bolt_value: 0, nanotech_chance: 0.0, nanotech: 0),
+    ),
+    ranger_cover: (
+        // The ranger above under another order, keeping his place and firing from cover (class
+        // 0x1B78's state 0xB).
+        radius: 0.5, // [placeholder: from its model's size]
+        height: 2.2,
+        hitpoints: 30.0, // pvar +0x30
+        ally: true,
+        kill_xp: 0,
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 2.5, run_speed: 7.5, accel: 24.0, turn_degrees_per_second: 1440.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Its orders' commonest (class 0x1B77's pvars +0x54 and +0x5C), round itself in
+            // the game or in a level area, 10 u above or below [stand-in: round its post].
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8, // its brain looks every frame
+            notice_ticks: (0, 0),
+            give_up_one_in: 1, // unused
+            alerted_ticks: (0, 0), // unused
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 7.0, speed: 2.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+                body_turn_accel_degrees: 2880.0,
+                body_turn_degrees: 5760.0,
+            ),
+            // Running (state 0xA): 0.00667 u/frame², 0.125 u/frame, 0.0140 rad/frame², 1.68
+            // rad/frame; facing within 90° (+0x1A0).
+            chase: (accel: 24.0, speed: 7.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+            swing: ( // unused: it has none
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block (pvar +0xD0): no launch across, 0.0167 u/frame up, 0.00694
+            // and 0.00972 u/frame²; its model has no launches of its own.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+            ),
+            ranger: Some((
+                // Its brain's state 7.
+                near: 5.0,
+                far: 7.0,
+                keen_ticks: (300, 480),
+                // State 9: 0.00194 u/frame², 0.0417 u/frame.
+                walk: (accel: 7.0, speed: 2.5, turn_accel_degrees: 2880.0, turn_degrees: 5760.0, facing_degrees: 90.0, arrive: 0.0),
+                run_rate: 0.9,
+                walk_rate: 1.1,
+                least_share: 0.7,
+                stand_one_in: 15,
+                stand_rate: (0.75, 1.0),
+                // State 0xE: sequence 2 at 0.5, begun again at its frame 6.
+                fire: 2,
+                fire_rate: 0.5,
+                fire_ticks: 12,
+                fire_blend: 3, // pvar +0x47C as it fires
+                twist_degrees: 60.0,
+                settled_degrees: 5.0,
+                turn_accel_degrees: 720.0,
+                turn_degrees: 1440.0,
+                // Its top's spring (`0x44B5C8`: gain 0.03, damping 0.3) as an ease, the one
+                // over the other.
+                top_ease: 0.1,
+                aimed_share: 1.0, // class 0x1B77's +0x84, 1 in 89 of Veldin's 122
+                stray: 0.2,
+                spread_degrees: 25.0,
+                // Its points as sequence 2 begins [disc: its models].
+                waist: (ahead: 0.07, across: 0.23, height: 1.37),
+                muzzle: (ahead: 1.24, across: -0.76, height: 0.13),
+                // Class 0x19C5 (`0x3AFF80`): its front at 0.667 u/frame for 15 frames, then
+                // 1.167 [the kit's keeps to the first], gone at 90; 1 damage (+0x80).
+                shot: (speed: 40.0, radius: 0.2, life_ticks: 90, hit: (damage: 1, knockback: 0.0, lift: 0.0)),
+                // Down 120–240 frames, up and firing 60–150.
+                cover: Some((
+                    crouch: 11,
+                    crouched: 12,
+                    rise: 13,
+                    down_ticks: (120, 240),
+                    fire_ticks: (60, 150),
+                )),
+                top_ticks: [60, 180, 20, 80, 80, 80, 60, 40, 60, 60, 280, 20, 60, 22, 28, 28, 40, 28, 30, 122, 4],
+            )),
+            size: (1.0, 1.0),
+            // 0 standing, 1 shifting, 2 firing, 6 walking, 7 running, 8 a hit, 11 crouching,
+            // 12 crouched, 13 standing up; 3 a throw, 9 a jump, 14 to 18 its jets, unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 6,
+                run: 7,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (8, 8), // it breaks up at once (state 0x1C)
+                taunt: 0, // unused
+                hit: 8,
+                swing: 0, // unused
+                ticks: [60, 180, 20, 80, 80, 80, 62, 38, 60, 60, 280, 20, 60, 22, 28, 28, 40, 28, 30, 122, 4],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 30, // it breaks up at once [stand-in]
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (0, 0), bolt_value: 0, nanotech_chance: 0.0, nanotech: 0),
+    ),
     boss: (
         // Class 0x16CB (5835), Florana's boss, update 0x34BB78, its numbers on Florana: about
         // 3.2 u tall at its class's scale (0.2917).
