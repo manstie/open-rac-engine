@@ -79,6 +79,9 @@ pub enum EnemyKind {
     /// UYA's class 5835, Florana's boss: cutting up close, dodging the wrench, throwing its
     /// blade and calling its two waves from its perch ([`super::boss`]).
     Boss,
+    /// UYA's class 5861: the gunner's big kin, walking a burst up along the ground before
+    /// its volley, and swiping at what comes close ([`super::bruiser`]).
+    Bruiser,
 }
 
 /// Every archetype's definition.
@@ -113,6 +116,7 @@ pub struct Bestiary {
     pub ranger: EnemyDef,
     pub ranger_cover: EnemyDef,
     pub boss: EnemyDef,
+    pub bruiser: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -152,6 +156,7 @@ impl Bestiary {
             EnemyKind::Ranger => &self.ranger,
             EnemyKind::RangerCover => &self.ranger_cover,
             EnemyKind::Boss => &self.boss,
+            EnemyKind::Bruiser => &self.bruiser,
             EnemyKind::Dropper => &self.dropper,
         }
     }
@@ -199,6 +204,14 @@ impl EnemyDef {
     pub fn boss(&self) -> Option<&super::boss::Boss> {
         match &self.attack {
             Attack::Grunt(grunt) => grunt.boss.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Its numbers as a bruiser, if it is one.
+    pub fn bruiser(&self) -> Option<&super::bruiser::Bruiser> {
+        match &self.attack {
+            Attack::Grunt(grunt) => grunt.bruiser.as_ref(),
             _ => None,
         }
     }

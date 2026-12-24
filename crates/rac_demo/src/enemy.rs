@@ -17,6 +17,7 @@
 
 pub mod boss;
 pub mod brain;
+pub mod bruiser;
 pub mod crawler;
 pub mod def;
 pub mod dropship;

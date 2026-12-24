@@ -1164,6 +1164,10 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             0.0,
             Vec::new(),
         ),
+        // South, between the rangers and the boss, two of Marcadia's bruisers, near enough to
+        // each other to take turns firing.
+        uya("bruiser 1", EnemyKind::Bruiser, at(26.0, -110.0), 0.0, 6.0),
+        uya("bruiser 2", EnemyKind::Bruiser, at(33.0, -112.0), 0.0, 6.0),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.

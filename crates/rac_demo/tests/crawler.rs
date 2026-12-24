@@ -196,6 +196,7 @@ fn tumbling_into_another_enemy_it_bursts_there_and_hurts_it() {
         waiting: None,
         group: None,
         crowds: true,
+        volleying: None,
     }];
     brain::struck(&mut enemy, &def, 0, 1.0, Vec3::new(-8.0, 2.0, 0.0));
     brain::killed(&mut enemy, &def);

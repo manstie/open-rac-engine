@@ -431,6 +431,7 @@ pub(crate) fn dress(
             | EnemyKind::Dropper => &looks.charger,
             EnemyKind::Shooter
             | EnemyKind::Gunner
+            | EnemyKind::Bruiser
             | EnemyKind::Heavy
             | EnemyKind::Trooper
             | EnemyKind::TrooperFlying

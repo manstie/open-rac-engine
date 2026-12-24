@@ -19,7 +19,7 @@ use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
-/// Florana 2, the Crash Site 17, the Aquatos sewers 28), and the class whose model it
+/// Florana 2, Marcadia 4, the Crash Site 17, the Aquatos sewers 28), and the class whose model it
 /// wears (`docs/research/enemies.md`): the beamer, class 0x18A2, wears 0x1F02's, as
 /// Veldin's variant does (`moby_set_class`).
 pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
@@ -48,15 +48,18 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Boss, 2, 0x16CB),
     (EnemyKind::Ranger, 1, 0x1AE6),
     (EnemyKind::RangerCover, 1, 0x1AE6),
+    (EnemyKind::Bruiser, 4, 0x16E5),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
 /// throws it (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`; Florana's
-/// thrower's blade, 0x175C on its point 0, `thrower_init`, and its boss's, 0x1743).
+/// thrower's blade, 0x175C on its point 0, `thrower_init`, and its boss's, 0x1743;
+/// Marcadia's bruiser's gun, 0x194E on its point 0, `bruiser_init`).
 const HELD: &[(EnemyKind, usize, u32, bool)] = &[
     (EnemyKind::Gunner, 1, 0x1AA2, false),
     (EnemyKind::Thrower, 0, 0x175C, true),
     (EnemyKind::Boss, 0, 0x1743, true),
+    (EnemyKind::Bruiser, 0, 0x194E, false),
 ];
 
 /// Who rides a kind, on which of its model's points, looping which sequence: Veldin's
@@ -693,6 +696,39 @@ mod tests {
             let at = at_frame(&through(&crash, &mut assets, class, 0, sequence), 0.0);
             let kit = Vec3::new(kit.ahead, kit.across, kit.height);
             check(&format!("the trooper's {what}"), at.translation, kit, 0.05);
+        }
+
+        // Marcadia's bruiser: its gun, held on its point 0, as each shot leaves it, and that
+        // and its hand through its swipe.
+        let marcadia = Core::read_uya(&mut disc, 4).expect("Marcadia");
+        let model = marcadia.moby_class(0x194E).expect("the gun");
+        let gun = Transform::from_matrix(binds(&model)[model.points[0].expect("its muzzle")]);
+        let bruiser = rules(EnemyKind::Bruiser).bruiser.expect("a bruiser");
+        let mut hand = |sequence, ticks: u32| {
+            through(&marcadia, &mut assets, 0x16E5, 0, sequence)[ticks as usize].1
+        };
+        let point = |at: &Point| Vec3::new(at.ahead, at.across, at.height);
+        let strays = bruiser.strays.iter().map(|stray| (5, &stray.gun));
+        let volley = bruiser.shots.iter().map(|gun| (6, gun));
+        for (sequence, kit) in strays.chain(volley) {
+            let held = hand(sequence, kit.ticks) * gun;
+            let what = format!("the bruiser's muzzle in {sequence} at {}", kit.ticks);
+            check(&what, held.translation, point(&kit.muzzle), 0.05);
+            let way = ahead_right_up(held.forward().as_vec3());
+            let (right, up) = (kit.right_degrees.to_radians(), kit.up_degrees.to_radians());
+            let kit = Vec3::new(right.cos() * up.cos(), right.sin() * up.cos(), up.sin());
+            let off = way.angle_between(kit).to_degrees();
+            assert!(off < 1.5, "{what} points {off}° off");
+        }
+        for kit in &bruiser.swipe {
+            let at = hand(22, kit.ticks);
+            check("the bruiser's hand", at.translation, point(&kit.hand), 0.05);
+            check(
+                "the bruiser's swiping gun",
+                (at * gun).translation,
+                point(&kit.gun),
+                0.05,
+            );
         }
     }
 }

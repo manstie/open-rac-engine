@@ -1,0 +1,298 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in Marcadia's
+# image. Format: re/README.md. Found 2026-12-24 by static analysis in Ghidra (project
+# `uya-marcadia`) of `uyantsc-marcadia-play.p2s` (docs/re-setup.md), for its enemies
+# (PLAN.md RE.11; docs/research/enemies.md, "Marcadia's enemies").
+
+release = "SCUS-97353"
+image = "Marcadia (level 4), warped to from Veldin; uyantsc-marcadia-play.p2s (2026-12-24)"
+notes = """
+Marcadia's level overlay puts its code, and the shared enemy functions with it, at other
+addresses than the other levels', so these hold only in Marcadia's image.
+"""
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x00463130
+kind = "function"
+confidence = "medium"
+note = "This build's copy of Veldin's, matched by its code: every enemy class's update reaches it."
+
+[[symbol]]
+name = "enemy_take_hit"
+address = 0x0045F458
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x004513D8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_anim_blend"
+address = 0x00451098
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_set_params"
+address = 0x00468218
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "states_run"
+address = 0x004BD2B0
+kind = "function"
+confidence = "medium"
+note = "Runs a moby's sub-mode's and then its state's rules from two tables (a struct of counts and tables), again up to a count while they ask for it; 0 once one ends it."
+
+[[symbol]]
+name = "group_set_flag"
+address = 0x00451EC8
+kind = "function"
+confidence = "medium"
+note = "Sets +0xBC on every moby of a group: 1 while one of the bruisers fires, so that the others hold."
+
+[[symbol]]
+name = "bruiser_update"
+address = 0x0035FD70
+kind = "function"
+confidence = "high"
+note = "Class 0x16E5's update: its first frame's set-up, hiding in cutscenes, its model swaps by level, then its pre-update, its states (table 0x1DD818) and its post-update."
+
+[[symbol]]
+name = "bruiser_init"
+address = 0x003601F8
+kind = "function"
+confidence = "high"
+note = "Its set-up: post, reaction block, walker, its gun (class 0x194E) and its first state."
+
+[[symbol]]
+name = "bruiser_fire"
+address = 0x00360940
+kind = "function"
+confidence = "high"
+note = "A shot of a volley (index, count): from its gun toward its target, blended toward the gun's way by index over count, at 22 u/s."
+
+[[symbol]]
+name = "bruiser_lean_step"
+address = 0x00360BC8
+kind = "function"
+confidence = "medium"
+note = "Steps 2 u to a side of its post, facing at most 65 degrees round to its target."
+
+[[symbol]]
+name = "bruiser_must_lean"
+address = 0x00360D18
+kind = "function"
+confidence = "medium"
+note = "True when it leans out of cover (+0x308) and its target is within 65 degrees of behind its post's way."
+
+[[symbol]]
+name = "bruiser_pre_update"
+address = 0x00360DF0
+kind = "function"
+confidence = "high"
+note = "Its gun held on its point 0, hits, health, group alert and the target search every 8th frame."
+
+[[symbol]]
+name = "bruiser_on_death"
+address = 0x00361560
+kind = "function"
+confidence = "high"
+note = "Counts for levels 4, 12 and 18, frees its gun, pays."
+
+[[symbol]]
+name = "bruiser_post_update"
+address = 0x003616E8
+kind = "function"
+confidence = "medium"
+note = "Its timers and its frames in its state."
+
+[[symbol]]
+name = "bruiser_alert_group"
+address = 0x003617C0
+kind = "function"
+confidence = "high"
+note = "Each moby of its group: its own class +0x2F8, 0x16BD +0x2E8, 0x1B39 +0x3E4."
+
+[[symbol]]
+name = "bruiser_sub_calm"
+address = 0x00361F10
+kind = "function"
+confidence = "high"
+note = "Sub-mode 1."
+
+[[symbol]]
+name = "bruiser_sub_alerted"
+address = 0x00362338
+kind = "function"
+confidence = "high"
+note = "Sub-mode 2."
+
+[[symbol]]
+name = "bruiser_sub_fighting"
+address = 0x003624D0
+kind = "function"
+confidence = "high"
+note = "Sub-mode 3."
+
+[[symbol]]
+name = "bruiser_sub_area"
+address = 0x00362198
+kind = "function"
+confidence = "medium"
+note = "Sub-mode 4: fighting from a second area's points."
+
+[[symbol]]
+name = "bruiser_sub_reacting"
+address = 0x00362688
+kind = "function"
+confidence = "high"
+note = "Sub-mode 5."
+
+[[symbol]]
+name = "bruiser_sub_guarding"
+address = 0x00362920
+kind = "function"
+confidence = "medium"
+note = "Sub-mode 6."
+
+[[symbol]]
+name = "bruiser_to_post"
+address = 0x00363210
+kind = "function"
+confidence = "high"
+note = "State 0xA, and the jump down from it."
+
+[[symbol]]
+name = "bruiser_chase"
+address = 0x00363900
+kind = "function"
+confidence = "high"
+note = "State 0xB."
+
+[[symbol]]
+name = "bruiser_aim"
+address = 0x00363C50
+kind = "function"
+confidence = "high"
+note = "State 0xD."
+
+[[symbol]]
+name = "bruiser_ready"
+address = 0x00363DD8
+kind = "function"
+confidence = "high"
+note = "State 0xE: the shots along the ground, and its turn to fire."
+
+[[symbol]]
+name = "bruiser_swipe"
+address = 0x003641D0
+kind = "function"
+confidence = "high"
+note = "State 0x10."
+
+[[symbol]]
+name = "bruiser_volley"
+address = 0x00364350
+kind = "function"
+confidence = "high"
+note = "State 0xF: four shots."
+
+[[symbol]]
+name = "bruiser_rest"
+address = 0x003644F0
+kind = "function"
+confidence = "high"
+note = "State 0x11."
+
+[[symbol]]
+name = "bruiser_shot_update"
+address = 0x003BE3F8
+kind = "function"
+confidence = "high"
+note = "Class 0x198F's update: flies, stops at what it meets, gone after 240 frames."
+
+[[symbol]]
+name = "bruiser_shot_spawn"
+address = 0x003BE768
+kind = "function"
+confidence = "high"
+note = "Makes a shot of class 0x198F (damage, shooter, velocity, from, flags)."
+
+[[symbol]]
+name = "bruiser_shot_speed"
+address = 0x001DD724
+kind = "data"
+confidence = "high"
+note = "22 u/s, over 60 a frame."
+
+[[symbol]]
+name = "trench_ranger_update"
+address = 0x003CB450
+kind = "function"
+confidence = "high"
+note = "Class 0x1A92's update: allied rangers firing over cover."
+
+[[symbol]]
+name = "trench_ranger_pre_update"
+address = 0x003CC2B0
+kind = "function"
+confidence = "high"
+note = "First frame's set-up, hits, its top half, the two level areas, its target."
+
+[[symbol]]
+name = "trench_ranger_init"
+address = 0x003CC4D8
+kind = "function"
+confidence = "high"
+note = "Its set-up; spawns its top half (class 0x19C1)."
+
+[[symbol]]
+name = "trench_ranger_remove"
+address = 0x003CC738
+kind = "function"
+confidence = "high"
+note = "Removes it and its top half."
+
+[[symbol]]
+name = "trench_ranger_play"
+address = 0x003CC8F0
+kind = "function"
+confidence = "high"
+note = "Plays a sequence on it and its top half."
+
+[[symbol]]
+name = "trench_ranger_fall"
+address = 0x003CD0D8
+kind = "function"
+confidence = "high"
+note = "A frame of its fall, steering for its place on a ring round its home."
+
+[[symbol]]
+name = "trench_ranger_jets"
+address = 0x003CD430
+kind = "function"
+confidence = "medium"
+note = "Draws its jets' flames as it comes down."
+
+[[symbol]]
+name = "trench_ranger_come_down"
+address = 0x003CDE10
+kind = "function"
+confidence = "high"
+note = "Starts it coming down (state 13)."
+
+[[symbol]]
+name = "trench_ranger_place"
+address = 0x003CDF30
+kind = "function"
+confidence = "medium"
+note = "Takes its ranges and home from a placer's message."

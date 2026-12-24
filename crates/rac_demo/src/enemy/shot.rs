@@ -330,6 +330,7 @@ mod tests {
             waiting: None,
             group: None,
             crowds: true,
+            volleying: None,
         };
         let enemies = [body(shooter, 0.0), body(foe, -6.0)];
         let hero = HeroView {

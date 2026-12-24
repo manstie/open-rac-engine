@@ -274,6 +274,8 @@ pub struct EnemyView {
     pub group: Option<u8>,
     /// It and the others push each other apart; a dropship flies clear of the crowd.
     pub crowds: bool,
+    /// Of a kind that takes turns to fire (the bruiser): whether it is firing.
+    pub volleying: Option<bool>,
 }
 
 impl EnemyView {
@@ -292,6 +294,10 @@ impl EnemyView {
                 .filter(|_| enemy.state == EnemyState::Waiting && def.dropship().is_none()),
             group: enemy.group,
             crowds: def.dropship().is_none(),
+            volleying: def.bruiser().map(|_| {
+                let mind = enemy.grunt.as_ref();
+                mind.is_some_and(|mind| mind.state == super::grunt::GruntState::Fire)
+            }),
         }
     }
 

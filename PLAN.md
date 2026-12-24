@@ -79,9 +79,9 @@ plugins for game mash-ups, with a demo app around it.
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's are done, its allied rangers among them, Florana's thrower, stinger,
-   plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash
-   Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying); next
-   another level's (RE.11).
+   plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper), the Crash
+   Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying) and
+   Marcadia's bruiser (0x16E5); next another level's, class 0x16CA first (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -548,9 +548,23 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     fallback. The kit takes the models' now; a flinch gets no reaction from any kind, drift
     eases to 1 u/s, not 2, and a landed body brakes. Not read: the record's byte +0x01, and
     class 0x1F02's (the beamer's model).
-  - Next step: another level's enemies. The savestates kept cover Veldin, Florana, the
-    sewers, Phoenix and the Crash Site, so it starts with a warp to a new level on a
-    private instance and a savestate there (`docs/re-setup.md`).
+  - Marcadia's enemies (`enemies.md`, "Marcadia's enemies"; addresses in
+    `re/SCUS-97353/symbols-marcadia.toml`): beside Veldin's kinds, two of its own.
+  - Done: class 5861 (0x16E5), the bruiser (`enemies.md`, "Class 5861"), the most placed of
+    all (301 on nine levels): it closes to 15 u, walks four shots along the ground at its
+    prey, fires four at it while its mates wait their turn, raises its gun and roars, and
+    swipes within 2.5 u. Its numbers, and its gun's and swipe's points on the model. Not
+    read: its eight pieces (class 0x1BAF), walking on walls, state 0x1D. Not traced.
+  - Done: class 6802 (0x1A92), the trench rangers (`enemies.md`, "Class 6802"): eight
+    allies firing over cover, their shots harmless and their health refilled as placed.
+    Not read: class 0x19E1, which holds them back. Not traced.
+  - PCSX2 started by `boot.sh` or `replay.sh` opened on the owner's Wayland desktop; both
+    unset `WAYLAND_DISPLAY` now (not run since).
+  - Next step: the most-placed classes not read yet, 0x16CA first (97 on level 14, 22 on
+    22), then 0x1B39 (levels 13, 16, 18, 22, 26) and 0x1B6C (64 on level 11). Each needs a
+    savestate on a level that has it (`tools/pine-probe/warp.sh`), imported into Ghidra as
+    Marcadia's was; check first that its update reaches `enemy_find_target`, as the count
+    alone also finds scenery (0x1BAE, breakable cover).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1202,6 +1216,17 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done for the rangers: orders but the one (class 0x1B77's), a bolt's change of speed
     (40 then 70 u/s; the kit's stay at 40), the throw, the jump, arriving by dropship, their
     explosion, sounds.
+  - Done: class 5861, Marcadia's bruiser (`EnemyKind::Bruiser`, `grunt.bruiser`,
+    `enemy/bruiser.rs`): running up, stray shots along the ground and then four at its prey,
+    one of a pair firing at a time (`EnemyView::volleying`), a taunt, and a swipe for near
+    prey. Two wander in the south. Tests: `rac_demo/tests/bruiser.rs`; the disc points test
+    checks its gun and its swipe. Seen on Xvfb with both moved near the start for one run:
+    they aim, fire by turns, knock the hero down and roar; the swipe wasn't in that run.
+  - Not done for the bruiser: its paths and way in, places to fight from and leaning out of
+    cover, jumping down, walking on walls, its group's alert (its group is any bruiser
+    within 20 u, stand-in), the other levels' models, its shots' look, sounds.
+  - Not built: Marcadia's trench rangers (class 6802), eight allies the kit's `RangerCover`
+    comes close to.
   - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
     its prey (goal 1), its teleports, only one of a group firing at a time, holding fire
     behind another, stray shots, level areas (stand-in sights), its explosion, sounds.
@@ -1472,6 +1497,8 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     discs. Seen on Xvfb. And class 6836's (class 0x1AB4), the same way.
   - Done: class 6306's model as Veldin's variant wears it (class 0x1F02, `moby_set_class`),
     the same from both discs. Seen on Xvfb.
+  - Done: class 5861's model and its gun's (0x16E5, 0x194E) from Marcadia's core (level 4).
+    Seen on Xvfb: a purple and green biped, its eyes on stalks, its gun in its hand.
   - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level
     2, read for its enemies only: `UYA_ENEMY_CLASSES` gives each class's level), the same
     from both discs; the blade in its hand on point 0 (joint 56), hidden while it flies,

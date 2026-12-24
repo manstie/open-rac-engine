@@ -2805,4 +2805,131 @@
         respawn_ticks: 3600, // the demo's
         drops: (bolts: (20, 30), bolt_value: 25, nanotech_chance: 1.0, nanotech: 4), // [placeholder]
     ),
+    bruiser: (
+        // Class 0x16E5 (5861), update 0x35FD70 in Marcadia's image; its numbers there (pvars).
+        // Its mesh is 3.08 u tall with its eyes at its class's scale (0.333).
+        radius: 0.9,
+        height: 2.6,
+        hitpoints: 7.0, // pvar +0x30
+        kill_xp: 60, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 2.0, run_speed: 6.0, accel: 16.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            calm_sight: 16.0, // pvar +0x2E4
+            sight: 32.0, // +0x2EC
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 40),
+            give_up_one_in: 1, // at once
+            alerted_ticks: (580, 600),
+            hit_alert_ticks: (580, 600),
+            wander: (
+                near: 2.0,
+                far: 6.0,
+                arrived: 0.75,
+                ticks: (300, 530),
+                // walker_set_params(0.00167, 0.0333, 0.00698, 0.209)
+                walker: (accel: 6.0, speed: 2.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                // angle_approach(0.00126, 0.0291)
+                body_turn_accel_degrees: 260.0,
+                body_turn_degrees: 100.0,
+            ),
+            // walker_set_params(0.00444, 0.1, 0.00698, 0.209)
+            chase: (accel: 16.0, speed: 6.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // The swipe, state 0x10: frames 14 to 19 of sequence 0x16's 32 in 68 ticks.
+            swing: (
+                range: 0.0, // unused: from its wait, within `close`
+                face_degrees: 0.0,
+                hit_ticks: (28, 38),
+                radius: 0.5,
+                ahead: 0.0, // unused: `swipe`
+                height: 0.0,
+                hit: (damage: 3, knockback: 7.0, lift: 3.0), // pvar +0x45; the push, 1 [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            bruiser: Some((
+                range: 15.0,
+                face_degrees: 10.0,
+                aim: 4,
+                ready: 5,
+                // Frames 3, 7, 11 and 15, dropped by 0.2, 0.15, 0.1 and 0.05 u a frame.
+                // Its gun is on its point 0, its muzzle the gun's own [disc: their models].
+                strays: (
+                    (gun: (ticks: 6, muzzle: (ahead: 2.5, across: 0.6, height: 1.15), right_degrees: 1.0, up_degrees: 0.0), drop: 12.0),
+                    (gun: (ticks: 14, muzzle: (ahead: 2.49, across: 0.61, height: 1.2), right_degrees: 1.7, up_degrees: 2.0), drop: 9.0),
+                    (gun: (ticks: 22, muzzle: (ahead: 2.47, across: 0.63, height: 1.17), right_degrees: 2.0, up_degrees: 1.7), drop: 6.0),
+                    (gun: (ticks: 30, muzzle: (ahead: 2.47, across: 0.63, height: 1.08), right_degrees: 2.0, up_degrees: -0.5), drop: 3.0),
+                ),
+                stray_damage: 1,
+                volley_tick: 32, // frame 16
+                mates: 20.0, // [stand-in for its group]
+                wait_ticks: 60, // pvar +0x4AC
+                close: 2.5,
+                volley: 6,
+                // Frames 1, 5, 9 and 13 (0x1DD728).
+                shots: (
+                    (ticks: 2, muzzle: (ahead: 2.42, across: 0.59, height: 1.18), right_degrees: 0.5, up_degrees: -0.5),
+                    (ticks: 10, muzzle: (ahead: 2.14, across: 0.58, height: 1.41), right_degrees: 0.5, up_degrees: 3.4),
+                    (ticks: 18, muzzle: (ahead: 2.09, across: 0.52, height: 1.58), right_degrees: 1.5, up_degrees: 9.0),
+                    (ticks: 26, muzzle: (ahead: 1.94, across: 0.45, height: 1.76), right_degrees: 2.0, up_degrees: 13.9),
+                ),
+                sweep: 0.25,
+                wide_degrees: 60.0,
+                // Class 0x198F: 22 u/s (0x1DD724), gone at 240 frames, pvar +0x44's damage.
+                shot: (speed: 22.0, radius: 0.2, life_ticks: 240, hit: (damage: 3, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+                // Its gun's muzzle and its hand, its point 0, at frames 14, 16, 17 and 19
+                // [disc: their models].
+                swipe: (
+                    (ticks: 28, gun: (ahead: -0.71, across: 2.41, height: 1.33), hand: (ahead: -0.21, across: 1.33, height: 1.14)),
+                    (ticks: 32, gun: (ahead: 1.81, across: 2.50, height: 0.93), hand: (ahead: 1.18, across: 1.43, height: 1.17)),
+                    (ticks: 34, gun: (ahead: 3.20, across: 1.03, height: 0.84), hand: (ahead: 1.83, across: 0.78, height: 1.06)),
+                    (ticks: 38, gun: (ahead: 2.69, across: -0.82, height: 0.24), hand: (ahead: 1.66, across: 0.17, height: 0.85)),
+                ),
+                rest: 19,
+                rest_rate: (0.9, 1.5),
+                rest_ticks: 100, // frame 50
+                again: 17.0,
+            )),
+            // The reaction block, pvar +0x160: the grunt's numbers.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+                // Its model's own: sequences 16 and 17 for a hit, 18 for a kill.
+                hit_launch: Some((across: 14.5, up: 6.0, rise_gravity: 42.5, fall_gravity: 27.0, drift_ease: 36.0)),
+                big_hit_launch: Some((across: 14.5, up: 16.0, rise_gravity: 65.0, fall_gravity: 60.0, drift_ease: 15.0)),
+                die_launches: Some((
+                    (across: 23.0, up: 17.0, rise_gravity: 47.0, fall_gravity: 112.0, drift_ease: 67.0),
+                    (across: 23.0, up: 17.0, rise_gravity: 47.0, fall_gravity: 112.0, drift_ease: 67.0),
+                )),
+            ),
+            size: (1.0, 1.0),
+            // Class 0x16E5's 26 sequences and their ticks (openrac-tool moby --sequences): 7 to
+            // 14 its leaning out of cover, unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 2,
+                run: 3,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (18, 18),
+                taunt: 19, // unused: `rest`
+                hit: 16, // its model's, tagged kind 0
+                big_hit: Some(17), // kind 1
+                swing: 22,
+                ticks: [60, 180, 60, 40, 32, 60, 80, 60, 60, 60, 70, 58, 60, 60, 72, 60, 56, 120, 90, 120, 80, 90, 68, 80, 42, 32],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 93, // sequence 18
+        respawn_ticks: 600,
+        drops: (bolts: (5, 8), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
 )

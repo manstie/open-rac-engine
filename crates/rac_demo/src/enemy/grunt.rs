@@ -131,6 +131,9 @@ pub struct Grunt {
     /// A ranger, fighting the enemies for the heroes ([`super::ranger`]).
     #[serde(default)]
     pub ranger: Option<super::ranger::Ranger>,
+    /// Marcadia's bruiser: its fight is its own, the rest the grunt's ([`super::bruiser`]).
+    #[serde(default)]
+    pub bruiser: Option<super::bruiser::Bruiser>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -573,7 +576,8 @@ pub enum GruntState {
     Buried,
     /// The plant's 3: rising out of it.
     Rise,
-    /// The trooper's 0xC, aiming before it fires, and 0xD, ducked behind something.
+    /// The trooper's 0xC, aiming before it fires (the bruiser's 0xE), and 0xD, ducked behind
+    /// something.
     Aimed,
     Cover,
     /// The boss's 0xE, closing in at a walk; 0xA to 0xC, dodging the wrench; 5, running to
@@ -1105,7 +1109,10 @@ pub fn step(
         let stung = rules.sting.as_ref().is_some_and(|sting| {
             super::stinger::act(enemy, &mut mind, rules, sting, around, rng, &mut outcome)
         });
-        if !stung {
+        let fought = rules.bruiser.as_ref().is_some_and(|bruiser| {
+            super::bruiser::act(enemy, &mut mind, rules, bruiser, around, rng, &mut outcome)
+        });
+        if !stung && !fought {
             act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
         }
         if let Some(throw) = &rules.throw {
@@ -1713,7 +1720,7 @@ fn act(
         GruntState::BackOff => chase(mind, rules, 10),
         // The plant's, run by `plant::think`.
         GruntState::Buried | GruntState::Rise => {}
-        // The trooper's, run by `trooper::think`.
+        // The trooper's, run by `trooper::think`, and the bruiser's, by `bruiser::act`.
         GruntState::Aimed | GruntState::Cover => {}
         // The boss's, run by `boss::think`.
         GruntState::Stalk

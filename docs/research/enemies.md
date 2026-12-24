@@ -2183,3 +2183,171 @@ others' on a frame, so that is covered by tests alone.
 - Its hidden states (3 to 5, 7), growing in (8), and what its level areas are.
 - Its walking on walls beyond the outline above.
 - A trace.
+
+## Marcadia's enemies [code, data, UYA NTSC, 2026-12-24]
+
+- **The image:** `cache/ghidra/ee/uya-marcadia.ee.bin`, the EE memory of
+  `uyantsc-marcadia-play.p2s` (level 4), in the Ghidra project `uya-marcadia`. Addresses are
+  in `re/SCUS-97353/symbols-marcadia.toml`. `enemy_find_target` is at 0x463130. Of
+  Veldin's 823 named functions 756 are in it once each, found by their first instructions
+  with addresses masked out.
+- **Its enemies**, the classes whose update reaches `enemy_find_target`:
+
+  | Class | Count | Update | What it is |
+  |---|---|---|---|
+  | 5861 (0x16E5) | 39 | 0x35FD70 | a three-eyed biped with a gun, about 3 u tall: the bruiser, below |
+  | 6802 (0x1A92) | 8 | 0x3CB450 | rangers firing over cover, the heroes' allies: the trench rangers, below |
+  | 5821 (0x16BD), 6306 (0x18A2), 6317 (0x18AD), 6476 (0x194C), 7032 (0x1B78) | 116, 20, 10, 32, 12 | | Veldin's grunt, beamer, flyer, dropship's pilot and rangers' brains, above |
+
+- **Class 7086 (0x1BAE)** is not one: it stands still, takes hits and breaks at no health
+  (20), its update 0x3E4098. By where the 14 of them stand, about 19 u before the trench
+  rangers, it looks like cover [inferred].
+
+## Class 5861 (0x16E5), the bruiser [code, data, UYA NTSC, 2026-12-24; not traced]
+
+The gunner's big kin (its group alert names it), and the most placed of the enemies: 301 on
+levels 4, 9, 12, 13, 16, 18, 22, 26 and 29. It runs up, walks a burst of shots along the
+ground at its prey, then fires four at it, and swipes at what comes close. The name is ours.
+Its functions: `bruiser_update` (0x35FD70), `bruiser_init` (0x3601F8), `bruiser_pre_update`
+(0x360DF0), `bruiser_post_update` (0x3616E8), `bruiser_fire` (0x360940), `bruiser_on_death`
+(0x361560), `bruiser_alert_group` (0x3617C0). Its sub-modes and states are run from two
+tables (0x1DD7E8, 0x2B32B0) by a shared function (0x4BD2B0).
+
+### Numbers [data]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 7 on Marcadia; 12, 22, 45 and 150 on others | health |
+| +0x44 | 3 on Marcadia; 8, 9, 15, 35 and 75 on others | damage of an aimed shot; +0x45 the swipe's |
+| +0x2E4, +0x2EC | 16 u, 32 u | sight calm, and otherwise, within 10 u of its height |
+| +0x2E0, +0x2E8 | −1, or a level area | where it looks instead |
+| +0x300 | −1, or a path | its patrol |
+| +0x304 | −1, or a level point | its post, instead of where it stands |
+| +0x308 | 0; 1 or −1 on 20 | it leans out of cover to that side, 2 whichever is nearer |
+| +0x30C | −1, or a path | its way in |
+| +0x318 | 1 on 155 | it stands (state 1) rather than wanders while calm |
+| +0x38C | −1, or an area's points | places to fight from |
+| +0x4E4 | 0; 1 on 14 | on a wall or ceiling |
+
+Its model's scale is 1/3, half are mirrored. In its hand, on its point 0, is its gun, class
+0x194E.
+
+- **Its walker:** running 0.00444 u/frame² (16 u/s²), 0.1 u/frame (6 u/s), turning
+  0.00698 rad/frame² and 0.209 rad/frame (720°/s); walking 0.00167 (6 u/s²) and 0.0333
+  (2 u/s), its body turning 0.0291 rad/frame (100°/s) as it wanders.
+- **Other models:** after the first game it wears class 0x1BA2's (health 45 and damage 35
+  on levels 4, 9 and 16), on level 22 0x1F05's, and on 12, 13 and 16 0x1F04's.
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 1 calm | A target, once 0–40 frames are out: fighting (3), by its way in (state 9), to its post or a place to fight from (0xA), or straight at it (0xB). Alerted by its group: 2, for 480–600 frames |
+| 2 alerted | A target: the same, at once |
+| 3 fighting | Without a target: alerted for 580–600 frames, wandering (state 4), or walking back (7) if it was placed to stand |
+| 4 | fights from the points of a second area while the hero is in it |
+| 5 reacting | The reaction's flight; then back to its fight, or alerted. Dead at its end, or 120 frames in with no health |
+| 6 guarding | calm, until a moby it names is dead or a group gone |
+| 7, 8 | hidden for a dropship; jumping down (state 0x1B) |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 2 patrol | walks its path, sequence 2 | at its end: 3 |
+| 3 look | sequence 1, at 0.85–1.15 speed | at its end: 2 or 4 |
+| 4 wander | walks to a point 2–6 u from its post, another within 0.75 u | after 300–530 frames: 3 |
+| 7 | walks back to where it was placed | within 0.5 u: 8, standing |
+| 9 way in | runs its path | at its end, or within 6 u of its target: 0xA or 0xB |
+| 0xA to its post | runs there (in an area, to its point nearest the target that is over 2 u from itself) | within 0.5 u: 0xD, or 0x12 |
+| 0xB **chase** | runs at its target | within 15 u and 10° of facing it: 0xD |
+| 0xD **aim** | sequence 4, turning to its target | at its end: 0xE |
+| 0xE **ready** | sequence 5, looped, turning to its target. At frames 3, 7, 11 and 15 a shot the way its gun points, dropped by 0.2, 0.15, 0.1 and 0.05 u a frame, so that they walk up along the ground; they do 1 | at frame 16: 0xF. While another of its group fires, and for its first 60 frames in a group, it holds its shots, and a target within 2.5 u gets the swipe (0x10) |
+| 0xF **fire** | sequence 6: at frames 1, 5, 9 and 13 a shot (below) | at its end: 0x11, or, with places to fight from, one time in three the next (0xA) |
+| 0x10 **swipe** | sequence 0x16: through frames 14 to 19 balls of 0.5 u on its gun's point 0 and its own hurt, push 1 | at its end: 0xD |
+| 0x11 rest | sequence 0x13 at 0.9–1.5 speed | at frame 50: 0xD if its target is within 17 u, else 0xB (or its post) |
+| 0x12 to 0x18 lean out | its back to cover with its target within 65° of behind it, it faces its post's way, steps 2 u aside (5 u/s, 200 u/s²; sequence 0xB or 7), fires six shots (frames 3, 7, … 23 of 0xD or 9) and steps back (8 u/s, 300 u/s²; 0xE or 0xA) | 0x12 again, or 0xD |
+| 0x1B | jumps down: from 0xA, over an edge more than 2 u high, 6 u/s across and 1 up, sequence 0x10 | on landing: 0xA or calm |
+
+- **One at a time:** starting its fire sets a flag (+0xBC) on every moby of its group
+  (0x451EC8), and its end clears it; so does a hit on any of them.
+- **A frame** is about 2.1 ticks: sequence 5's 28 frames last 60, 6's 36 80, 0x16's 32 68.
+
+### The shot (class 0x198F)
+
+`bruiser_shot_spawn` (0x3BE768; damage, shooter, velocity, from, flags) and
+`bruiser_shot_update` (0x3BE3F8): from its gun's point 0 at 22 u/s (0x1DD724). The first of
+the four goes at its target's place (pvar +0x220, a hero's middle), and each after a quarter
+more toward the way its gun points; with its target over 60° off its facing, all go the
+gun's way. With something between its gun and itself it doesn't fire. A shot stops at
+whatever it meets but its shooter, in a small explosion, and after 240 frames.
+
+### Hits and death
+
+Its reaction block (pvar +0x160) has the grunt's numbers, with state 0x19 and sub-mode 5. Its
+model carries its own launches:
+
+| Sequence | Kind | Across, up | Rise, fall | Ease | Frames |
+|---|---|---|---|---|---|
+| 16 | 0 | 14.5, 6 | 42.5, 27 | 36 | 4–10 |
+| 17 | 1 | 14.5, 16 | 65, 60 | 15 | 5–13 |
+| 18 | 3 | 23, 17 | 47, 112 | 67 | 10–15 |
+
+`bruiser_on_death` frees its gun and pays (`moby_killed`). A hit alerts its group
+(`bruiser_alert_group`: its class +0x2F8, the grunts +0x2E8, class 0x1B39 +0x3E4).
+
+### Not read
+
+Its eight pieces of class 0x1BAF, its walking on walls (+0x4E4: 0x469998, 0x469700), the
+steering round things (0x465410), state 0x1D, and the shot's trail.
+
+## Class 6802 (0x1A92), the trench rangers [code, data, UYA NTSC, 2026-12-24; not traced]
+
+Robot legs 1.6 u tall (22 joints, 19 sequences) with a top half of class 0x19C1, which plays
+whatever sequence the legs play. Eight, all on Marcadia and all in group 13. They sign up as
+targets on team 1, the heroes' side, like Veldin's rangers: they duck behind cover, stand up
+to fire, and can come down on jets. The name is ours. `trench_ranger_update` is 0x3CB450.
+
+- **They are scenery to a fight, as placed.** Two level areas decide whether they matter, and
+  all eight have none (pvars +0x304, +0x308 at -1):
+  - With no hero in the first, their bolts do no damage and go up to 0.5 u off on x and y, 1 u
+    over their target's place. With one in it, 26 in 100 are aimed true and do pvar +0x44 (1).
+  - With no hero in the second, their health (20) is filled up again every frame of a hit,
+    just before it is checked.
+- **Their prey:** within 32 u standing by (state 0), else 16 (pvars +0x2EC, +0x2E4). A placer's
+  message can change the ranges and their home (0x3CDF30).
+- **The placed ones are held back:** pvar +0x240 is 1, so the set-up hands each to class 0x19E1
+  (one on most levels) and removes its top half. That class is not read.
+
+### Sub-modes (+0x95)
+
+| Sub-mode | What | Then |
+|---|---|---|
+| 0 ducked | state 3; with the hero within 16 u, state 9 first | with prey, after 0-45 frames: one time in five 2, else 1 |
+| 1 up and firing | stands up (state 5), watches (4), and with prey for 60-120 frames raises its gun (6), turns (7) and fires (10), turning again before each of 3-5 shots | the shots done: stands by and begins again; no prey for 300-600 frames: 0 |
+| 2 a gesture | turns to its prey (7), then state 8 | 1 |
+
+### States (+0x20)
+
+| State | Sequence | What |
+|---|---|---|
+| 3 | 0 | ducked |
+| 4 | 12 | up, watching |
+| 5 | 11, then 12 | standing up |
+| 6 | 13 | raising its gun |
+| 7 | 6 | turning until within 3° of its prey |
+| 8 | 4 | a gesture; what it shows is not looked at |
+| 9 | 5 | the hero close by |
+| 10 | 2 | one bolt (`ranger_bolt_spawn`, red) as its top's sequence passes frame 0.5, from its top's point 0 |
+| 12 | | hit; dead, it and its top break into pieces with an explosion |
+| 13-19 | 7, 14-18 | coming down, below |
+
+**Coming down** (state 13 set from outside, 0x3CDE10):
+
+- It waits its time (13), then runs along its heading (+0x314) at 6 u/s (14).
+- Past its edge and over 30 u up it leaps (15): 10 u/s along, 8 u/s up.
+- It falls at 50 u/s², at most 11 u/s, steering for its own place on a ring round its home
+  (radius +0x31C, angle +0x318) at up to 7 u/s across (16).
+- Within 32 u of the ground, after 1-30 frames more, its jets light (17), and once they are
+  lit it slows by 100 u/s² to 5 u/s (18).
+- Within 0.5 u of the ground it lands (19) and ducks.
