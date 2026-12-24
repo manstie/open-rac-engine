@@ -43,6 +43,7 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Heavy, 17, 0x1C08),
     (EnemyKind::HeavyRooted, 17, 0x1C08),
     (EnemyKind::Sparker, 17, 0x1BDC),
+    (EnemyKind::Trooper, 17, 0x1625),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -65,6 +66,10 @@ const RIDERS: &[(EnemyKind, usize, EnemyKind, u8)] = &[
     (EnemyKind::Gunboat, 5, EnemyKind::Grunt, 0),
 ];
 
+/// Whose top half is a class of its own, and on which of its model's points: the Crash
+/// Site's trooper's, set up by `0x353560` and placed by `0x352978`.
+const TOPS: &[(EnemyKind, usize, u32)] = &[(EnemyKind::Trooper, 0, 0x1610)];
+
 /// An enemy's model read from the disc, waiting for its materials.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscEnemy {
@@ -74,6 +79,8 @@ pub struct DiscEnemy {
     pub skeleton: DiscSkeleton,
     pub held: Vec<DiscHeld>,
     pub riders: Vec<RiderModel>,
+    /// Its top half and the joint it is on.
+    pub top: Option<(usize, Box<DiscEnemy>)>,
 }
 
 /// A class's model held on a joint of the enemy's, at rest.
@@ -95,8 +102,20 @@ pub fn import(core: &Core, level: usize) -> Vec<(EnemyKind, u32, Result<DiscEnem
     UYA_ENEMY_CLASSES
         .iter()
         .filter(|row| row.1 == level)
-        .map(|&(kind, _, class)| (kind, class, read_enemy(core, kind, class)))
+        .map(|&(kind, _, class)| (kind, class, read_whole(core, kind, class)))
         .collect()
+}
+
+/// Class `class` in `core` with its top half, if its kind has one.
+fn read_whole(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, ImportError> {
+    let mut enemy = read_enemy(core, kind, class)?;
+    if let Some(&(_, point, top)) = TOPS.iter().find(|(of, ..)| *of == kind) {
+        let joint = core.moby_class(class)?.points.get(point).copied().flatten();
+        if let Some(joint) = joint {
+            enemy.top = Some((joint, Box::new(read_enemy(core, kind, top)?)));
+        }
+    }
+    Ok(enemy)
 }
 
 /// The levels [`UYA_ENEMY_CLASSES`] come from, each once.
@@ -156,6 +175,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         paints,
         held,
         riders,
+        top: None,
         skeleton: DiscSkeleton {
             parents: moby.joints.iter().map(|joint| joint.parent).collect(),
             binds: binds(&moby),
@@ -179,65 +199,81 @@ pub fn register_disc_enemies(
         return;
     };
     for enemy in pending.0.drain(..) {
-        // A class without joints (the flocks' pods) is drawn as one rigid piece: a skin
-        // with nothing to bind it to would take the skinned pipeline without its bindings.
-        let rigid = enemy.skeleton.parents.is_empty();
-        let parts = enemy
-            .surfaces
-            .iter()
-            .zip(enemy.paints)
-            .map(|(surface, paint)| {
-                let paint = material(paint, &mut images);
-                let mesh = if rigid {
-                    plain_mesh(surface)
-                } else {
-                    surface.skinned_mesh()
-                };
-                (meshes.add(mesh), materials.add(paint))
-            })
-            .collect();
-        let held = enemy
-            .held
-            .into_iter()
-            .map(|held| HeldModel {
-                joint: held.joint,
-                thrown: held.thrown,
-                parts: held
-                    .surfaces
-                    .iter()
-                    .zip(held.paints)
-                    .map(|(surface, paint)| {
-                        let paint = material(paint, &mut images);
-                        (meshes.add(plain_mesh(surface)), materials.add(paint))
-                    })
-                    .collect(),
-            })
-            .collect::<Vec<HeldModel>>();
-        let thrown = held
-            .iter()
-            .filter(|held| held.thrown)
-            .flat_map(|held| held.parts.iter().cloned())
-            .collect();
-        let skeleton = enemy.skeleton;
-        let moby = MobySkeleton::new(
-            skeleton.parents,
-            &skeleton.binds,
-            skeleton.clips,
-            &mut bindposes,
-        );
         info!("the {:?}'s model from the disc", enemy.kind);
-        models.0.insert(
-            enemy.kind,
-            EnemyModel {
-                parts,
-                moby: Arc::new(moby),
-                held,
-                riders: enemy.riders,
-                thrown,
-            },
+        let kind = enemy.kind;
+        let model = build(
+            enemy,
+            &mut meshes,
+            &mut bindposes,
+            &mut images,
+            &mut materials,
         );
+        models.0.insert(kind, model);
     }
     commands.remove_resource::<DiscEnemies>();
+}
+
+/// One enemy's meshes and materials, and its top half's.
+fn build(
+    enemy: DiscEnemy,
+    meshes: &mut Assets<Mesh>,
+    bindposes: &mut Assets<SkinnedMeshInverseBindposes>,
+    images: &mut Assets<Image>,
+    materials: &mut Assets<StandardMaterial>,
+) -> EnemyModel {
+    // A class without joints (the flocks' pods) is drawn as one rigid piece: a skin
+    // with nothing to bind it to would take the skinned pipeline without its bindings.
+    let rigid = enemy.skeleton.parents.is_empty();
+    let parts = enemy
+        .surfaces
+        .iter()
+        .zip(enemy.paints)
+        .map(|(surface, paint)| {
+            let paint = material(paint, images);
+            let mesh = if rigid {
+                plain_mesh(surface)
+            } else {
+                surface.skinned_mesh()
+            };
+            (meshes.add(mesh), materials.add(paint))
+        })
+        .collect();
+    let held = enemy
+        .held
+        .into_iter()
+        .map(|held| HeldModel {
+            joint: held.joint,
+            thrown: held.thrown,
+            parts: held
+                .surfaces
+                .iter()
+                .zip(held.paints)
+                .map(|(surface, paint)| {
+                    let paint = material(paint, images);
+                    (meshes.add(plain_mesh(surface)), materials.add(paint))
+                })
+                .collect(),
+        })
+        .collect::<Vec<HeldModel>>();
+    let thrown = held
+        .iter()
+        .filter(|held| held.thrown)
+        .flat_map(|held| held.parts.iter().cloned())
+        .collect();
+    let skeleton = enemy.skeleton;
+    let moby = MobySkeleton::new(skeleton.parents, &skeleton.binds, skeleton.clips, bindposes);
+    let top = enemy.top.map(|(joint, top)| {
+        let top = build(*top, meshes, bindposes, images, materials);
+        (joint, Box::new(top))
+    });
+    EnemyModel {
+        parts,
+        moby: Arc::new(moby),
+        held,
+        riders: enemy.riders,
+        top,
+        thrown,
+    }
 }
 
 #[cfg(test)]
@@ -591,6 +627,20 @@ mod tests {
                 kit,
                 0.05,
             );
+        }
+
+        // Its trooper: its legs' point 0, where its top is, as each aims, and its top's, its
+        // rifle's muzzle, as it fires.
+        let trooper = rules(EnemyKind::Trooper).trooper.expect("a trooper");
+        for (what, class, sequence, kit) in [
+            ("waist", 0x1625, 8, trooper.waist),
+            ("waist crouched", 0x1625, 12, trooper.waist_crouched),
+            ("muzzle", 0x1610, 9, trooper.muzzle),
+            ("muzzle crouched", 0x1610, 13, trooper.muzzle),
+        ] {
+            let at = at_frame(&through(&crash, &mut assets, class, 0, sequence), 0.0);
+            let kit = Vec3::new(kit.ahead, kit.across, kit.height);
+            check(&format!("the trooper's {what}"), at.translation, kit, 0.05);
         }
     }
 }

@@ -389,6 +389,15 @@ pub fn greybox_level() -> Vec<Piece> {
         Vec3::new(0.0, -0.5, -40.0),
     ));
 
+    // Low enough to fire over and high enough to duck behind: a trooper's cover.
+    pieces.push(Piece::block(
+        "trooper wall",
+        Surface::Ground,
+        -62.0,
+        -89.75,
+        Vec3::new(5.0, 1.0, 0.5),
+    ));
+
     // Slopes, from easy to too steep to walk up.
     for (i, degrees) in [15.0, 30.0, 45.0, 60.0].into_iter().enumerate() {
         ramp(
@@ -1075,20 +1084,20 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             90.0,
             Vec::new(),
         ),
-        // In the open north-west, beyond the flyers, two of the Crash Site's heavies: one
+        // In the open north-west, beyond the crawlers, two of the Crash Site's heavies: one
         // that runs in along its route when it sees prey, then closes in and fires, and a
         // big one rooted where it stands.
         spawn(
             "heavy",
             EnemyKind::Heavy,
-            at(-40.0, 66.0),
+            at(-40.0, -112.0),
             180.0,
-            vec![at(-40.0, 58.0), at(-30.0, 52.0)],
+            vec![at(-40.0, -104.0), at(-32.0, -98.0)],
         ),
         spawn(
             "heavy rooted",
             EnemyKind::HeavyRooted,
-            at(-66.0, 70.0),
+            at(-73.0, -113.0),
             180.0,
             Vec::new(),
         ),
@@ -1096,16 +1105,32 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         spawn(
             "sparker",
             EnemyKind::Sparker,
-            at(-18.0, 66.0),
+            at(-14.0, -102.0),
             180.0,
             Vec::new(),
         ),
         spawn(
             "sparker 2",
             EnemyKind::Sparker,
-            at(-10.0, 72.0),
+            at(-8.0, -110.0),
             180.0,
             Vec::new(),
+        ),
+        // Before them, two of its troopers: one holding a place behind a low wall, one
+        // running along to its own, firing as he goes.
+        spawn(
+            "trooper",
+            EnemyKind::Trooper,
+            at(-62.0, -92.0),
+            180.0,
+            Vec::new(),
+        ),
+        spawn(
+            "trooper 2",
+            EnemyKind::Trooper,
+            at(-22.0, -112.0),
+            180.0,
+            vec![at(-22.0, -90.0), at(-42.0, -88.0)],
         ),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
@@ -1196,6 +1221,7 @@ fn uya(name: &str, kind: EnemyKind, home: Vec3, yaw: f32, reach: f32) -> EnemySp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::enemy::def::Attack;
 
     fn find<'a>(pieces: &'a [Piece], name: &str) -> &'a Piece {
         pieces
@@ -1447,6 +1473,35 @@ mod tests {
                         piece.name
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_enemies_that_walk_have_the_floor_under_them() {
+        let pieces = greybox_level();
+        let floor = pieces.iter().find(|piece| piece.name == "floor").unwrap();
+        let Shape::Box { half_extents } = floor.shape else {
+            panic!("the floor is a box");
+        };
+        let bestiary = crate::Bestiary::default();
+        for spawn in enemy_spawns() {
+            let def = bestiary.get(spawn.kind);
+            let flies = match &def.attack {
+                Attack::Grunt(rules) => rules.flight.is_some() || rules.dropship.is_some(),
+                _ => false,
+            };
+            // What a dropship brings waits out of play until it is let out.
+            if flies || spawn.group.is_some() {
+                continue;
+            }
+            for at in spawn.patrol.iter().chain([&spawn.position]) {
+                let inside = half_extents - (*at - floor.translation).abs();
+                assert!(
+                    inside.x.min(inside.z) > 0.5,
+                    "{} has no floor under it at {at}",
+                    spawn.name
+                );
             }
         }
     }

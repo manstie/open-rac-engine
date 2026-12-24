@@ -1615,7 +1615,7 @@ dropper stands west of the pool with no route, so it swipes.
 
   | Class | Count | Update | Also placed on (the disc's moby lists) | What it is |
   |---|---|---|---|---|
-  | 5669 (0x1625) | 67 | 0x34FA90 | levels 5, 10, 14 | not read; its update is long (1,700 lines decompiled); the heavy's shots pass through it, so it fights on the heavies' side |
+  | 5669 (0x1625) | 67 | 0x34FA90 | levels 5, 10, 14 | the trooper, below; the heavy's shots pass through it |
   | 7132 (0x1BDC) | 39 | 0x3A8488 | levels 5, 6, 21 | the sparker, below |
   | 7176 (0x1C08) | 8 | 0x3AAB60 | levels 5, 11 | the heavy, below |
 
@@ -1730,7 +1730,7 @@ turn to the hero and fire, and at 40 a shot the hero (10 health) dies at the fir
 - The cover points (state 6) beyond the outline above, its level areas, and the teleport.
 - The guns' pitch (`0x425EC8`) and what moby +0x42 is when it fires (the code fires only
   while it is 4).
-- Sequence 2, and class 0x1625's update.
+- Sequence 2.
 - A trace.
 
 ## Class 7132 (0x1BDC), the Crash Site's sparker [code, data, UYA NTSC, 2026-12-14; not traced]
@@ -1809,4 +1809,126 @@ the zaps hit is checked by `tests/sparker.rs`.
 
 - Its paths (state 1, 5), its flying (+0x2F4), state 6's +0xBC, and its group's alert.
 - The sparks as it charges, its sounds, and the count of kills on the Crash Site.
+- A trace.
+
+## Class 5669 (0x1625), the Crash Site's trooper [code, data, UYA NTSC, 2026-12-24; not traced]
+
+A rifleman about 2.5 u tall with a jetpack, in two halves: its legs are the moby, and its
+top is a second one, class 5648 (0x1610), kept at pvar +0x3EC. It holds a place and fires
+bursts from it, standing, crouched or from behind cover, and fires to the side as it runs.
+The name is ours. The addresses are the Crash Site's image's: update 0x34FA90, pre-update
+0x353160, set-up 0x353560, death 0x353E30, post-update 0x354148.
+
+### Numbers on the Crash Site [data, its 67]
+
+- Health 50 (pvar +0x30; 10 if unset). Damage 35, its shots' (+0x44) and its swing's
+  (+0x45) alike. Its size 1.25× its class's, both halves (set-up).
+- It looks within 16 u calm (+0x374, area +0x370) and 32 u otherwise (+0x37C, area
+  +0x378), 10 u above or below; anywhere once its group is hurt (+0x3D8).
+
+  | Pvar | What it is | On the Crash Site |
+  |---|---|---|
+  | +0x380, +0x384 | paths for goals 3 and 2 | 9 and 32 have one |
+  | +0x388 | a place to hold (goal 4) | 17 |
+  | +0x38C | an area whose points are cover (goal 5) | 13 |
+  | +0x394 | fires as it runs | 35 |
+  | +0x398 | with no goal left, holds where it is | 57 |
+  | +0x3A0 | hidden until it teleports in | 60 |
+  | +0x3BC | flying speed, u/s | 7.5 (57), 11–20.5 |
+  | +0x3DA | walks on walls and ceilings (moby flag 0x100) | 9 |
+  | +0x3F8 | takes off to fly its path, landing at its end | 21, all with +0x3FC |
+  | +0x3FC | flies | 24 |
+
+### Set-up
+
+- Its walker: 0.00833 u/frame² (30 u/s²), 0.125 u/frame (7.5 u/s), turning at 0.01454
+  rad/frame² (3000°/s²) and at most 0.1454 rad/frame (500°/s); facing within 50° (+0xA0).
+  Patrolling it walks at 0.0433 u/frame (2.6 u/s).
+- Its reaction block (+0x160): state 6, sub-mode 3, its hits 16 and 17 (as its model tags
+  them), launched 0.25 u/frame across and 0.0167 up, falling at 0.00417 and 0.0181
+  u/frame².
+
+### Its top (`0x352978`)
+
+It stands at its legs' point 0. Its +0x20 is a set of flags: 4, its axes are the waist's,
+else its legs' (level); 1, it turns to its prey, never past square to its legs; 2, its head
+follows its prey too, up to 60°; 0x10, unmoved; 8, reset. It turns to its prey 0.05 a frame
+(twice that in sequences 7, 11 and 14) until it is on it, then stays on it while it is
+within 16° or so; back to its legs' way, 0.15.
+
+### Goals (pvar +0x3E0, picked by `0x354790`)
+
+Its path +0x384 (goal 2) while it has one; then its place +0x388 (4), its path +0x380 (3),
+its cover (5), where it stands (4, with +0x398), or else its prey (1), which it runs at,
+weaving 5–10° off, to swing.
+
+### Sub-modes
+
+- **0, calm:** with prey, 0–30 frames (+0x3D6), then state 10.
+- **1, alert:** with prey, state 10; without, once +0x3D0 is out, calm.
+- **2, fighting:** losing its prey, unless on goal 2, state 1 alert, its rifle still up
+  (sequence 8), +0x3D0 580–600.
+- **3, a hit's reaction:** dead, it dies; at its end, state 10, or 0x10 with its prey near.
+
+### States
+
+"Low" and "high" are line tests 3 u toward its prey, 0.5 and 2 u over its feet
+(`0x3543F0`), its own class not counting. "Near" is within 3 u, its prey's height within
+1.5 u of 1 u over its feet (`0x34F820`).
+
+| State | What it does | Then |
+|---|---|---|
+| 1 stand | sequence 0 (2 alert), or its patrol path (+0x390) | one frame in 300: 2 |
+| 2 look round | sequence 1 (3 alert) | at its end: 1 |
+| 3–5, 7 hidden | waits for what brings it in | teleports in |
+| 8, 9 | growing in from a ship; walking to a place | 1 or 10 |
+| 10 go | sequence 6 along its goal. With +0x394, when its top's sequence ends with its prey before it, not near, and high clear: its top alone raises (7), then fires three (8), all at 2×, then runs on (6) | within 0.75 u of its place: 0xD with low blocked, else 0xB. Near: 0x10. Blocked for 61 frames: its place is where it is |
+| 0xB take aim | with low blocked, or half the time with its prey 8 u off or more, it stands: raising (7), keeping its aim (8), or up from its crouch (14); else it crouches (11, or 12 if it is). It turns to its prey through 7, 11 and 14 | at its end: 0xC |
+| 0xC aim | sequence 8, or 12 crouched; turns only to prey behind it | after 76 frames: 0xE. Near: 0x10. Its prey behind it, or 301 frames: 10 or 0xB |
+| 0xD in cover | crouches (11, then 12), its top in 2 | after 120 frames up (14) if low is blocked, or two times in three with its prey 8 u off, else crouched, raising its rifle (its top in 7); then 0xC |
+| 0xE fire | a shot, sequence 9 (13 crouched) at 12×, so one every 5 frames; five, the last at 1× | 0xC, or 0xD with low blocked; off goal 4, 0xF |
+| 0xF lower | sequence 10 (14 crouched) | 10 |
+| 0x10 swing | sequence 15 at 2×, turning to its prey; at frames 15 to 20 a 1.3 u ball midway between its top's points 0 and 1 | at its end, back to what it was doing |
+| 0x11, 0x12 | taking off (18, then 19) and landing (20) | |
+
+- **One at a time:** firing (0xC, 0xD, 0xE and the run's burst), it sets moby +0xBC on the
+  others of its group (`0x34F978`), which then hold their fire until it is done
+  (`0x34F9E0`). It also holds it behind another of its class (`0x3545A0`), though not
+  behind a wall.
+
+### The shot (class 0x1C33, spawned by `0x3AD6A8`, update 0x3AD5C0)
+
+- From its top's point 0, 0.1 u on, straight at its target's place (a hero's feet), 0.1667
+  u/frame (10 u/s) for 300 frames. One in four, when something stands between, goes 0.8–1.2
+  u astray (`0x354628`).
+- A line test each frame from where it was: the first thing it meets takes its damage, but
+  its maker's class doesn't unless it is the target; then it is gone.
+
+### Death
+
+It explodes in pieces, its top with it, and is gone at once; no death sequence. It counts
+toward the heavy's 40 kills on level 17 only when +0x47 is 0x87 or +0x60 is set.
+
+### Where its points are [data, UYA NTSC, from the Crash Site's core]
+
+At its classes' scales, ahead, right, up. Its legs' point 0: (0.31, 0.01, 1.08) in sequences
+8 and 9 at frame 0, (−0.02, −0.06, 0.63) in 12 and 13. Its top's point 0, the muzzle, from
+there: (1.30, 0.26, 0.49) in all four. In sequence 15 at frame 18 its legs' point 0 is at
+(0.38, 0.07, 1.14), and its top's points 0 and 1 at (1.84, 0.04, −0.99) and (0.86, 0.32,
+−0.21) from it.
+
+### In the kit
+
+`rac_demo`'s `trooper.rs`, kind `Trooper`: goal 2 along its route, then goal 4 where that
+ends, or where it starts without one; states 1, 2, 10 and 0xB to 0x10 with their numbers.
+Its top is a second set of sequences and a turn (`TopMind`), its model on its legs' joint
+(`EnemyModel::top`). Its shots are the kit's 0.2 u balls, aimed 0.5 u over its prey's feet
+[stand-in]. Seen on Xvfb, the heavies' sight and its damage turned down for the run: one
+ducks behind a low wall, stands, fires five and ducks again; the other runs its route firing
+to its side.
+
+### Not read yet
+
+- Its hidden states (3 to 5, 7), growing in (8), and what its level areas are.
+- Its flight and its walking on walls beyond the outline above.
 - A trace.

@@ -124,6 +124,10 @@ pub struct Grunt {
     /// ([`super::sparker`]).
     #[serde(default)]
     pub sparker: Option<super::sparker::Sparker>,
+    /// The Crash Site's trooper: legs with a top half that aims by itself, holding a place
+    /// and firing from it ([`super::trooper`]).
+    #[serde(default)]
+    pub trooper: Option<super::trooper::Trooper>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -393,6 +397,9 @@ pub struct Sequences {
     pub taunt: u8,
     /// A hit below a kill [placeholder: the class's own reaction table isn't read].
     pub hit: u8,
+    /// A grade 3 hit's, where it has one of its own.
+    #[serde(default)]
+    pub big_hit: Option<u8>,
     /// Standing once home (`goes_home`); without, its first idle.
     #[serde(default)]
     pub home: Option<u8>,
@@ -406,7 +413,7 @@ pub struct Sequences {
 pub const MAX_SEQUENCES: usize = 32;
 
 /// The lengths as a list of up to [`MAX_SEQUENCES`].
-mod sequence_ticks {
+pub(super) mod sequence_ticks {
     use super::MAX_SEQUENCES;
     use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
@@ -505,6 +512,9 @@ pub enum GruntState {
     Buried,
     /// The plant's 3: rising out of it.
     Rise,
+    /// The trooper's 0xC, aiming before it fires, and 0xD, ducked behind something.
+    Aimed,
+    Cover,
 }
 
 /// What it has noticed (its +0x95).
@@ -584,6 +594,9 @@ pub struct GruntMind {
     /// The stinger's chase angle and bob, drawn as it starts.
     #[serde(default)]
     pub sting: Option<super::stinger::StingMind>,
+    /// The trooper's top half.
+    #[serde(default)]
+    pub top: Option<super::trooper::TopMind>,
 }
 
 fn full() -> f32 {
@@ -630,6 +643,7 @@ impl GruntMind {
             sting: rules
                 .sting
                 .map(|sting| super::stinger::StingMind::new(&sting, rng)),
+            top: None,
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship and its cargo start out of play.
@@ -654,6 +668,8 @@ impl GruntMind {
             mind.notice = between(rng, rules.notice_ticks);
         } else if let Some(sparker) = &rules.sparker {
             super::sparker::start(enemy, &mut mind, rules, sparker, rng);
+        } else if rules.trooper.is_some() {
+            super::trooper::start(enemy, &mut mind, rules, rng);
         }
         mind
     }
@@ -676,9 +692,11 @@ impl GruntMind {
             | GruntState::Strafe
             | GruntState::Catch
             | GruntState::BackOff
-            | GruntState::Rise => EnemyState::Aggro,
+            | GruntState::Rise
+            | GruntState::Cover => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
+            | GruntState::Aimed
             | GruntState::Fire
             | GruntState::Lower
             | GruntState::Sweep
@@ -822,7 +840,11 @@ fn react(enemy: &mut EnemyMotion, rules: &Grunt, grade: u8) {
     let sequence = if grade == 4 {
         mind.death_sequence
     } else {
-        rules.sequences.hit
+        rules
+            .sequences
+            .big_hit
+            .filter(|_| grade == 3)
+            .unwrap_or(rules.sequences.hit)
     };
     mind.play(sequence, 3, true);
     if grade == 4 {
@@ -957,6 +979,10 @@ pub fn step(
     } else if let Some(sparker) = &rules.sparker {
         let state = mind.state;
         super::sparker::think(enemy, &mut mind, rules, sparker, around, rng, &mut outcome);
+        state
+    } else if let Some(trooper) = &rules.trooper {
+        let state = mind.state;
+        super::trooper::think(enemy, &mut mind, rules, trooper, around, rng, &mut outcome);
         state
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);
@@ -1526,6 +1552,8 @@ fn act(
         GruntState::BackOff => chase(mind, rules, 10),
         // The plant's, run by `plant::think`.
         GruntState::Buried | GruntState::Rise => {}
+        // The trooper's, run by `trooper::think`.
+        GruntState::Aimed | GruntState::Cover => {}
     }
 }
 
@@ -1813,5 +1841,6 @@ fn tick_sequence(mind: &mut GruntMind, rules: &Grunt) {
 pub(super) fn sequence_ends(mind: &GruntMind, rules: &Grunt) -> bool {
     mind.blend_left == 0
         && mind.part + mind.rate >= 1.0
-        && mind.sequence_ticks + 1 >= rules.sequences.length(mind.sequence)
+        && mind.sequence_ticks + (mind.part + mind.rate) as u32
+            >= rules.sequences.length(mind.sequence)
 }

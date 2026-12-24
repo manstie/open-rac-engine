@@ -12,11 +12,12 @@ use bevy::camera::visibility::DynamicSkinnedMeshBounds;
 use bevy::mesh::skinning::SkinnedMesh;
 use bevy::prelude::*;
 use rac_combat::HitReaction;
-use rac_rig::{MobySkeleton, SequencePlayer};
+use rac_rig::{MobySkeleton, Sample, SequencePlayer};
 use std::f32::consts::FRAC_PI_2;
 
 use super::brain::{AttackPhase, EnemyMotion, EnemyState, phases};
 use super::def::{Attack, Bestiary, EnemyDef, EnemyKind};
+use super::trooper::{TopHold, TopMind};
 use super::{BURST_TICKS, Enemy, EnemyBody, EnemyShot, ShotBurst};
 
 /// Meshes and materials for everything here, made when the demo spawns.
@@ -190,6 +191,9 @@ pub struct EnemyModel {
     pub moby: Arc<MobySkeleton>,
     pub held: Vec<HeldModel>,
     pub riders: Vec<RiderModel>,
+    /// Its top half, a class of its own on one of its joints, turned and played by its
+    /// brain apart from its legs (the Crash Site's trooper's, class 0x1610).
+    pub top: Option<(usize, Box<EnemyModel>)>,
     /// What it throws, drawn in flight (Florana's thrower's blade, class 0x175C); it
     /// holds it as one of `held` too, marked `thrown`.
     pub thrown: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
@@ -230,6 +234,17 @@ pub(crate) struct EnemyRig {
     /// The brain's count of sequences started when this last followed it.
     plays: Option<u32>,
 }
+
+/// An enemy's top half, on its legs' joint `on`.
+#[derive(Component, Debug, Clone)]
+pub(crate) struct TopRig {
+    on: usize,
+    rig: EnemyRig,
+}
+
+/// How far a top half's look turns in a tick between leaning with its legs and standing
+/// level, radians [the game eases its up axis 0.1 a frame, `0x352978`].
+const TOP_LEVEL_STEP: f32 = 0.1;
 
 /// A rider's model looping its sequence.
 #[derive(Component, Debug, Clone)]
@@ -356,6 +371,19 @@ pub(crate) fn dress(
                     player: SequencePlayer::new(rider.sequence),
                 });
             }
+            if let Some((on, top)) = &model.top {
+                let (top_origin, joints) = spawn_model(&mut commands, top, origin, owner);
+                commands.entity(owner).insert(TopRig {
+                    on: *on,
+                    rig: EnemyRig {
+                        moby: top.moby.clone(),
+                        origin: top_origin,
+                        joints,
+                        player: SequencePlayer::new(0),
+                        plays: None,
+                    },
+                });
+            }
             commands.entity(owner).insert(EnemyRig {
                 moby: model.moby.clone(),
                 origin,
@@ -387,6 +415,7 @@ pub(crate) fn dress(
             EnemyKind::Shooter
             | EnemyKind::Gunner
             | EnemyKind::Heavy
+            | EnemyKind::Trooper
             | EnemyKind::HeavyRooted
             | EnemyKind::Flyer
             | EnemyKind::Gunboat
@@ -594,7 +623,7 @@ pub(crate) fn stretch_beams(
 /// drew it, a flyer's origin raised off the bottom of its body.
 pub(crate) fn play_enemy_rigs(
     bestiary: Res<Bestiary>,
-    mut enemies: Query<(&Enemy, &EnemyBody, &mut EnemyRig)>,
+    mut enemies: Query<(&Enemy, &EnemyBody, &mut EnemyRig, Option<&mut TopRig>)>,
     mut riders: Query<&mut RiderRig>,
     mut joints: Query<&mut Transform>,
 ) {
@@ -608,7 +637,7 @@ pub(crate) fn play_enemy_rigs(
             }
         }
     }
-    for (enemy, body, mut rig) in &mut enemies {
+    for (enemy, body, mut rig, top) in &mut enemies {
         let rig = &mut *rig;
         let clips = &rig.moby.clips;
         let mut size = 1.0;
@@ -653,10 +682,57 @@ pub(crate) fn play_enemy_rigs(
                 *transform = rig.moby.local(pose.as_ref(), joint);
             }
         }
+        if let (Some(mut top), Some(mind)) = (top, body.0.grunt.as_ref().and_then(|m| m.top)) {
+            let on = place(&rig.moby, pose.as_ref(), top.on);
+            play_top(&mut top.rig, &mind, on, &mut joints);
+        }
         if let Ok(mut transform) = joints.get_mut(rig.origin) {
             transform.scale = Vec3::splat(size);
             transform.translation = Vec3::Y * origin;
             transform.rotation = tilt;
         }
+    }
+}
+
+/// Where `joint` is from its model's origin in `pose`.
+fn place(moby: &MobySkeleton, pose: Option<&Sample>, joint: usize) -> Transform {
+    let mut at = moby.local(pose, joint);
+    let mut next = moby.parents.get(joint).copied().flatten();
+    while let Some(parent) = next {
+        at = moby.local(pose, parent).mul_transform(at);
+        next = moby.parents.get(parent).copied().flatten();
+    }
+    at
+}
+
+/// A top half's tick: its own sequence, on its legs' joint at `on`, leaning with that or
+/// level, turned as its brain turns it.
+fn play_top(rig: &mut EnemyRig, mind: &TopMind, on: Transform, joints: &mut Query<&mut Transform>) {
+    let clips = &rig.moby.clips;
+    if rig.plays != Some(mind.plays) {
+        let blend = if rig.plays.is_some() {
+            mind.blend_left as f32 + 1.0
+        } else {
+            0.0
+        };
+        rig.player.play(clips, mind.sequence, blend);
+        rig.plays = Some(mind.plays);
+    }
+    rig.player.set_speed(mind.rate);
+    rig.player.tick(clips);
+    let pose = rig.player.pose(clips);
+    for (joint, &entity) in rig.joints.iter().enumerate() {
+        if let Ok(mut transform) = joints.get_mut(entity) {
+            *transform = rig.moby.local(pose.as_ref(), joint);
+        }
+    }
+    if let Ok(mut transform) = joints.get_mut(rig.origin) {
+        let lean = match mind.hold {
+            TopHold::Waist => on.rotation,
+            TopHold::Level | TopHold::Prey => Quat::IDENTITY,
+        };
+        let turned = Quat::from_rotation_y(mind.yaw) * lean;
+        transform.translation = on.translation;
+        transform.rotation = transform.rotation.rotate_towards(turned, TOP_LEVEL_STEP);
     }
 }

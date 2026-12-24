@@ -96,11 +96,81 @@ confidence = "high"
 note = "Class 0xD1B's update: for 50 frames its head moves its speed along its way, a line test from the last place hurting what it meets (not its maker, not class 0x1625); then it waits for its tail to catch up and is gone by frame 180."
 
 [[symbol]]
-name = "crash_grunt_update"
+name = "trooper_update"
 address = 0x0034FA90
 kind = "function"
-confidence = "medium"
-note = "Class 0x1625 (5669): an enemy (67 here), its update not read yet."
+confidence = "high"
+note = "Class 0x1625 (5669), the trooper (67 here): legs with a top half of class 0x1610 (pvar +0x3EC); goes to its goal (state 10), aims and fires bursts of five (0xB, 0xC, 0xE), takes cover (0xD) and swings (0x10)."
+
+[[symbol]]
+name = "trooper_pre_update"
+address = 0x00353160
+kind = "function"
+confidence = "high"
+note = "The trooper's each-frame work before its update: its set-up, hits, target search and dying."
+
+[[symbol]]
+name = "trooper_init"
+address = 0x00353560
+kind = "function"
+confidence = "high"
+note = "The trooper's set-up: its reaction block, walker, health 10 if unset, its top (class 0x1610), both at 1.25 times their scale, and which hidden state it starts in."
+
+[[symbol]]
+name = "trooper_die"
+address = 0x00353E30
+kind = "function"
+confidence = "high"
+note = "The trooper's death: it explodes, its top removed with it; on level 17 some count toward 40 kills."
+
+[[symbol]]
+name = "trooper_pick_goal"
+address = 0x00354790
+kind = "function"
+confidence = "high"
+note = "Sets the trooper's goal, pvar +0x3E0: a path (2, 3), a place (4), cover points (5) or its prey (1)."
+
+[[symbol]]
+name = "trooper_top_update"
+address = 0x00352978
+kind = "function"
+confidence = "high"
+note = "Puts the trooper's top on its legs' point 0 and turns it by its +0x20's flags: with the waist, level, or to its prey."
+
+[[symbol]]
+name = "trooper_way_clear"
+address = 0x003543F0
+kind = "function"
+confidence = "high"
+note = "Whether nothing but its own class or its target is within 3 u toward its target, at a height over its feet."
+
+[[symbol]]
+name = "trooper_target_near"
+address = 0x0034F820
+kind = "function"
+confidence = "high"
+note = "Whether its target is within 3 u, near enough to swing at."
+
+[[symbol]]
+name = "trooper_fire"
+address = 0x00354628
+kind = "function"
+confidence = "high"
+note = "The trooper fires its rifle: class 0x1C33 from its top's point 0 at its target's place, one in four astray when something is between."
+
+[[symbol]]
+name = "trooper_shot_spawn"
+address = 0x003AD6A8
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x1C33, the trooper's shot (damage, maker, target, place, way a frame)."
+
+[[symbol]]
+name = "trooper_shot_update"
+address = 0x003AD5C0
+kind = "function"
+confidence = "high"
+note = "Class 0x1C33's update: moves its way for 300 frames, a line test (0x3AD990) hurting the first thing it meets but its maker's class."
 
 [[symbol]]
 name = "sparker_update"

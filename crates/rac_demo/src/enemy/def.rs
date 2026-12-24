@@ -67,6 +67,9 @@ pub enum EnemyKind {
     /// UYA's class 7132, the Crash Site's sparker: charging its hands and zapping what is
     /// before it ([`super::sparker`]).
     Sparker,
+    /// UYA's class 5669, the Crash Site's trooper: a rifleman holding a place, his top half
+    /// aiming by itself ([`super::trooper`]).
+    Trooper,
 }
 
 /// Every archetype's definition.
@@ -96,6 +99,7 @@ pub struct Bestiary {
     pub heavy: EnemyDef,
     pub heavy_rooted: EnemyDef,
     pub sparker: EnemyDef,
+    pub trooper: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -130,6 +134,7 @@ impl Bestiary {
             EnemyKind::Heavy => &self.heavy,
             EnemyKind::HeavyRooted => &self.heavy_rooted,
             EnemyKind::Sparker => &self.sparker,
+            EnemyKind::Trooper => &self.trooper,
             EnemyKind::Dropper => &self.dropper,
         }
     }

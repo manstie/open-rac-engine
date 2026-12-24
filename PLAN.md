@@ -80,8 +80,8 @@ plugins for game mash-ups, with a demo app around it.
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's are done, Florana's three roaming classes (its thrower, stinger
    and plant), the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash Site's
-   heavy (0x1C08) and sparker (0x1BDC); next the Crash Site's 0x1625, Florana's boss
-   (0x16CB), or another level's (RE.11).
+   heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625); next the trooper's jetpack,
+   Florana's boss (0x16CB), or another level's (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -534,8 +534,13 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - `enemy_react` (0x42A068) picks a hit's sequence from the model's tagged sequences and
     gives a flinch no reaction (`enemies.md`, "The Crash Site's enemies"); the heavy's hit
     sequence is 6, not 0 as first inferred.
-  - Next step: class 0x1625 (update 0x34FA90, about 1,700 lines decompiled); or 0x16CB in
-    full, or the rangers (0x1AE6).
+  - Done: class 5669 (0x1625), the Crash Site's trooper (`enemies.md`, "Class 5669"): legs
+    with a top half of its own (class 0x1610) that aims apart from them; it holds a place,
+    firing bursts of five standing, crouched or from cover, fires three at a time as it
+    runs, and swings within 3 u. Not read: its hidden states, and its flight and
+    wall-walking beyond an outline. Not traced. All of the Crash Site's classes are read.
+  - Next step: the trooper's jetpack (states 0x11 and 0x12, pvars +0x3F8 and +0x3FC; 24 of
+    the 67 fly); or 0x16CB in full, or the rangers (0x1AE6).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1151,6 +1156,19 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     Tests: `rac_demo/tests/sparker.rs`; the disc points test checks its hands. Seen on
     Xvfb with both moved 10 u from the start for one run: they walk up and strike, and
     the hero dies (30 a zap to his 10); the zap's looks weren't caught on a frame.
+  - Done: class 5669, the Crash Site's trooper (`EnemyKind::Trooper`, `grunt.trooper`,
+    `enemy/trooper.rs`): along its route firing to the side, then holding its end; bursts
+    of five standing or crouched; ducking behind a low wall; a swing for near prey; thrown
+    by a hit, it runs back. Its top half is a second set of sequences and a turn
+    (`TopMind`). Two stand in the north-west, one behind a wall. Tests:
+    `rac_demo/tests/trooper.rs`; the disc points test checks its waist and muzzle.
+  - Not done for the trooper: its jetpack, wall-walking, cover points (goal 5), its rush at
+    its prey (goal 1), its teleports, only one of a group firing at a time, holding fire
+    behind another, stray shots, level areas (stand-in sights), its explosion, sounds.
+  - The heavies and sparkers first stood at z 66–72, past the floor's edge (z 40), and fell
+    out of the world; Xvfb runs with them moved near the start hid it. Moved to the real
+    north-west (z −90 to −113), and a layout test checks that what walks has floor under it.
+  - `grunt::sequence_ends` never saw the end of a sequence played faster than 1×; fixed.
   - Not done for the sparker: its paths and flying, level areas (stand-in sights), the
     zap's push and first-frame-only hurt (stand-in: the beam hurts once along its line
     through its 20 frames), sparks while charging, group alert, explosion, sounds.
@@ -1435,6 +1453,9 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     Seen on Xvfb: a legless robot hovering over its feet, a gun on each arm.
   - Done: the sparker's model (0x1BDC) from the Crash Site's core, at its class's scale.
     Seen on Xvfb: a white round body on long clawed legs.
+  - Done: the trooper's two models (0x1625, and its top 0x1610 on its point 0,
+    `enemy_models.rs`'s `TOPS`), 1.25× their classes' scale. Seen on Xvfb: a blue-armoured
+    rifleman with a jetpack.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

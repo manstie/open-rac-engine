@@ -29,6 +29,7 @@ pub mod shot;
 pub mod sparker;
 pub mod stinger;
 pub mod thrower;
+pub mod trooper;
 
 use bevy::{ecs::entity::EntityHashMap, prelude::*};
 use rac_combat::pickups::{self, BoltBank, BoltMultiplier, PickupTuning};
