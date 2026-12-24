@@ -416,6 +416,7 @@ pub(crate) fn dress(
             | EnemyKind::Gunner
             | EnemyKind::Heavy
             | EnemyKind::Trooper
+            | EnemyKind::TrooperFlying
             | EnemyKind::HeavyRooted
             | EnemyKind::Flyer
             | EnemyKind::Gunboat

@@ -226,4 +226,32 @@ name = "enemy_react"
 address = 0x0042A068
 kind = "function"
 confidence = "high"
-note = "A hit's reaction: none for grade 1; grade 2 plays the model's sequence tagged kind 0 (else kind 1, else block +0x11), grade 3 kind 1 (else kind 0, else +0x12), with half or three quarters of the block's launch."
+note = "A hit's reaction: none for grade 1; grade 2 plays the model's sequence tagged kind 0 (else kind 1, else block +0x11), grade 3 kind 1 (else kind 0, else +0x12). A tagged sequence brings its own launch; else half or three quarters of the block's."
+
+[[symbol]]
+name = "enemy_react_tagged"
+address = 0x0042A9F0
+kind = "function"
+confidence = "high"
+note = "(moby, kind, outputs): draws one of the model's sequences tagged with the kind and gives its launch record's numbers, most drawn within 10-15%; 0 without one. Veldin's is 0x450D80."
+
+[[symbol]]
+name = "enemy_react_update"
+address = 0x0042B0A0
+kind = "function"
+confidence = "high"
+note = "A hit reaction's flight and slide a frame; the same code as Veldin's 0x451430."
+
+[[symbol]]
+name = "trooper_flying"
+address = 0x0034F4F8
+kind = "function"
+confidence = "high"
+note = "Whether the trooper's legs are in its jetpack's sequences (18 or 19, not 20)."
+
+[[symbol]]
+name = "trooper_jet_flames"
+address = 0x00354880
+kind = "function"
+confidence = "high"
+note = "The flying trooper's jetpack: flames from its top's point 2. 0x354BD0 its glows there, 0x354A68 its glints seen from behind."

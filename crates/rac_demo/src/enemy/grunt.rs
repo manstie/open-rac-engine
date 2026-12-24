@@ -364,24 +364,78 @@ pub struct Hop {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct React {
     /// Shares of its most health: a hit of at least `big` is grade 3, of at least `small`
-    /// grade 2, else a flinch (grade 1).
+    /// grade 2, else a flinch (grade 1), which gets no reaction at all (`enemy_react`).
     pub small: f32,
     pub big: f32,
-    /// A flinch (grade 1) gets no reaction at all (`enemy_react`, 0x42A068 in the Crash
-    /// Site's image, for the kinds that use it).
-    #[serde(default)]
-    pub shrugs: bool,
     /// u/s of launch across and up for a kill (grade 4); grade 2 takes half, grade 3 three
-    /// quarters, a flinch none.
+    /// quarters. This and the numbers below are for the hits whose
+    /// sequences carry no launch of their own (`hit_launch` and the rest).
     pub across: f32,
     pub up: f32,
     /// u/s² while it rises and as it falls.
     pub rise_gravity: f32,
     pub fall_gravity: f32,
-    /// In the air its speed across eases towards `drift` by `drift_ease` u/s², and to 0
-    /// on the ground.
+    /// In the air its speed across eases towards `drift` by `drift_ease` u/s²; landed, it
+    /// brakes by that and its fall's.
     pub drift: f32,
     pub drift_ease: f32,
+    /// The launches its model's own sequences carry, taken whole in place of the numbers
+    /// above (0x42A9F0 in the Crash Site's image): `hit`'s (tagged kind 0), `big_hit`'s
+    /// (kind 1) and the two of `die` (kind 3).
+    #[serde(default)]
+    pub hit_launch: Option<Launch>,
+    #[serde(default)]
+    pub big_hit_launch: Option<Launch>,
+    #[serde(default)]
+    pub die_launches: Option<(Launch, Launch)>,
+}
+
+/// How a hit throws it: u/s across and up, and u/s² as it rises, as it falls and off its
+/// speed across. The game draws each but the fall's within 10–15% either way [left out].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Launch {
+    pub across: f32,
+    pub up: f32,
+    pub rise_gravity: f32,
+    pub fall_gravity: f32,
+    pub drift_ease: f32,
+}
+
+/// What landing leaves of a thrown body's speed (0.9 a frame for three frames), and of
+/// its fall's rate as it then brakes by that (0.95 a frame for six) (`enemy_react_update`).
+const LANDED_SPEED: f32 = 0.729;
+const LANDED_BRAKE: f32 = 0.735;
+
+impl Grunt {
+    /// The launch of a hit of `grade`, playing `sequence` (`enemy_react`).
+    fn launch_of(&self, grade: u8, sequence: u8) -> Launch {
+        let react = &self.react;
+        let own = match grade {
+            2 => react.hit_launch,
+            3 => react.big_hit_launch.or(react.hit_launch),
+            4 => react.die_launches.map(|(first, second)| {
+                if sequence == self.sequences.die[0] {
+                    first
+                } else {
+                    second
+                }
+            }),
+            _ => None,
+        };
+        let share = match grade {
+            2 => 0.5,
+            3 => 0.75,
+            4 => 1.0,
+            _ => 0.0,
+        };
+        own.unwrap_or(Launch {
+            across: react.across * share,
+            up: react.up * share,
+            rise_gravity: react.rise_gravity,
+            fall_gravity: react.fall_gravity,
+            drift_ease: react.drift_ease,
+        })
+    }
 }
 
 /// Its class's sequences, and each one's length in ticks (class 0x16BD in Veldin's core).
@@ -782,7 +836,7 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
         }
         return;
     }
-    if grade == 1 && rules.react.shrugs {
+    if grade == 1 {
         return;
     }
     react(enemy, rules, grade);
@@ -819,24 +873,6 @@ fn react(enemy: &mut EnemyMotion, rules: &Grunt, grade: u8) {
     let Some(mind) = enemy.grunt.as_mut() else {
         return;
     };
-    let push = Vec3::from_array(mind.push);
-    // The push's way across, or back from its facing without one (`enemy_take_hit`).
-    let away = flat(push).try_normalize().unwrap_or(-facing(yaw));
-    let share = match grade {
-        2 => 0.5,
-        3 => 0.75,
-        4 => 1.0,
-        _ => 0.0,
-    };
-    if share > 0.0 {
-        let across = away * rules.react.across * share;
-        enemy.velocity = Vec3::new(across.x, rules.react.up * share, across.z);
-        enemy.yaw = yaw_of(-away);
-        // A flyer has no fall to land from.
-        mind.flying = rules.flight.is_none();
-        mind.speed = across.length();
-    }
-    mind.grade = grade;
     let sequence = if grade == 4 {
         mind.death_sequence
     } else {
@@ -846,6 +882,17 @@ fn react(enemy: &mut EnemyMotion, rules: &Grunt, grade: u8) {
             .filter(|_| grade == 3)
             .unwrap_or(rules.sequences.hit)
     };
+    let push = Vec3::from_array(mind.push);
+    // The push's way across, or back from its facing without one (`enemy_take_hit`).
+    let away = flat(push).try_normalize().unwrap_or(-facing(yaw));
+    let launch = rules.launch_of(grade, sequence);
+    let across = away * launch.across;
+    enemy.velocity = Vec3::new(across.x, launch.up, across.z);
+    enemy.yaw = yaw_of(-away);
+    // A flyer has no fall to land from, and some hits don't throw it.
+    mind.flying = rules.flight.is_none() && (launch.across > 0.0 || launch.up > 0.0);
+    mind.speed = launch.across;
+    mind.grade = grade;
     mind.play(sequence, 3, true);
     if grade == 4 {
         mind.enter(GruntState::Dead);
@@ -1014,6 +1061,8 @@ pub fn step(
         }
     } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
+    } else if rules.trooper.is_some_and(|trooper| trooper.jet.is_some()) {
+        brain::glide(enemy, def, around);
     } else {
         brain::travel(enemy, def, None, around);
     }
@@ -1793,31 +1842,34 @@ fn fly(
     rules: &Grunt,
     around: &Surroundings,
 ) {
-    let react = &rules.react;
+    let launch = rules.launch_of(mind.grade, mind.sequence);
     let across = flat(enemy.velocity);
-    let toward = if enemy.on_ground && !mind.flying {
-        0.0
+    let landed = enemy.on_ground && !mind.flying;
+    let (toward, brake) = if landed {
+        (0.0, launch.drift_ease + launch.fall_gravity * LANDED_BRAKE)
     } else {
-        react.drift.min(mind.speed)
+        (rules.react.drift.min(mind.speed), launch.drift_ease)
     };
-    mind.speed = if mind.speed > toward {
-        (mind.speed - react.drift_ease * TICK).max(toward)
-    } else {
-        mind.speed
-    };
+    mind.speed = (mind.speed - brake * TICK).max(toward);
     let across = across.normalize_or_zero() * mind.speed;
     let gravity = if enemy.velocity.y > 0.0 {
-        react.rise_gravity
+        launch.rise_gravity
     } else {
-        react.fall_gravity
+        launch.fall_gravity
     };
-    // `travel` takes the demo's gravity off; this leaves the game's.
-    let vy = enemy.velocity.y + (around.gravity - gravity) * TICK;
+    // `travel` takes the demo's gravity off; this leaves the game's while it is thrown.
+    let ease = if landed {
+        0.0
+    } else {
+        around.gravity - gravity
+    };
+    let vy = enemy.velocity.y + ease * TICK;
     enemy.velocity = Vec3::new(across.x, vy, across.z);
     let was_flying = mind.flying;
     brain::travel(enemy, def, None, around);
     if was_flying && enemy.on_ground && enemy.velocity.y <= 0.0 {
         mind.flying = false;
+        mind.speed *= LANDED_SPEED;
     }
 }
 

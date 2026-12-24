@@ -80,7 +80,7 @@ plugins for game mash-ups, with a demo app around it.
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's are done, Florana's three roaming classes (its thrower, stinger
    and plant), the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash Site's
-   heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625); next the trooper's jetpack,
+   heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying); next
    Florana's boss (0x16CB), or another level's (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
@@ -537,10 +537,15 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - Done: class 5669 (0x1625), the Crash Site's trooper (`enemies.md`, "Class 5669"): legs
     with a top half of its own (class 0x1610) that aims apart from them; it holds a place,
     firing bursts of five standing, crouched or from cover, fires three at a time as it
-    runs, and swings within 3 u. Not read: its hidden states, and its flight and
-    wall-walking beyond an outline. Not traced. All of the Crash Site's classes are read.
-  - Next step: the trooper's jetpack (states 0x11 and 0x12, pvars +0x3F8 and +0x3FC; 24 of
-    the 67 fly); or 0x16CB in full, or the rangers (0x1AE6).
+    runs, and swings within 3 u; 24 of the 67 always fly on a jetpack and none takes off
+    or lands. Not read: its hidden states, and its wall-walking beyond an outline. Not
+    traced. All of the Crash Site's classes are read.
+  - The models carry their own launches for hits (`enemies.md`, "Launches the models
+    carry"): the reaction block's numbers, which the kit used for every kind, are only the
+    fallback. The kit takes the models' now; a flinch gets no reaction from any kind, drift
+    eases to 1 u/s, not 2, and a landed body brakes. Not read: the record's byte +0x01, and
+    class 0x1F02's (the beamer's model).
+  - Next step: 0x16CB in full, or the rangers (0x1AE6), or another level's enemies.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1152,17 +1157,20 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Done: class 7132, the Crash Site's sparker (`EnemyKind::Sparker`, `grunt.sparker`,
     `enemy/sparker.rs`): wandering and idling round its home, walking up to its prey,
     charging, zapping from both hands (the kit's still beam), backing off home; a flinch
-    doesn't stop it (`React::shrugs`, also the heavy's). Two wander east of the heavies.
+    doesn't stop it. Two wander east of the heavies.
     Tests: `rac_demo/tests/sparker.rs`; the disc points test checks its hands. Seen on
     Xvfb with both moved 10 u from the start for one run: they walk up and strike, and
     the hero dies (30 a zap to his 10); the zap's looks weren't caught on a frame.
   - Done: class 5669, the Crash Site's trooper (`EnemyKind::Trooper`, `grunt.trooper`,
     `enemy/trooper.rs`): along its route firing to the side, then holding its end; bursts
     of five standing or crouched; ducking behind a low wall; a swing for near prey; thrown
-    by a hit, it runs back. Its top half is a second set of sequences and a turn
+    by a big hit, it runs back. Its top half is a second set of sequences and a turn
     (`TopMind`). Two stand in the north-west, one behind a wall. Tests:
     `rac_demo/tests/trooper.rs`; the disc points test checks its waist and muzzle.
-  - Not done for the trooper: its jetpack, wall-walking, cover points (goal 5), its rush at
+  - Done: the trooper flying (`EnemyKind::TrooperFlying`, `trooper::Jet`): through the air
+    along its route, firing as it goes, then hovering at its end firing bursts, with no
+    cover or swing; a big hit drops it and it flies back up. One hovers over the heavies.
+  - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
     its prey (goal 1), its teleports, only one of a group firing at a time, holding fire
     behind another, stray shots, level areas (stand-in sights), its explosion, sounds.
   - The heavies and sparkers first stood at z 66–72, past the floor's edge (z 40), and fell

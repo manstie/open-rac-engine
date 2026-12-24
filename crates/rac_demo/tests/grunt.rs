@@ -196,7 +196,15 @@ fn a_kill_throws_it_away_from_the_push_in_a_death_sequence_and_it_comes_back() {
         (mind.state, enemy.state),
         (GruntState::Dead, EnemyState::Dead)
     );
-    assert!((enemy.velocity.x - rules.react.across).abs() < 1e-4);
+    // Each death's sequence carries its own launch.
+    let (first, second) = rules.react.die_launches.expect("its model's");
+    let launch = if mind.sequence == rules.sequences.die[0] {
+        first
+    } else {
+        second
+    };
+    assert!((enemy.velocity.x - launch.across).abs() < 1e-4);
+    assert!((enemy.velocity.y - launch.up).abs() < 1e-4);
     let mut vanished = false;
     let mut respawned = false;
     for _ in 0..def.death_ticks + def.respawn_ticks + 2 {
@@ -216,20 +224,59 @@ fn a_kill_throws_it_away_from_the_push_in_a_death_sequence_and_it_comes_back() {
 }
 
 #[test]
-fn a_light_hit_is_a_flinch_without_a_launch_and_it_turns_on_the_hitter() {
-    let (def, rules) = grunt();
+fn a_hit_below_a_kill_throws_it_by_its_models_launch_and_it_brakes_as_it_lands() {
+    let def = Bestiary::default().gunner;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("it follows its class's rules");
+    };
     let world = open();
     let mut rng = SimRng::default();
     let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
     tick(&mut enemy, &def, &[], &world, &mut rng);
+    let launch = rules.react.hit_launch.expect("its model's");
+    brain::struck(
+        &mut enemy,
+        &def,
+        0,
+        def.hitpoints * 0.5,
+        Vec3::new(4.0, 0.0, 0.0),
+    );
+    assert_eq!(enemy.velocity, Vec3::new(launch.across, launch.up, 0.0));
+    let mut highest: f32 = 0.0;
+    let mut landed = None;
+    let mut stopped = None;
+    for t in 0..rules.sequences.length(rules.sequences.hit) {
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+        highest = highest.max(enemy.position.y);
+        if landed.is_none() && enemy.on_ground {
+            landed = Some(t);
+        }
+        if landed.is_some() && stopped.is_none() && enemy.velocity.x < 0.01 {
+            stopped = Some(t);
+        }
+    }
+    let rise = launch.up * launch.up / (2.0 * launch.rise_gravity);
+    assert!((highest - rise).abs() < 0.1, "{highest} for {rise}");
+    let (landed, stopped) = (landed.expect("it lands"), stopped.expect("it stops"));
+    assert!((1..20).contains(&(stopped - landed)), "{landed} {stopped}");
+}
+
+#[test]
+fn a_light_hit_gets_no_reaction_but_it_turns_on_the_hitter() {
+    let (def, _) = grunt();
+    let world = open();
+    let mut rng = SimRng::default();
+    let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
+    tick(&mut enemy, &def, &[], &world, &mut rng);
+    let before = enemy.grunt.as_ref().map(|mind| (mind.state, mind.plays));
     // Under 0.2 of its most health.
     brain::struck(&mut enemy, &def, 0, 0.1, Vec3::new(5.0, 0.0, 0.0));
-    let mind = enemy.grunt.as_ref().unwrap();
-    assert_eq!((mind.state, mind.grade), (GruntState::React, 1));
+    let after = enemy.grunt.as_ref().map(|mind| (mind.state, mind.plays));
+    assert_eq!(after, before);
     assert_eq!(enemy.target, Some(0));
     let heroes = [hero(0.0, -5.0)];
     let mut chased = false;
-    for _ in 0..rules.sequences.ticks[usize::from(rules.sequences.hit)] + 10 {
+    for _ in 0..90 {
         tick(&mut enemy, &def, &heroes, &world, &mut rng);
         chased |= state(&enemy) == GruntState::Chase;
     }

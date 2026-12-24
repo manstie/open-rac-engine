@@ -2,7 +2,8 @@
 //! driven through the pure step on synthetic ground: it holds its place, aims and fires
 //! bursts of five, standing or crouched; with a low wall before it, it ducks and comes up
 //! to fire; it runs its route firing to the side as it goes; it swings at prey that is
-//! near; a hit throws it and it goes back; losing its prey, it stands alert, then idles.
+//! near; a big hit throws it and it goes back; losing its prey, it stands alert, then
+//! idles. Flying, it does the same through the air, but takes no cover and never swings.
 
 use bevy::prelude::*;
 use rac_demo::Bestiary;
@@ -10,7 +11,7 @@ use rac_demo::enemy::brain::{self, EnemyMotion, HeroShape, HeroView, Outcome, Su
 use rac_demo::enemy::def::{Attack, EnemyDef, Grunt};
 use rac_demo::enemy::grunt::{GruntMode, GruntState};
 use rac_demo::enemy::shot::{self, ShotEnd, ShotMotion};
-use rac_demo::enemy::trooper::{TopHold, TopMind, Trooper};
+use rac_demo::enemy::trooper::{Jet, TopHold, TopMind, Trooper};
 use rac_hero::{BodyPlacement, Collider, ParryWorld};
 use rac_sim::SimRng;
 
@@ -259,29 +260,41 @@ fn it_swings_at_near_prey_once_each_swing() {
 }
 
 #[test]
-fn a_hit_throws_it_and_it_runs_back_to_its_place() {
+fn a_hit_stops_it_and_a_big_one_throws_it_and_it_runs_back_to_its_place() {
     let (_, rules, place) = trooper();
     let mut run = Run::new(ground(), 7, Vec::new());
     let heroes = hero_at(Vec3::new(0.0, 0.0, -12.0));
+    let push = Vec3::new(0.0, 2.0, 8.0);
     run.until(&heroes, GruntState::Aimed, 200);
-    brain::struck(&mut run.enemy, &run.def, 0, 4.0, Vec3::new(0.0, 2.0, 8.0));
+    brain::struck(&mut run.enemy, &run.def, 0, 4.0, push);
     assert_eq!(run.state(), Some(GruntState::Aimed), "a flinch");
-    brain::struck(&mut run.enemy, &run.def, 0, 12.0, Vec3::new(0.0, 2.0, 8.0));
+    // Its model's own launch for a hit is none: it staggers where it stands.
+    brain::struck(&mut run.enemy, &run.def, 0, 12.0, push);
     assert_eq!(run.state(), Some(GruntState::React));
     assert_eq!(run.sequence(), rules.sequences.hit);
     run.tick(&heroes);
     assert_eq!(run.top().sequence, rules.sequences.hit);
-    let mut thrown: f32 = 0.0;
     while run.state() == Some(GruntState::React) {
         run.tick(&heroes);
-        thrown = thrown.max(run.enemy.position.z);
     }
-    assert!(thrown > place.place_within, "{thrown}");
+    assert!(run.enemy.position.length() < 0.05, "{}", run.enemy.position);
+    // A bigger one's sends it sliding back along the ground.
+    let big = rules.sequences.big_hit.expect("a bigger hit's");
+    let launch = rules.react.big_hit_launch.expect("its launch");
+    brain::struck(&mut run.enemy, &run.def, 0, 40.0, push);
+    assert_eq!(run.sequence(), big);
+    assert!((run.enemy.velocity.z - launch.across).abs() < 1e-3);
+    let mut highest: f32 = 0.0;
+    while run.state() == Some(GruntState::React) {
+        run.tick(&heroes);
+        highest = highest.max(run.enemy.position.y);
+    }
+    let thrown = run.enemy.position.z;
+    assert!((place.place_within..4.0).contains(&thrown), "{thrown}");
+    assert!(highest < 0.05, "{highest}");
     assert_eq!(run.state(), Some(GruntState::Chase));
     run.until(&heroes, GruntState::Fire, 600);
     assert!(run.enemy.position.with_y(0.0).length() < place.place_within + 0.3);
-    brain::struck(&mut run.enemy, &run.def, 0, 20.0, Vec3::new(0.0, 2.0, 8.0));
-    assert_eq!(run.sequence(), rules.sequences.hit);
 }
 
 #[test]
@@ -313,4 +326,105 @@ fn two_runs_from_the_same_seed_are_the_same() {
     let (enemy, shots) = once();
     assert!(!shots.is_empty());
     assert_eq!((enemy, shots), once());
+}
+
+/// One that flies, from `at` along `route`.
+fn flyer(at: Vec3, seed: u64, route: Vec<Vec3>) -> (Run, Grunt, Trooper, Jet) {
+    let def = Bestiary::default().trooper_flying;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("it follows its class's rules");
+    };
+    let trooper = rules.trooper.expect("a trooper");
+    let run = Run {
+        enemy: EnemyMotion::new(at, 0.0, route),
+        def,
+        world: ground(),
+        rng: SimRng::new(seed, 0),
+    };
+    (run, rules, trooper, trooper.jet.expect("it flies"))
+}
+
+#[test]
+fn flying_it_goes_to_its_place_through_the_air_firing_as_it_goes() {
+    let start = Vec3::new(0.0, 5.0, 0.0);
+    let end = Vec3::new(12.0, 8.0, -26.0);
+    // Away from its prey first, then back past it.
+    let route = vec![Vec3::new(0.0, 4.0, 20.0), end];
+    let (mut run, _, trooper, jet) = flyer(start, 10, route);
+    let heroes = hero_at(Vec3::new(3.0, 0.0, -13.0));
+    for _ in 0..60 {
+        run.tick(&[]);
+        assert_eq!(run.enemy.position, start, "it hovers until it sees prey");
+        assert_eq!(run.sequence(), jet.sequence);
+    }
+    run.until(&heroes, GruntState::Chase, 120);
+    let mut fastest: f32 = 0.0;
+    let mut shots = 0;
+    let mut ticks = 0;
+    while run.state() == Some(GruntState::Chase) {
+        shots += run.tick(&heroes).shots.len();
+        fastest = fastest.max(run.enemy.velocity.length());
+        assert_eq!(
+            run.sequence(),
+            jet.sequence,
+            "its legs keep to its jetpack's"
+        );
+        ticks += 1;
+        assert!(ticks < 600);
+    }
+    assert!((fastest - jet.speed).abs() < 0.1, "{fastest}");
+    assert!(shots >= usize::from(trooper.run_shots), "{shots}");
+    assert!(run.enemy.position.distance(end) < trooper.place_within);
+
+    // There it hovers, turned to its prey, and fires five at a time with no cover.
+    let mut bursts = Vec::new();
+    for t in 0..900 {
+        let fired = run.tick(&heroes).shots.len();
+        bursts.extend(std::iter::repeat_n(t, fired));
+        assert!(run.enemy.position.distance(end) < trooper.place_within + 0.3);
+        assert!(!matches!(
+            run.state(),
+            Some(GruntState::Cover | GruntState::Swing)
+        ));
+    }
+    let shots = usize::from(trooper.shots);
+    assert!(bursts.len() >= 2 * shots, "{bursts:?}");
+    assert_eq!(bursts[shots - 1] - bursts[0], 4 * trooper.shot_every);
+    // Its burst's end, state 0xF, taking aim and aiming come between two.
+    assert!(bursts[shots] - bursts[shots - 1] > trooper.aim_ticks + 120);
+    let to_prey = (heroes[0].position - run.enemy.position).with_y(0.0);
+    assert!(run.enemy.facing().dot(to_prey.normalize()) > 0.99);
+}
+
+#[test]
+fn flying_a_big_hit_drops_it_and_it_flies_back_up() {
+    let start = Vec3::new(0.0, 6.0, 0.0);
+    let (mut run, _, trooper, jet) = flyer(start, 11, Vec::new());
+    let heroes = hero_at(Vec3::new(0.0, 0.0, -14.0));
+    let push = Vec3::new(0.0, 2.0, 8.0);
+    run.until(&heroes, GruntState::Aimed, 300);
+    // A smaller hit leaves it hanging where it is.
+    brain::struck(&mut run.enemy, &run.def, 0, 12.0, push);
+    while run.state() == Some(GruntState::React) {
+        run.tick(&heroes);
+    }
+    assert!(run.enemy.position.distance(start) < 0.05);
+    brain::struck(&mut run.enemy, &run.def, 0, 40.0, push);
+    let mut lowest = start.y;
+    while run.state() == Some(GruntState::React) {
+        run.tick(&heroes);
+        lowest = lowest.min(run.enemy.position.y);
+    }
+    assert!(lowest < start.y - 3.0, "{lowest}");
+    assert_eq!(run.state(), Some(GruntState::Chase));
+    assert_eq!(run.sequence(), jet.sequence);
+    run.until(&heroes, GruntState::Fire, 900);
+    assert!(run.enemy.position.distance(start) < trooper.place_within + 0.3);
+}
+
+#[test]
+fn flying_near_prey_it_fires_rather_than_swings() {
+    let (mut run, _, _, _) = flyer(Vec3::new(0.0, 1.0, 0.0), 12, Vec::new());
+    let heroes = hero_at(Vec3::new(0.0, 0.0, -2.0));
+    run.until(&heroes, GruntState::Fire, 400);
 }

@@ -207,7 +207,11 @@ fn a_hit_stops_it_for_its_hit_sequence_and_it_goes_on() {
     for _ in 0..20 {
         tick(&mut enemy, &def, &heroes, &world, &mut rng);
     }
-    brain::struck(&mut enemy, &def, 0, 2.0, Vec3::new(0.0, 2.0, 8.0));
+    let push = Vec3::new(0.0, 2.0, 8.0);
+    // A tenth of its health is a flinch, which it takes in its stride.
+    brain::struck(&mut enemy, &def, 0, def.hitpoints * 0.1, push);
+    assert_eq!(state(&enemy), Some(GruntState::Chase));
+    brain::struck(&mut enemy, &def, 0, def.hitpoints * 0.3, push);
     assert_eq!(state(&enemy), Some(GruntState::React));
     let at = enemy.position;
     let mut ticks = 0;

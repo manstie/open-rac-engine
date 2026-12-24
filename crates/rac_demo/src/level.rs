@@ -1132,6 +1132,15 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             180.0,
             vec![at(-22.0, -90.0), at(-42.0, -88.0)],
         ),
+        // And one on his jetpack, hovering over the heavies until he sees prey, then
+        // flying round to hold a place over the way to them, firing down.
+        spawn(
+            "trooper flying",
+            EnemyKind::TrooperFlying,
+            aloft(-52.0, -106.0),
+            180.0,
+            vec![aloft(-66.0, -98.0), aloft(-52.0, -86.0)],
+        ),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.
@@ -1488,7 +1497,11 @@ mod tests {
         for spawn in enemy_spawns() {
             let def = bestiary.get(spawn.kind);
             let flies = match &def.attack {
-                Attack::Grunt(rules) => rules.flight.is_some() || rules.dropship.is_some(),
+                Attack::Grunt(rules) => {
+                    rules.flight.is_some()
+                        || rules.dropship.is_some()
+                        || rules.trooper.is_some_and(|trooper| trooper.jet.is_some())
+                }
                 _ => false,
             };
             // What a dropship brings waits out of play until it is let out.

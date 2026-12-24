@@ -6570,7 +6570,14 @@ name = "enemy_react"
 address = 0x004503F8
 kind = "function"
 confidence = "medium"
-note = "(moby, reaction block, push, grade, sequence or -1): starts a hit reaction: the block's state (+0x10) and sub-mode (+0x48), the grade's sequence, and a launch of (push across x +0x1C, push up x +0x20), halved for grade 2, x0.75 for 3, x1.5 for 5."
+note = "(moby, reaction block, push, grade, sequence or -1): starts a hit reaction: the block's state (+0x10) and sub-mode (+0x48), the grade's sequence, and a launch of (push across x +0x1C, push up x +0x20), halved for grade 2, x0.75 for 3, x1.5 for 5, unless a model's tagged sequence brings its own (enemy_react_tagged); nothing for grade 1."
+
+[[symbol]]
+name = "enemy_react_tagged"
+address = 0x00450D80
+kind = "function"
+confidence = "high"
+note = "(moby, kind, outputs): draws one of the model's sequences tagged with the kind (sequence +0x14 -> record) and gives its launch numbers, most drawn within 10-15%; 0 without one."
 
 [[symbol]]
 name = "enemy_react_update"

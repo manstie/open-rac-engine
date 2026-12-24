@@ -226,20 +226,70 @@ differ only in these blocks' numbers.
   grade below 4 is ignored until the reaction reaches its phase 2 (block +0x1A), and
   always if block +0x75 is set.
 - **The reaction** (`enemy_react`, 0x4503F8) puts it in the block's state (+0x10: 0x10)
-  and sub-mode (+0x48: 4), plays the reaction's sequence (from the class's own table,
-  0x450D80, or the block's: +0x16 for death, 7 or 8 at random for the grunt) over 3
-  frames, and launches it: across at the push's ground direction × block +0x1C (0.25
-  u/frame, 15 u/s), up at the push's height × block +0x20 (0.0167 u/frame); grade 2
-  takes half of both, grade 3 three quarters, grade 5 one and a half. The push is held
-  to at least 1 across and 1 up, so every hit of 1 or less knocks the same. It turns to
-  face back along the push.
+  and sub-mode (+0x48: 4), plays the reaction's sequence over 3 frames, and launches it
+  across along the push's ground direction and up by its height. The push is held to at
+  least 1 across and 1 up, so every hit of 1 or less knocks the same. It turns to face
+  back along the push. A flinch (grade 1) gets no reaction at all: `enemy_react` returns 0
+  and `enemy_take_hit` sets no state.
+- **Its sequence and launch** come first from the model (0x450D80; "Launches the models
+  carry", below): one tagged with the grade's kind. Only without one are they the block's:
+  +0x11, +0x12 or +0x16 for its sequence, and +0x1C (0.25 u/frame, 15 u/s) across and
+  +0x20 (0.0167 u/frame) up, half of both for grade 2, three quarters for grade 3, one and
+  a half for grade 5.
 - **The flight** (`enemy_react_update`, 0x451430, run by sub-mode 4 through
   `enemy_effects_update`): its rise slows by block +0x24 a frame (0.00694 u/frame², 25
-  u/s²), then falls by +0x28 (0.00972, 35 u/s²); its speed across eases toward 0.033
-  u/frame by +0x2C (0.000556) a frame. The sequence's speed is set so that its frames
-  +0x72 to +0x73 (11 to 17 for death) span the time in the air; on landing it slides,
-  slowed by 10% a frame for 3 frames. Outside the 2–1021 u box, or when the reaction is
+  u/s²), then falls by +0x28 (0.00972, 35 u/s²); its speed across eases toward 0.0167
+  u/frame (1 u/s) by +0x2C (0.000556) a frame. The sequence's speed is set so that its
+  frames +0x72 to +0x73 (11 to 17 for death) span the time in the air. On landing it
+  slides, slowed by 10% a frame for 3 frames and then by +0x2C and +0x28 together to a
+  stop, +0x28 itself falling 5% a frame for 6. Under 0.0183 u/frame for 60 frames, or at
+  its sequence's end, the reaction is over. Outside the 2–1021 u box, or when the reaction is
   over, it reports back to `grunt_update`: chase or stand, or die (the death list).
+
+### Launches the models carry [code, data, UYA NTSC; not traced]
+
+The model's data (moby +0x24) has its sequence table at +0x48, and a sequence's +0x14 may
+point to a record of how a hit throws whoever plays it (read by 0x450D80 on Veldin and
+0x42A9F0 on the Crash Site). `enemy_take_hit`, `enemy_react`, this and
+`enemy_react_update` are the same code, instruction for instruction but for addresses, on
+Veldin, Florana, the sewers and the Crash Site:
+
+| Offset | What it is |
+|---|---|
+| +0x00 | its kind: 0 for a grade 2 hit, 1 for grade 3 (each falls back on the other), 3 a kill, 4 grade 5, 5 grade 6 |
+| +0x01 | copied out when not 0 (1, 2 and 4 among them) [not read] |
+| +0x04 | its speed across eases by this, u/s² (block +0x2C) |
+| +0x08, +0x0C | launched across and up, u/s (+0x1C, +0x20) |
+| +0x10, +0x14 | rising and falling, u/s² (+0x24, +0x28) |
+| +0x18, +0x1C | the frames that span its time in the air |
+
+Of several of a kind one is drawn at random. Each number but the fall's is drawn within
+10–15% either way. The enemies read so far that have them:
+
+| Class | Sequence | Kind | Across, up | Rise, fall | Ease | Frames |
+|---|---|---|---|---|---|---|
+| 0x16BD grunt | 6 | 0 | 5, 4 | 20, 30 | 8 | 13–24 |
+| 0x16BD grunt | 7 | 3 | 19.3, 7 | 25, 43 | 72 | 11–16 |
+| 0x16BD grunt | 8 | 3 | 14.4, 9 | 25.9, 51 | 25 | 10–17 |
+| 0x16E4 gunner | 7 | 0 | 7.75, 7 | 34.5, 46 | 6 | 4–11 |
+| 0x16E4 gunner | 0 | 3 | 19, 7 | 24, 43 | 62 | 11–16 |
+| 0x16E4 gunner | 1 | 3 | 14, 9 | 26, 51 | 25 | 10–17 |
+| 0x18A2 beamer | 10 | 0 | 8.7, 7 | 32, 38 | 20 | 8–15 |
+| 0x16AD thrower | 24 | 0 | 13, 1 | 10, 45 | 25 | 4–14 |
+| 0x16AD thrower | 25 | 1 | 25, 7.1 | 32, 55 | 120 | 7–10 |
+| 0x16AD thrower | 26 | 3 | 27.7, 12.3 | 25, 77 | 81 | 9–15 |
+| 0x19DB stinger | 0 | 4 | 15, 8 | 20, 60 | 35 | 0–0 |
+| 0x16CB (boss) | 6 | 0 | 7, 4 | 30, 35 | 0 | 4–7 |
+| 0x16CB (boss) | 7 | 1 | 8, 4 | 20, 50 | 0 | 4–7 |
+| 0x1B5F big crawler | 5 | 0 | 6, 5 | 10, 45 | 22 | 7–14 |
+| 0x1625 trooper | 16 | 0 | 0, 0 | 0, 0 | 0 | 2–7 |
+| 0x1625 trooper | 17 | 1 | 12, 0 | 7, 20 | 8 | 5–13 |
+| 0x1C08 heavy | 6 | 0 | 0, 0 | 0, 0 | 0 | 0–0 |
+
+The plant (0x16FA) has an empty one on 16. The kit takes each kind's (`React`'s
+`hit_launch`, `big_hit_launch` and `die_launches`), without the draw, and brakes a landed
+body in one step. Its beamer, drawn as 0x1F02, keeps the block's: that model's own isn't
+read.
 
 ### Death
 
@@ -254,8 +304,7 @@ differ only in these blocks' numbers.
 ### Not read yet
 
 - The health block's own rules (0x44F5E8: which states lose health slowly, the sparks);
-  the class's own reaction table (0x450D80) and the grades' sequences for 1 to 3; the
-  gun effects' kinds 1–4 in the reaction block (+0x18, run by 0x445F50, 0x446E68,
+  what byte +0x01 of a model's launch record does; the gun effects' kinds 1–4 in the reaction block (+0x18, run by 0x445F50, 0x446E68,
   0x446A00, 0x446480); the end of `enemy_react_update` (from 0x4518A0).
 - The path functions (0x455E98, 0x455C88, 0x457440, 0x455FB8, 0x4560C8) and what pvar
   +0x2D0's 0x42 selects in the target search.
@@ -392,7 +441,7 @@ callback frees it, or hands it back to its spawner.
 
 ### Not read yet
 
-- The class's own reaction table (0x450D80) for hits below a kill, the trail and glow
+- The trail and glow
   effects of the shot and what it does on hitting (0x3CC220, 0x3CC4F0), the drop's fall
   (0x458F98), states 0x11 and 0x17, the path code, and the 0x16E5 class its group alert
   names.
@@ -1619,15 +1668,9 @@ dropper stands west of the pool with no route, so it swipes.
   | 7132 (0x1BDC) | 39 | 0x3A8488 | levels 5, 6, 21 | the sparker, below |
   | 7176 (0x1C08) | 8 | 0x3AAB60 | levels 5, 11 | the heavy, below |
 
-- **A hit's reaction** (`enemy_react`, 0x42A068, with the class's own reaction table at
-  0x42A9F0) [code]:
-  - A flinch (grade 1) gets no reaction at all.
-  - Grade 2 plays the model's sequence tagged kind 0, or else one tagged kind 1, or else
-    the reaction block's +0x11; grade 3 kind 1, else kind 0, else +0x12. The launch is
-    half the block's for grade 2 and three quarters for grade 3.
-  - The tags: the class's data (moby +0x24) has its sequence table at +0x48; each
-    sequence's +0x14 points to a descriptor whose byte 0 is its kind. The heavy's sequence
-    6 is tagged kind 0; 0x1625's 16 kind 0 and 17 kind 1; the sparker has none.
+- **A hit's reaction** is Veldin's, the same code (`enemy_react`, 0x42A068; "Hit
+  reactions" and "Launches the models carry", above). The sparker's model carries no
+  launch; the heavy's is empty.
 
 ## Class 7176 (0x1C08), the Crash Site's heavy [code, data, UYA NTSC, 2026-12-14; not traced]
 
@@ -1722,7 +1765,7 @@ class's scale and 5.2 u at the walking ones' half.
 `rac_demo`'s `heavy.rs`, kinds `Heavy` (half scale, a route) and `HeavyRooted`, with its
 numbers above. Its shots are the kit's balls (0.3 u), aimed 0.5 u over its prey's feet so
 they meet the kit hero's body rather than the ground before him [stand-in]. A hit plays
-sequence 6; a flinch nothing (`React::shrugs`). Seen on Xvfb with both placed 30 u from the demo's start: they
+sequence 6; a flinch nothing. Seen on Xvfb with both placed 30 u from the demo's start: they
 turn to the hero and fire, and at 40 a shot the hero (10 health) dies at the first.
 
 ### Not read yet
@@ -1834,10 +1877,10 @@ The name is ours. The addresses are the Crash Site's image's: update 0x34FA90, p
   | +0x394 | fires as it runs | 35 |
   | +0x398 | with no goal left, holds where it is | 57 |
   | +0x3A0 | hidden until it teleports in | 60 |
-  | +0x3BC | flying speed, u/s | 7.5 (57), 11–20.5 |
+  | +0x3BC | flying speed along goal 2's path, u/s | 7.5 (57), 11–20.5 |
   | +0x3DA | walks on walls and ceilings (moby flag 0x100) | 9 |
-  | +0x3F8 | takes off to fly its path, landing at its end | 21, all with +0x3FC |
-  | +0x3FC | flies | 24 |
+  | +0x3F8 | takes off to fly its path, landing at its end, but only without +0x3FC | 21, all with +0x3FC, so none does |
+  | +0x3FC | always flies | 24 |
 
 ### Set-up
 
@@ -1846,7 +1889,8 @@ The name is ours. The addresses are the Crash Site's image's: update 0x34FA90, p
   Patrolling it walks at 0.0433 u/frame (2.6 u/s).
 - Its reaction block (+0x160): state 6, sub-mode 3, its hits 16 and 17 (as its model tags
   them), launched 0.25 u/frame across and 0.0167 up, falling at 0.00417 and 0.0181
-  u/frame².
+  u/frame² — used for neither, as both sequences carry their own ("Launches the models
+  carry"): a hit staggers it where it stands, and a big one slides it back at 12 u/s.
 
 ### Its top (`0x352978`)
 
@@ -1889,12 +1933,36 @@ weaving 5–10° off, to swing.
 | 0xE fire | a shot, sequence 9 (13 crouched) at 12×, so one every 5 frames; five, the last at 1× | 0xC, or 0xD with low blocked; off goal 4, 0xF |
 | 0xF lower | sequence 10 (14 crouched) | 10 |
 | 0x10 swing | sequence 15 at 2×, turning to its prey; at frames 15 to 20 a 1.3 u ball midway between its top's points 0 and 1 | at its end, back to what it was doing |
-| 0x11, 0x12 | taking off (18, then 19) and landing (20) | |
+| 0x11, 0x12 | taking off (18, then 19) and landing (20, within 0.05 u of the ground) | |
 
 - **One at a time:** firing (0xC, 0xD, 0xE and the run's burst), it sets moby +0xBC on the
   others of its group (`0x34F978`), which then hold their fire until it is done
   (`0x34F9E0`). It also holds it behind another of its class (`0x3545A0`), though not
   behind a wall.
+
+### Flying [code]
+
+It is flying while its legs are in sequence 18 or 19 (`0x34F4F8`). With +0x3FC its set-up
+puts them in 19 and its top in 2, takes gravity and the ground off its walker (+0xA8 |=
+0x414) and makes it fire as it moves (+0x394). Its legs then stay in 19 and only its top
+changes sequence; it turns as a whole, its top level and not aiming by itself. It differs
+from the states above so:
+
+- **State 10:** straight through the air, its distances in three dimensions, its top in 5.
+  On goal 2 at +0x3BC, 0.00833 u/frame², turning at 0.00485 rad/frame² (1000°/s²) and
+  at most 0.1454 rad/frame. It faces the point it is going to while that is over 5 u off,
+  nearer than that the way to the next one, or past the last its prey; firing, its prey.
+  After its burst its top goes to 2. It never swings, here or in 0xC.
+- **0xB:** never 0xD. Its top to 8 over 20 frames, until that ends; then 0xC.
+- **0xC and 0xE:** turned to its prey each frame. The five shots are its top's 9 alone.
+- **0xF:** after the five, on goal 4 its top in 8 (over 3 frames), else 2 (over 20), until
+  that ends; then 10, which at its place is 0xB at once.
+- **2 look round:** its top's 3.
+- **A hit:** its reaction moves it as any other's, so a big one drops it (20 u/s²) until its
+  sequence 17 is over; its legs go back to 19 and it goes on from there, to state 10.
+- With no goal left it holds where it is (goal 4).
+- `0x354880`, `0x354BD0` and `0x354A68` draw its flames, sparks and glows at its top's
+  points.
 
 ### The shot (class 0x1C33, spawned by `0x3AD6A8`, update 0x3AD5C0)
 
@@ -1912,7 +1980,7 @@ toward the heavy's 40 kills on level 17 only when +0x47 is 0x87 or +0x60 is set.
 ### Where its points are [data, UYA NTSC, from the Crash Site's core]
 
 At its classes' scales, ahead, right, up. Its legs' point 0: (0.31, 0.01, 1.08) in sequences
-8 and 9 at frame 0, (−0.02, −0.06, 0.63) in 12 and 13. Its top's point 0, the muzzle, from
+8 and 9 at frame 0, (−0.02, −0.06, 0.63) in 12 and 13, (0.12, 0, 1.71) in 19. Its top's point 0, the muzzle, from
 there: (1.30, 0.26, 0.49) in all four. In sequence 15 at frame 18 its legs' point 0 is at
 (0.38, 0.07, 1.14), and its top's points 0 and 1 at (1.84, 0.04, −0.99) and (0.86, 0.32,
 −0.21) from it.
@@ -1927,8 +1995,13 @@ Its top is a second set of sequences and a turn (`TopMind`), its model on its le
 ducks behind a low wall, stands, fires five and ducks again; the other runs its route firing
 to its side.
 
+Kind `TrooperFlying` is the same with a `Jet`: state 10 to 0xF as above, at 15 u/s along its
+route (two of the 24 have that). Seen on Xvfb: hovering, then
+flying off along its route with its legs trailing; its firing wasn't told apart from the
+others' on a frame, so that is covered by tests alone.
+
 ### Not read yet
 
 - Its hidden states (3 to 5, 7), growing in (8), and what its level areas are.
-- Its flight and its walking on walls beyond the outline above.
+- Its walking on walls beyond the outline above.
 - A trace.

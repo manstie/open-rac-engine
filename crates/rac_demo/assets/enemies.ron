@@ -142,8 +142,14 @@
                 up: 1.0, // +0x20, 0.0167
                 rise_gravity: 25.0, // +0x24, 0.00694
                 fall_gravity: 35.0, // +0x28, 0.00972
-                drift: 2.0, // 0.0333
+                drift: 1.0, // 0.0167
                 drift_ease: 2.0, // +0x2C, 0.000556
+                // Its model's own: sequence 6 for a hit, 7 and 8 for a kill.
+                hit_launch: Some((across: 5.0, up: 4.0, rise_gravity: 20.0, fall_gravity: 30.0, drift_ease: 8.0)),
+                die_launches: Some((
+                    (across: 19.3, up: 7.0, rise_gravity: 25.0, fall_gravity: 43.0, drift_ease: 72.0),
+                    (across: 14.4, up: 9.0, rise_gravity: 25.9, fall_gravity: 51.0, drift_ease: 25.0),
+                )),
             ),
             size: (1.25, 1.5),
             // Let out of a dropship (`grunt_dropship_drop_out`, state 0x13): 4 u/s along and
@@ -160,7 +166,7 @@
                 hop: 6,
                 die: (7, 8),
                 taunt: 9,
-                hit: 10, // [placeholder]
+                hit: 6, // its model's, tagged kind 0
                 swing: 12,
                 ticks: [82, 184, 180, 72, 72, 60, 62, 60, 60, 60, 60, 20, 40],
             ),
@@ -252,8 +258,14 @@
                 up: 1.0,
                 rise_gravity: 25.0,
                 fall_gravity: 35.0,
-                drift: 2.0,
+                drift: 1.0,
                 drift_ease: 2.0,
+                // Its model's own: sequence 7 for a hit, 0 and 1 for a kill.
+                hit_launch: Some((across: 7.75, up: 7.0, rise_gravity: 34.5, fall_gravity: 46.0, drift_ease: 6.0)),
+                die_launches: Some((
+                    (across: 19.0, up: 7.0, rise_gravity: 24.0, fall_gravity: 43.0, drift_ease: 62.0),
+                    (across: 14.0, up: 9.0, rise_gravity: 26.0, fall_gravity: 51.0, drift_ease: 25.0),
+                )),
             ),
             size: (1.0, 1.0),
             // Class 0x16E4's 20 sequences and their ticks (openrac-tool moby --sequences).
@@ -266,7 +278,7 @@
                 hop: 6,
                 die: (0, 1),
                 taunt: 9, // unused
-                hit: 0, // the reaction block's +0x11 [the class's own table not read]
+                hit: 7, // its model's, tagged kind 0
                 swing: 3,
                 ticks: [60, 60, 80, 27, 60, 78, 60, 80, 50, 80, 70, 184, 92, 180, 78, 32, 18, 44, 80, 72],
             ),
@@ -928,8 +940,15 @@
                 up: 1.0, // +0x20, 0.0167
                 rise_gravity: 25.0, // +0x24, 0.00694
                 fall_gravity: 35.0, // +0x28, 0.00972
-                drift: 2.0,
+                drift: 1.0,
                 drift_ease: 2.0, // +0x2C, 0.000556
+                // Its model's own: sequence 24 for a hit, 25 for a bigger one, 26 for a kill.
+                hit_launch: Some((across: 13.0, up: 1.0, rise_gravity: 10.0, fall_gravity: 45.0, drift_ease: 25.0)),
+                big_hit_launch: Some((across: 25.0, up: 7.1, rise_gravity: 32.0, fall_gravity: 55.0, drift_ease: 120.0)),
+                die_launches: Some((
+                    (across: 27.7, up: 12.3, rise_gravity: 25.0, fall_gravity: 77.0, drift_ease: 81.0),
+                    (across: 27.7, up: 12.3, rise_gravity: 25.0, fall_gravity: 77.0, drift_ease: 81.0),
+                )),
             ),
             // State 8 to 0xD: its prey within 10 u and 15° and nothing between, sequence 17
             // blended over 6–8 frames; at frame 18 the blade leaves, at frame 23 it steps
@@ -989,7 +1008,8 @@
                 hop: 4,
                 die: (26, 26), // the reaction block's +0x16
                 taunt: 0, // unused
-                hit: 24, // the reaction block's +0x11 and +0x12
+                hit: 24, // the reaction block's +0x11 and +0x12, and its model's
+                big_hit: Some(25), // its model's, tagged kind 1
                 swing: 22,
                 ticks: [60, 120, 180, 60, 120, 60, 40, 32, 40, 22, 20, 50, 72, 60, 60, 42, 42, 72, 62, 62, 62, 72, 72, 62, 82, 108, 90, 142, 240],
             ),
@@ -1056,7 +1076,7 @@
                 up: 1.0, // +0x20, 0.0167
                 rise_gravity: 25.0, // +0x24, 0.00694
                 fall_gravity: 25.0, // +0x28, 0.00694
-                drift: 2.0,
+                drift: 1.0,
                 drift_ease: 1.0, // +0x2C, 0.000278
             ),
             // Its walker's flag 4: it flies level, holding its height but as below.
@@ -1475,8 +1495,10 @@
                 up: 0.0,
                 rise_gravity: 25.0,
                 fall_gravity: 25.0,
-                drift: 0.0,
+                drift: 1.0,
                 drift_ease: 1.0,
+                // Its model's own for a hit, sequence 5.
+                hit_launch: Some((across: 6.0, up: 5.0, rise_gravity: 10.0, fall_gravity: 45.0, drift_ease: 22.0)),
             ),
             crawler: Some((
                 notice_one_in: 60,
@@ -1791,7 +1813,6 @@
             react: (
                 small: 0.2,
                 big: 0.75,
-                shrugs: true,
                 across: 0.0,
                 up: 0.0,
                 rise_gravity: 25.0,
@@ -1905,7 +1926,6 @@
             react: (
                 small: 0.2,
                 big: 0.75,
-                shrugs: true,
                 across: 0.0,
                 up: 0.0,
                 rise_gravity: 25.0,
@@ -2020,7 +2040,6 @@
             react: (
                 small: 0.2,
                 big: 0.75,
-                shrugs: true,
                 across: 0.0,
                 up: 0.0,
                 rise_gravity: 25.0,
@@ -2140,18 +2159,20 @@
             taunt_one_in: 0,
             // Its reaction block (pvar +0x160): 0.25 u/frame across and 0.0167 up, falling at
             // 0.00417 and 0.018 u/frame²; its models tag sequence 16 for a hit and 17 for a
-            // bigger one; a flinch gets none (`enemy_react`). Its grades and drift [stand-in:
+            // bigger one; a flinch gets none (`enemy_react`). Its grades [stand-in:
             // the gunner's].
             react: (
                 small: 0.2,
                 big: 0.75,
-                shrugs: true,
                 across: 15.0,
                 up: 1.0,
                 rise_gravity: 15.0,
                 fall_gravity: 65.0,
-                drift: 2.0,
+                drift: 1.0,
                 drift_ease: 2.0,
+                // Its model's own: 16 for a hit, which doesn't move it, 17 for a bigger one.
+                hit_launch: Some((across: 0.0, up: 0.0, rise_gravity: 0.0, fall_gravity: 0.0, drift_ease: 0.0)),
+                big_hit_launch: Some((across: 12.0, up: 0.0, rise_gravity: 7.0, fall_gravity: 20.0, drift_ease: 8.0)),
             ),
             trooper: Some((
                 // State 10: to its place, within 0.75 u, or where it has been kept from it
@@ -2187,6 +2208,140 @@
                 look_one_in: 300,
                 // Losing its prey, 580–600 frames alert (pvar +0x3D0).
                 alert_ticks: (580, 600),
+                top_ticks: [60, 180, 60, 180, 60, 60, 36, 22, 60, 62, 22, 22, 60, 60, 22, 80, 72, 80],
+            )),
+            size: (1.25, 1.25), // its set-up's
+            // 0 standing, 1 looking round, 2 and 3 the same alert, 6 running (5 walking), 7
+            // to 10 raising, aiming, firing and lowering its rifle, 11 to 14 the same
+            // crouched, 15 its swing, 16 and 17 hits, 18 to 21 its jetpack's.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 5,
+                run: 6,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (16, 16),
+                taunt: 0, // unused
+                hit: 16,
+                big_hit: Some(17),
+                swing: 15,
+                ticks: [60, 180, 60, 180, 60, 62, 36, 22, 60, 60, 22, 22, 60, 60, 22, 80, 70, 80, 32, 40, 60, 130],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 30, // it explodes at once (`0x353E30`) [stand-in]
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (6, 10), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
+    trooper_flying: (
+        // Class 0x1625 with pvar +0x3FC, 24 of the Crash Site's 67: the trooper above, always
+        // flying on its jetpack.
+        radius: 0.6, // [placeholder: from its model's size]
+        height: 2.4,
+        hitpoints: 50.0, // pvar +0x30 on the Crash Site (its set-up's 10 if unset)
+        kill_xp: 50, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 64.0, calm_ticks: 0),
+        moves: (walk_speed: 7.5, run_speed: 7.5, accel: 30.0, turn_degrees_per_second: 500.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // It looks within 16 u calm and 32 u otherwise, in its level areas (pvars +0x370
+            // to +0x37C) [stand-in: anywhere], 10 u above or below.
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            // Calm, it waits 0–30 frames with prey in sight (pvar +0x3D6).
+            notice_ticks: (0, 30),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            wander: ( // unused
+                near: 2.0,
+                far: 6.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 30.0, speed: 7.5, turn_accel_degrees: 3000.0, turn_degrees: 500.0, facing_degrees: 50.0, arrive: 0.5),
+                body_turn_accel_degrees: 3000.0,
+                body_turn_degrees: 500.0,
+            ),
+            // Its walker (its set-up's, and state 10's): 0.00833 u/frame², 0.125 u/frame,
+            // turn 0.01454 rad/frame², 0.1454 rad/frame; facing within 50° (+0xA0).
+            chase: (accel: 30.0, speed: 7.5, turn_accel_degrees: 3000.0, turn_degrees: 500.0, facing_degrees: 50.0, arrive: 0.5),
+            // State 0x10, sequence 15 at 2×: frames 15 to 20, a 1.3 u ball midway between
+            // its top's points 0 and 1, pvar +0x45's damage.
+            swing: (
+                range: 3.0,
+                face_degrees: 180.0,
+                hit_ticks: (30, 40),
+                radius: 1.3,
+                // At frame 18 [disc: its models].
+                ahead: 1.73,
+                across: 0.25,
+                height: 0.54,
+                hit: (damage: 35, knockback: 7.0, lift: 3.0), // the push [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // Its reaction block (pvar +0x160): 0.25 u/frame across and 0.0167 up, falling at
+            // 0.00417 and 0.018 u/frame²; its models tag sequence 16 for a hit and 17 for a
+            // bigger one; a flinch gets none (`enemy_react`). Its grades [stand-in:
+            // the gunner's].
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 15.0,
+                fall_gravity: 65.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+                // Its model's own: 16 for a hit, which doesn't move it, 17 for a bigger one.
+                hit_launch: Some((across: 0.0, up: 0.0, rise_gravity: 0.0, fall_gravity: 0.0, drift_ease: 0.0)),
+                big_hit_launch: Some((across: 12.0, up: 0.0, rise_gravity: 7.0, fall_gravity: 20.0, drift_ease: 8.0)),
+            ),
+            trooper: Some((
+                // State 10: to its place, within 0.75 u, or where it has been kept from it
+                // for 60 frames.
+                place_within: 0.75,
+                stuck_ticks: 60,
+                // Firing as it runs (pvar +0x394): three shots, its top at 2×.
+                run_shots: 3,
+                run_rate: 2.0,
+                // State 0xC for 76 frames, then five shots (0xE): sequence 9, or 13
+                // crouched, at 12×, the last at 1×.
+                aim_ticks: 76,
+                shots: 5,
+                shot_every: 5,
+                shot_rate: 12.0,
+                cover_ticks: 120, // state 0xD
+                stand_beyond: 8.0,
+                // Its legs' point 0 in sequences 8 and 12, and its top's in 9 and 13 [disc:
+                // its models].
+                waist: (ahead: 0.31, across: 0.01, height: 1.08),
+                waist_crouched: (ahead: -0.02, across: -0.06, height: 0.63),
+                muzzle: (ahead: 1.30, across: 0.26, height: 0.49),
+                aim_height: 0.5, // [stand-in]
+                // Class 0x1C33 (update 0x3AD5C0): a line moving 0.1667 u a frame for 300
+                // frames, hurting the first thing it meets but its maker's class for pvar
+                // +0x44 (35). The kit's 0.2 u ball stands in for the line, and its push
+                // [stand-in].
+                shot: (speed: 10.0, radius: 0.2, life_ticks: 300, hit: (damage: 35, knockback: 4.0, lift: 0.0)),
+                swing_rate: 2.0,
+                // Its top's turn (`0x352978`): 0.05 a frame to its prey, 0.15 back.
+                top_aim_degrees: 172.0,
+                top_back_degrees: 516.0,
+                look_one_in: 300,
+                // Losing its prey, 580–600 frames alert (pvar +0x3D0).
+                alert_ticks: (580, 600),
+                // Sequence 19; pvar +0x3BC (15 for two of the 24, the rest 7.5 to 20.5); its
+                // turn 0.00485 rad/frame²; 5 u.
+                jet: Some((
+                    sequence: 19,
+                    waist: (ahead: 0.12, across: 0.0, height: 1.71), // [disc: its model]
+                    speed: 15.0,
+                    turn_accel_degrees: 1000.0,
+                    face_beyond: 5.0,
+                )),
                 top_ticks: [60, 180, 60, 180, 60, 60, 36, 22, 60, 62, 22, 22, 60, 60, 22, 80, 72, 80],
             )),
             size: (1.25, 1.25), // its set-up's

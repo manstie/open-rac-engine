@@ -44,6 +44,7 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::HeavyRooted, 17, 0x1C08),
     (EnemyKind::Sparker, 17, 0x1BDC),
     (EnemyKind::Trooper, 17, 0x1625),
+    (EnemyKind::TrooperFlying, 17, 0x1625),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -68,7 +69,10 @@ const RIDERS: &[(EnemyKind, usize, EnemyKind, u8)] = &[
 
 /// Whose top half is a class of its own, and on which of its model's points: the Crash
 /// Site's trooper's, set up by `0x353560` and placed by `0x352978`.
-const TOPS: &[(EnemyKind, usize, u32)] = &[(EnemyKind::Trooper, 0, 0x1610)];
+const TOPS: &[(EnemyKind, usize, u32)] = &[
+    (EnemyKind::Trooper, 0, 0x1610),
+    (EnemyKind::TrooperFlying, 0, 0x1610),
+];
 
 /// An enemy's model read from the disc, waiting for its materials.
 #[derive(Debug, Clone, PartialEq)]
@@ -632,9 +636,12 @@ mod tests {
         // Its trooper: its legs' point 0, where its top is, as each aims, and its top's, its
         // rifle's muzzle, as it fires.
         let trooper = rules(EnemyKind::Trooper).trooper.expect("a trooper");
+        let flying = rules(EnemyKind::TrooperFlying).trooper.expect("a trooper");
+        let jet = flying.jet.expect("it flies");
         for (what, class, sequence, kit) in [
             ("waist", 0x1625, 8, trooper.waist),
             ("waist crouched", 0x1625, 12, trooper.waist_crouched),
+            ("waist flying", 0x1625, jet.sequence, jet.waist),
             ("muzzle", 0x1610, 9, trooper.muzzle),
             ("muzzle crouched", 0x1610, 13, trooper.muzzle),
         ] {

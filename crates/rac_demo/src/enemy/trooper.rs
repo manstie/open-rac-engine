@@ -11,13 +11,19 @@
 //! that and comes up to fire. Prey within 3 u gets its rifle's butt. Losing its prey, it
 //! stands alert for about ten seconds, then idles.
 //!
+//! Some fly instead ([`Jet`]; 24 of the Crash Site's 67): their legs keep to the
+//! jetpack's sequence while the top does the rest, they go to their places through the
+//! air, and they turn as a whole to their prey, with no cover, crouching or swinging.
+//!
 //! Stand-ins: what it sees is prey within its sight, not its level areas (pvars +0x370,
 //! +0x378), and its shots are the kit's balls, aimed a little over its prey's feet. Left
 //! out: its rush at its prey (its goal 1, for the few that hold no place), its cover points
-//! (goal 5) and jetpack, its walking on walls (+0x3DA), its teleports in, that only one of
+//! (goal 5), its taking off and landing (on the Crash Site its flyers always fly), its
+//! jetpack's flames, its walking on walls (+0x3DA), its teleports in, that only one of
 //! its group fires at a time (moby +0xBC), its holding fire behind another of its class,
 //! its stray shots (one in four without a clear line), its explosion and its sounds.
 
+use bevy::math::ops;
 use bevy::prelude::*;
 use rac_sim::SimRng;
 use serde::{Deserialize, Serialize};
@@ -89,9 +95,28 @@ pub struct Trooper {
     pub look_one_in: u32,
     /// Losing its prey, it stands alert this long (state 1, sub-mode 1), then idles.
     pub alert_ticks: (u32, u32),
+    /// It flies (pvar +0x3FC).
+    #[serde(default)]
+    pub jet: Option<Jet>,
     /// Its top's sequences' lengths, in ticks.
     #[serde(with = "grunt::sequence_ticks")]
     pub top_ticks: [u32; MAX_SEQUENCES],
+}
+
+/// A flying trooper's own numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Jet {
+    /// Its legs' sequence in the air.
+    pub sequence: u8,
+    /// Along its route, u/s (pvar +0x3BC); back to its place it goes at its walker's.
+    pub speed: f32,
+    /// Its legs' point 0 in that sequence.
+    pub waist: Point,
+    /// Its turn, °/s².
+    pub turn_accel_degrees: f32,
+    /// It faces the point it is going to from farther than this, and nearer the way on
+    /// from it, or its prey from the last.
+    pub face_beyond: f32,
 }
 
 /// What its top turns with (class 0x1610's +0x20, a set of flags).
@@ -211,12 +236,21 @@ impl TopMind {
 
 /// As it is set up (`0x353560`): standing at its place.
 pub(super) fn start(enemy: &EnemyMotion, mind: &mut GruntMind, rules: &Grunt, rng: &mut SimRng) {
-    let mut top = TopMind::new(rules.sequences.stand);
+    let jet = rules.trooper.and_then(|trooper| trooper.jet);
+    let mut top = TopMind::new(if jet.is_some() {
+        ALERT
+    } else {
+        rules.sequences.stand
+    });
     top.was = enemy.position.to_array();
     mind.top = Some(top);
     mind.point = enemy.home.to_array();
     mind.enter(GruntState::Stand);
-    mind.play(rules.sequences.stand, 0, true);
+    mind.play(
+        jet.map_or(rules.sequences.stand, |jet| jet.sequence),
+        0,
+        true,
+    );
     mind.notice = brain::between(rng, rules.notice_ticks);
 }
 
@@ -266,6 +300,8 @@ impl Its<'_, '_> {
     fn act(&mut self, outcome: &mut Outcome) {
         let ended = grunt::sequence_ends(self.mind, self.rules) && self.mind.state_ticks > 0;
         let top_ended = self.top.ends(self.trooper) && self.mind.state_ticks > 0;
+        // A flyer's legs stay in one sequence, so its top's times what it does.
+        let over = if self.flies() { top_ended } else { ended };
         let sees = brain::prey(self.enemy, self.around).is_some();
         let on_route = self.mind.state == GruntState::Chase && self.route_left();
         let fighting = !matches!(self.mind.state, GruntState::Stand | GruntState::React);
@@ -275,24 +311,35 @@ impl Its<'_, '_> {
             return;
         }
         match self.mind.state {
-            GruntState::Stand => self.stand(ended, sees),
+            GruntState::Stand => self.stand(over, sees),
             GruntState::Chase => self.run(top_ended, outcome),
-            GruntState::Aim => self.aim(ended),
+            GruntState::Aim => self.aim(over),
             GruntState::Aimed => self.aimed(outcome),
             GruntState::Fire => {
-                hold(self.enemy, self.mind);
+                self.hold();
+                if self.flies() {
+                    self.face();
+                }
                 self.top.next_shot = self.top.next_shot.saturating_sub(1);
                 if self.mind.fired < self.trooper.shots {
                     if self.top.next_shot == 0 {
                         self.fire(outcome);
                     }
-                } else if ended {
+                } else if over {
                     self.fired();
+                }
+            }
+            // A flyer's 0xF, between its burst and its next aim.
+            GruntState::Lower => {
+                self.hold();
+                self.face();
+                if top_ended {
+                    self.onward();
                 }
             }
             GruntState::Cover => self.cover(ended || top_ended),
             GruntState::Swing => {
-                hold(self.enemy, self.mind);
+                self.hold();
                 self.face();
                 self.swing(outcome);
                 if top_ended {
@@ -306,10 +353,12 @@ impl Its<'_, '_> {
                     self.top.hold = TopHold::Waist;
                     self.top.burst = Burst::Ready;
                 }
-                if ended && !self.mind.flying {
+                // A flyer thrown down flies on from wherever it is by then.
+                if ended && (!self.mind.flying || self.flies()) {
+                    self.mind.flying = false;
                     if !sees {
                         self.alert();
-                    } else if self.near() {
+                    } else if !self.flies() && self.near() {
                         self.start_swing();
                     } else {
                         self.onward();
@@ -322,7 +371,7 @@ impl Its<'_, '_> {
 
     /// States 1 and 2: standing, now and then looking round, until it notices prey.
     fn stand(&mut self, ended: bool, sees: bool) {
-        hold(self.enemy, self.mind);
+        self.hold();
         let calm = self.mind.mode != GruntMode::Alerted;
         if sees {
             // Calm, it waits out its notice (pvar +0x3D6) first; alert, it goes at once.
@@ -337,12 +386,12 @@ impl Its<'_, '_> {
             self.mind.enter_mode(GruntMode::Calm);
             self.mind.notice = brain::between(self.rng, self.rules.notice_ticks);
         }
-        let (stand, look) = if calm {
+        let (stand, look) = if calm && !self.flies() {
             (self.rules.sequences.stand, LOOK)
         } else {
             (ALERT, ALERT_LOOK)
         };
-        if matches!(self.mind.sequence, LOOK | ALERT_LOOK) {
+        if matches!(self.top.sequence, LOOK | ALERT_LOOK) {
             if ended {
                 self.both(stand, 10);
             }
@@ -356,7 +405,7 @@ impl Its<'_, '_> {
     fn run(&mut self, top_ended: bool, outcome: &mut Outcome) {
         let to = match self.enemy.patrol.get(self.enemy.next_point).copied() {
             Some(to) => {
-                if flat(to - self.enemy.position).length() < self.trooper.place_within {
+                if self.off(to).length() < self.trooper.place_within {
                     self.enemy.next_point += 1;
                     if !self.route_left() {
                         // It holds where its route ends (`0x354790`).
@@ -371,13 +420,17 @@ impl Its<'_, '_> {
             self.onward();
             return;
         }
-        // Its walker doesn't slow for a point it runs on from.
-        let walker = grunt::Walker {
-            arrive: 0.0,
-            ..self.rules.chase
-        };
-        go(self.enemy, self.mind, &walker, to);
-        let moved = flat(self.enemy.position - Vec3::from_array(self.top.was)).length();
+        if let Some(jet) = self.trooper.jet {
+            self.fly_to(&jet, to);
+        } else {
+            // Its walker doesn't slow for a point it runs on from.
+            let walker = grunt::Walker {
+                arrive: 0.0,
+                ..self.rules.chase
+            };
+            go(self.enemy, self.mind, &walker, to);
+        }
+        let moved = self.off(Vec3::from_array(self.top.was)).length();
         if self.mind.state_ticks > 0 && moved < 0.25 * self.mind.speed * TICK {
             self.top.stuck += 1;
             if self.top.stuck > self.trooper.stuck_ticks {
@@ -388,8 +441,34 @@ impl Its<'_, '_> {
         if top_ended {
             self.run_burst(outcome);
         }
-        if brain::prey(self.enemy, self.around).is_some() && self.near() {
+        if !self.flies() && brain::prey(self.enemy, self.around).is_some() && self.near() {
             self.start_swing();
+        }
+    }
+
+    /// Through the air straight to `to` (state 10, goal 2), facing its way or, firing, its
+    /// prey.
+    fn fly_to(&mut self, jet: &Jet, to: Vec3) {
+        let left = to - self.enemy.position;
+        let walker = &self.rules.chase;
+        let top = if self.route_left() {
+            jet.speed
+        } else {
+            walker.speed
+        };
+        let wanted = top.min(ops::sqrt(2.0 * walker.accel * left.length()));
+        let step = walker.accel * TICK;
+        self.mind.speed += (wanted - self.mind.speed).clamp(-step, step);
+        self.enemy.velocity = left.normalize_or_zero() * self.mind.speed;
+        if self.top.burst != Burst::Ready {
+            self.face();
+        } else if left.length() > jet.face_beyond {
+            self.turn_to(left);
+        } else {
+            match self.enemy.patrol.get(self.enemy.next_point + 1) {
+                Some(&next) if self.route_left() => self.turn_to(next - to),
+                _ => self.turn_to(Vec3::from_array(self.mind.last_seen) - to),
+            }
         }
     }
 
@@ -400,10 +479,10 @@ impl Its<'_, '_> {
             Burst::Ready => {
                 let clear = brain::prey(self.enemy, self.around).is_some()
                     && self.in_front()
-                    && !self.near()
+                    && (self.flies() || !self.near())
                     && self.clear(HIGH);
                 if clear {
-                    self.top.hold = TopHold::Prey;
+                    self.top.hold = self.aiming_hold();
                     self.top.play(RAISE, 5);
                     self.top.rate = rate;
                     self.top.burst = Burst::Raising;
@@ -421,7 +500,12 @@ impl Its<'_, '_> {
                     self.shoot(outcome);
                 } else {
                     self.top.hold = TopHold::Waist;
-                    self.top.play(self.rules.sequences.run, 15);
+                    let run = if self.flies() {
+                        ALERT
+                    } else {
+                        self.rules.sequences.run
+                    };
+                    self.top.play(run, 15);
                     self.top.burst = Burst::Lowering;
                 }
             }
@@ -432,9 +516,9 @@ impl Its<'_, '_> {
     /// State 0xB: raising its rifle, or crouching or standing up with it, turning to its
     /// prey as it does; then it aims.
     fn aim(&mut self, ended: bool) {
-        hold(self.enemy, self.mind);
+        self.hold();
         self.turn_through();
-        self.top.hold = if self.turning() {
+        self.top.hold = if self.flies() || self.turning() {
             TopHold::Level
         } else {
             TopHold::Prey
@@ -446,13 +530,13 @@ impl Its<'_, '_> {
 
     /// State 0xC: aiming, until it has aimed long enough or its prey is by or behind it.
     fn aimed(&mut self, outcome: &mut Outcome) {
-        hold(self.enemy, self.mind);
-        self.top.hold = TopHold::Prey;
+        self.hold();
+        self.top.hold = self.aiming_hold();
         let front = self.in_front();
-        if !front {
+        if !front || self.flies() {
             self.face();
         }
-        if self.near() {
+        if !self.flies() && self.near() {
             self.start_swing();
         } else if self.mind.state_ticks >= self.trooper.aim_ticks {
             self.mind.fired = 0;
@@ -464,7 +548,7 @@ impl Its<'_, '_> {
 
     /// State 0xD: ducked behind what is before it, then up (or not) to aim.
     fn cover(&mut self, ended: bool) {
-        hold(self.enemy, self.mind);
+        self.hold();
         if self.turning() || !self.in_front() {
             self.face();
         }
@@ -505,6 +589,11 @@ impl Its<'_, '_> {
 
     /// Its burst over: it aims again, or ducks again.
     fn fired(&mut self) {
+        if self.flies() {
+            self.top.play(AIMED, 3);
+            self.mind.enter(GruntState::Lower);
+            return;
+        }
         if self.crouched() {
             self.both(CROUCHED, 3);
         } else {
@@ -563,8 +652,13 @@ impl Its<'_, '_> {
             self.top.hold = TopHold::Waist;
             self.top.stuck = 0;
             self.mind.enter(GruntState::Chase);
-            self.both(self.rules.sequences.run, 10);
-        } else if self.clear(LOW) {
+            let go = if self.flies() {
+                self.rules.sequences.walk
+            } else {
+                self.rules.sequences.run
+            };
+            self.both(go, 10);
+        } else if self.flies() || self.clear(LOW) {
             self.start_aim();
         } else {
             self.duck();
@@ -587,6 +681,10 @@ impl Its<'_, '_> {
     /// Entering state 0xB: which way it takes aim.
     fn start_aim(&mut self) {
         self.mind.enter(GruntState::Aim);
+        if self.flies() {
+            self.both(AIMED, 20);
+            return;
+        }
         let crouched = self.crouched();
         let aiming = matches!(self.top.sequence, AIMED | CROUCHED);
         if !aiming && !self.in_front() {
@@ -616,13 +714,13 @@ impl Its<'_, '_> {
 
     /// State 1, sub-mode 1: standing with its rifle up.
     fn alert(&mut self) {
-        hold(self.enemy, self.mind);
+        self.hold();
         self.mind.enter_mode(GruntMode::Alerted);
         self.mind.alert = brain::between(self.rng, self.trooper.alert_ticks);
         self.mind.enter(GruntState::Stand);
         self.top.hold = TopHold::Waist;
         self.top.burst = Burst::Ready;
-        self.both(AIMED, 10);
+        self.both(if self.flies() { ALERT } else { AIMED }, 10);
     }
 
     /// A shot from its rifle at where its prey was last (`0x354628`).
@@ -640,7 +738,9 @@ impl Its<'_, '_> {
 
     /// Its rifle's muzzle: on its top, turned as that is, on its legs' waist.
     fn muzzle(&self) -> Vec3 {
-        let waist = if self.crouched() {
+        let waist = if let Some(jet) = &self.trooper.jet {
+            &jet.waist
+        } else if self.crouched() {
             &self.trooper.waist_crouched
         } else {
             &self.trooper.waist
@@ -658,8 +758,42 @@ impl Its<'_, '_> {
         self.top.play(sequence, blend);
     }
 
+    /// Its legs to `sequence`; a flyer's stay in, or go back to, its jetpack's.
     fn legs(&mut self, sequence: u8, blend: u32) {
-        self.mind.play(sequence, blend, true);
+        match self.trooper.jet {
+            Some(jet) => self.mind.play(jet.sequence, blend, false),
+            None => self.mind.play(sequence, blend, true),
+        }
+    }
+
+    fn flies(&self) -> bool {
+        self.trooper.jet.is_some()
+    }
+
+    /// Its top aims at its prey by itself, or, flying, stays with its legs, which do.
+    fn aiming_hold(&self) -> TopHold {
+        if self.flies() {
+            TopHold::Level
+        } else {
+            TopHold::Prey
+        }
+    }
+
+    /// Standing, or, flying, braking to a stop where it is.
+    fn hold(&mut self) {
+        if self.flies() {
+            let slower = self.rules.chase.accel * TICK;
+            self.mind.speed = (self.enemy.velocity.length() - slower).max(0.0);
+            self.enemy.velocity = self.enemy.velocity.normalize_or_zero() * self.mind.speed;
+        } else {
+            hold(self.enemy, self.mind);
+        }
+    }
+
+    /// The way to `to` from where it is: across the ground, or, flying, through the air.
+    fn off(&self, to: Vec3) -> Vec3 {
+        let off = to - self.enemy.position;
+        if self.flies() { off } else { flat(off) }
     }
 
     /// `0x34F4B0`.
@@ -711,16 +845,24 @@ impl Its<'_, '_> {
     }
 
     fn at_place(&self) -> bool {
-        let off = flat(Vec3::from_array(self.mind.point) - self.enemy.position);
+        let off = self.off(Vec3::from_array(self.mind.point));
         !self.route_left() && off.length() < self.trooper.place_within
     }
 
     /// Its legs turning to its prey where they stand (`0x34F7A0`).
     fn face(&mut self) {
-        let way = flat(self.to_prey());
+        self.turn_to(self.to_prey());
+    }
+
+    fn turn_to(&mut self, way: Vec3) {
+        let way = flat(way);
         if way.length() > 1e-4 {
             let walker = &self.rules.chase;
-            let (accel, top) = (walker.turn_accel_degrees, walker.turn_degrees);
+            let accel = self
+                .trooper
+                .jet
+                .map_or(walker.turn_accel_degrees, |jet| jet.turn_accel_degrees);
+            let top = walker.turn_degrees;
             grunt::turn(self.enemy, self.mind, yaw_of(way), accel, top);
         }
     }
