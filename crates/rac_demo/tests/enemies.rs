@@ -59,6 +59,7 @@ fn hero(player: usize, x: f32, z: f32) -> HeroView {
         player,
         position: Vec3::new(x, 0.0, z),
         alive: true,
+        ..default()
     }
 }
 

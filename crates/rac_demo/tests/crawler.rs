@@ -86,6 +86,7 @@ fn hero_at(position: Vec3) -> [HeroView; 1] {
         player: 0,
         position,
         alive: true,
+        ..default()
     }]
 }
 
@@ -192,6 +193,7 @@ fn tumbling_into_another_enemy_it_bursts_there_and_hurts_it() {
         alive: true,
         infected: false,
         waiting: None,
+        group: None,
         crowds: true,
     }];
     brain::struck(&mut enemy, &def, 0, 1.0, Vec3::new(-8.0, 2.0, 0.0));

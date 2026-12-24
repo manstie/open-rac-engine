@@ -2368,4 +2368,206 @@
         respawn_ticks: 900, // the demo's
         drops: (bolts: (6, 10), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
     ),
+    boss: (
+        // Class 0x16CB (5835), Florana's boss, update 0x34BB78, its numbers on Florana: about
+        // 3.2 u tall at its class's scale (0.2917).
+        radius: 0.9, // [placeholder: from its model's size]
+        height: 3.0,
+        hitpoints: 115.0, // pvar +0x30
+        kill_xp: 400, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 3.0, run_speed: 6.0, accel: 16.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Its sights are 0 in the image, set as its fight starts [stand-in: the
+            // thrower's].
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30), // pvar +0x2D6
+            give_up_one_in: 1, // unused
+            alerted_ticks: (0, 0), // unused
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused but for `arrived`, home
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 8.0, speed: 3.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 720.0,
+            ),
+            // Running (states 5 and 0xD): 0.00444 u/frame², 0.1 u/frame, 0.00698 rad/frame²,
+            // 0.209 rad/frame; facing within 20° (+0xA0).
+            chase: (accel: 16.0, speed: 6.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // Its cut's hit and its balls' size: `boss.cut` has the rest.
+            swing: (
+                range: 4.25,
+                face_degrees: 10.0,
+                hit_ticks: (43, 99),
+                radius: 0.5,
+                ahead: 1.6,
+                height: 0.74,
+                hit: (damage: 4, knockback: 7.0, lift: 3.0), // pvar +0x44; the push [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0, // `boss.cut` has it
+            // Its reaction block (pvar +0x160): grade 2 from 1% of its health (+0x58), grade 3
+            // from 75%; its model's own launches for both, none for its death.
+            react: (
+                small: 0.01,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 25.0,
+                drift: 1.0,
+                drift_ease: 0.0,
+                hit_launch: Some((across: 7.0, up: 4.0, rise_gravity: 30.0, fall_gravity: 35.0, drift_ease: 0.0)),
+                big_hit_launch: Some((across: 8.0, up: 4.0, rise_gravity: 20.0, fall_gravity: 50.0, drift_ease: 0.0)),
+            ),
+            boss: Some((
+                steady_ticks: 120, // +0xBC of its reaction block
+                stages: (0.6666, 0.3333),
+                // State 0xE: 0.00222 u/frame², 0.05 u/frame, the turn as running; sequence 9.
+                stalk: (accel: 8.0, speed: 3.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                stalk_sequence: 9,
+                stalk_near: 4.25,
+                stalk_far: 8.0,
+                stalk_hurt: 3.0,
+                // State 0xF: sequence 14 from its keyframe 3 (frame 12); ahead at 0.05
+                // u/frame between frames 18 and 40; its balls between frames 21 and 28 and
+                // 42 and 50, at its point 0 and 1 u along that point's x axis; on at frame
+                // 50; dodging until frame 20.
+                cut: (
+                    run_range: 4.0,
+                    stalk_range: 4.25,
+                    face_degrees: 10.0,
+                    sequence: 14,
+                    from: 24,
+                    ticks: (37, 79),
+                    speed: 3.0,
+                    // Its point 0 at frames 22.5, 24, 25.5, 27.5, 44, 46, 48 and 49.5 [disc:
+                    // its model].
+                    balls: (
+                        (ticks: (43, 46), hand: (ahead: 1.26, across: -1.97, height: 1.63), tip: (ahead: 0.76, across: -1.20, height: 1.23)),
+                        (ticks: (47, 49), hand: (ahead: 1.64, across: 0.81, height: 0.74), tip: (ahead: 2.07, across: -0.05, height: 1.03)),
+                        (ticks: (50, 52), hand: (ahead: 1.28, across: 1.01, height: 0.72), tip: (ahead: 2.15, across: 0.58, height: 0.97)),
+                        (ticks: (53, 55), hand: (ahead: 0.83, across: 1.14, height: 0.72), tip: (ahead: 1.72, across: 1.52, height: 0.96)),
+                        (ticks: (85, 89), hand: (ahead: 1.16, across: -2.03, height: 1.50), tip: (ahead: 0.85, across: -1.08, height: 1.43)),
+                        (ticks: (90, 93), hand: (ahead: 0.26, across: -2.12, height: 1.68), tip: (ahead: 0.64, across: -1.20, height: 1.57)),
+                        (ticks: (94, 97), hand: (ahead: -0.59, across: -1.76, height: 1.68), tip: (ahead: 0.29, across: -1.29, height: 1.67)),
+                        (ticks: (98, 99), hand: (ahead: -0.57, across: -1.69, height: 1.43), tip: (ahead: 0.24, across: -1.12, height: 1.55)),
+                    ),
+                    back_tick: 85,
+                    until: 100,
+                    taunt_one_in: 3,
+                    commits: 40,
+                ),
+                // States 0x11, 0x12 and 0x13: sequences 16, 17 and 18; the blade leaves at
+                // frame 16 of the first, which ends at frame 23.
+                throw: (
+                    hurt: 6.0,
+                    range: 13.0,
+                    face_degrees: 25.0,
+                    sequences: (16, 17, 18),
+                    release_tick: 32,
+                    wait_tick: 46,
+                    // Its point 0 at frame 16, and back along that point's x axis [disc: its
+                    // model].
+                    hand: (ahead: 1.63, across: 1.35, height: 0.60),
+                    way: (ahead: -0.26, across: 0.96, height: 0.05),
+                    // Class 0x1743's update (0x350928): 0.5833 u a frame; turning 0.06 of its
+                    // angle a frame (0.32 with its prey within 6 u), easing by 0.0075 a frame
+                    // to 0.25; within 1.5 u of its goal, after 150 frames or 50 u from him, back
+                    // to his hand, turning from 0.0025 to 0.5; caught within 0.5 u. Its 0.35 u
+                    // ball hurts by pvar +0x45; it spins 0.93 rad a frame. Nothing stops it.
+                    blade: (
+                        speed: 35.0,
+                        throw_turn: 0.06,
+                        near_turn: 0.32,
+                        near: 6.0,
+                        out_turn: 0.25,
+                        turn_ease: 0.0075,
+                        follow: 4.0,
+                        turn_back: 1.5,
+                        passed_turn: 0.0025,
+                        wall_turn: 1.0, // unused
+                        back_turn: 0.5,
+                        caught: 0.5,
+                        back_ticks: 300, // the thrower's [stand-in: the game's has no limit]
+                        out_ticks: Some(150),
+                        leash: Some(50.0),
+                        through_walls: true,
+                        radius: 0.35,
+                        body: 0.25, // unused
+                        spin_degrees: 3200.0,
+                        aim_height: 0.5, // the hero's middle, 0x1A4CB0
+                        hit: (damage: 5, knockback: 7.0, lift: 3.0), // the push [placeholder]
+                    ),
+                    follow_later: 3.25,
+                ),
+                // States 0xA to 0xC: sequences 10 and 11 from their keyframe 4 (frame 7);
+                // between frames 5 and 14, 0.1389 u a frame the way the hero faces and 0.1944
+                // to his left or 0.1667 to his right; on at frame 16 or 15.
+                dodge: (
+                    range: 4.5,
+                    face_degrees: 25.0,
+                    frames: (13.0, 8.0),
+                    ticks: (11, 29),
+                    sequences: (10, 11),
+                    from: 14,
+                    moves: (11, 27),
+                    along: 8.33,
+                    left: 11.67,
+                    right: 10.0,
+                    until: (32, 30),
+                ),
+                // States 5 to 9: within 0.1 u of its point; sequence 2, rising 2.5 u between
+                // frames 6 and 15 by 0.833 u/frame² and 1.111 u/frame, turning by 0.0215
+                // rad/frame² and 0.79 rad/frame; at frame 22 sequence 4 from its keyframe 5
+                // (frame 23); then sequence 3 for up to 361 frames; then sequence 5, falling
+                // by 0.125 u/frame² and 0.5 u/frame.
+                perch: (
+                    within: 0.1,
+                    give_up: 600, // [stand-in]
+                    leap: 2,
+                    rise: (13, 29),
+                    leaves: 44,
+                    height: 2.5,
+                    accel: 3000.0,
+                    speed: 66.7,
+                    turn_accel_degrees: 4440.0,
+                    turn_degrees: 2720.0,
+                    call: 4,
+                    call_from: 46,
+                    wait: 3,
+                    wait_ticks: 361,
+                    drop: 5,
+                    drop_accel: 450.0,
+                    drop_speed: 30.0,
+                ),
+            )),
+            size: (1.0, 1.0),
+            // Class 0x16CB's 22 sequences and their ticks (openrac-tool moby --sequences).
+            sequences: (
+                stand: 12, // his cutscenes' state 3
+                idle: (12, 12),
+                walk: 9,
+                run: 8,
+                land: 5, // unused
+                hop: 11, // unused
+                die: (0, 0),
+                taunt: 13,
+                hit: 6, // its model's, tagged kind 0
+                big_hit: Some(7), // kind 1
+                swing: 14,
+                ticks: [152, 56, 72, 72, 110, 42, 50, 106, 44, 60, 42, 42, 60, 122, 132, 92, 94, 40, 48, 104, 52, 40],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 155, // its death's 3-tick blend and 152-tick sequence
+        respawn_ticks: 3600, // the demo's
+        drops: (bolts: (20, 30), bolt_value: 25, nanotech_chance: 1.0, nanotech: 4), // [placeholder]
+    ),
 )

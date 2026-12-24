@@ -45,14 +45,16 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Sparker, 17, 0x1BDC),
     (EnemyKind::Trooper, 17, 0x1625),
     (EnemyKind::TrooperFlying, 17, 0x1625),
+    (EnemyKind::Boss, 2, 0x16CB),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
 /// throws it (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`; Florana's
-/// thrower's blade, 0x175C on its point 0, `thrower_init`).
+/// thrower's blade, 0x175C on its point 0, `thrower_init`, and its boss's, 0x1743).
 const HELD: &[(EnemyKind, usize, u32, bool)] = &[
     (EnemyKind::Gunner, 1, 0x1AA2, false),
     (EnemyKind::Thrower, 0, 0x175C, true),
+    (EnemyKind::Boss, 0, 0x1743, true),
 ];
 
 /// Who rides a kind, on which of its model's points, looping which sequence: Veldin's
@@ -385,6 +387,7 @@ mod tests {
     #[ignore = "needs game discs"]
     fn the_points_in_enemies_ron_are_where_the_models_put_them() {
         use rac_demo::enemy::def::{Attack, Bestiary, ENEMIES_RON};
+        use rac_demo::enemy::grunt::Point;
 
         let folder = std::env::var("OPENRAC_SOURCE_DIR").expect("set OPENRAC_SOURCE_DIR");
         let (_, mut disc) =
@@ -565,6 +568,30 @@ mod tests {
         let at = at_frame(&through(&florana, &mut assets, 0x16FA, 2, 9), 7.0).translation;
         let kit = Vec3::new(spit.second.ahead, spit.second.across, spit.second.height);
         check("the plant's lash's second ball", at, kit, 0.05);
+        // Florana's boss: his hand and his blade, 1 u along his point 0's x axis, through his
+        // cut's two swings (sequence 14), and his hand and the blade's way as he lets go
+        // (frame 16 of sequence 16).
+        let boss = rules(EnemyKind::Boss).boss.expect("a boss");
+        let kit = |point: &Point| Vec3::new(point.ahead, point.across, point.height);
+        let cut = through(&florana, &mut assets, 0x16CB, 0, 14);
+        let frames = [22.5, 24.0, 25.5, 27.5, 44.0, 46.0, 48.0, 49.5];
+        for (balls, frame) in boss.cut.balls.iter().zip(frames) {
+            let at = at_frame(&cut, frame);
+            let what = format!("the boss's hand at {frame}");
+            check(&what, at.translation, kit(&balls.hand), 0.05);
+            let tip = at.translation + (at.rotation * Vec3::X).normalize();
+            check(
+                &format!("{what}, along his blade"),
+                tip,
+                kit(&balls.tip),
+                0.1,
+            );
+        }
+        let at = at_frame(&through(&florana, &mut assets, 0x16CB, 0, 16), 16.0);
+        let throw = &boss.throw;
+        check("the boss's throw", at.translation, kit(&throw.hand), 0.05);
+        let way = -(at.rotation * Vec3::X).normalize();
+        check("the boss's blade's way", way, kit(&throw.way), 0.05);
 
         // The Aquatos sewers' crawlers, from level 28's core: the ball of each one's lunge,
         // its point 0 as it rushes in (frame 15 of sequence 4).

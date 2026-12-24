@@ -921,8 +921,8 @@ pub struct EnemySpawn {
     pub position: Vec3,
     pub yaw: f32,
     pub patrol: Vec<Vec3>,
-    /// The group it belongs to, waiting for a dropship to bring it in; a dropship's is the
-    /// group it brings.
+    /// The group it belongs to, waiting for a dropship or a boss to bring it in; a dropship's
+    /// is the group it brings, a boss's its first wave (the next number is its second).
     pub group: Option<u8>,
 }
 
@@ -1141,6 +1141,24 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
             180.0,
             vec![aloft(-66.0, -98.0), aloft(-52.0, -86.0)],
         ),
+        // South-east, in the open, Florana's boss before his perch, the first point of his
+        // patrol: his first wave (his group) and his second (the next number) wait round it
+        // until he calls them, fewer than the game's four and twelve.
+        EnemySpawn {
+            group: Some(2),
+            ..spawn(
+                "boss",
+                EnemyKind::Boss,
+                at(56.0, -110.0),
+                90.0,
+                vec![at(66.0, -110.0)],
+            )
+        },
+        wave("boss wave 1 thrower 1", EnemyKind::Thrower, 2, 60.0, -115.5),
+        wave("boss wave 1 thrower 2", EnemyKind::Thrower, 2, 60.0, -104.5),
+        wave("boss wave 2 thrower", EnemyKind::Thrower, 3, 54.0, -116.0),
+        wave("boss wave 2 stinger 1", EnemyKind::Stinger, 3, 60.0, -104.0),
+        wave("boss wave 2 stinger 2", EnemyKind::Stinger, 3, 54.0, -103.0),
         // West of the pool, a dropship parked out of sight past the floor's west edge. A
         // hero near its stop, 4 u over the open ground, sends it in from the west to drop
         // two grunts and a beamer, waiting out of play at the stop until then.
@@ -1209,6 +1227,18 @@ fn cargo(name: &str, kind: EnemyKind) -> EnemySpawn {
         yaw: 0.0,
         patrol: Vec::new(),
         group: Some(1),
+    }
+}
+
+/// One of the boss's waves, `group`, waiting at its place until he calls it.
+fn wave(name: &str, kind: EnemyKind, group: u8, x: f32, z: f32) -> EnemySpawn {
+    EnemySpawn {
+        name: name.into(),
+        kind,
+        position: Vec3::new(x, 0.0, z),
+        yaw: std::f32::consts::FRAC_PI_2,
+        patrol: Vec::new(),
+        group: Some(group),
     }
 }
 
@@ -1504,8 +1534,8 @@ mod tests {
                 }
                 _ => false,
             };
-            // What a dropship brings waits out of play until it is let out.
-            if flies || spawn.group.is_some() {
+            // What a dropship brings waits at its stop until it is let out.
+            if flies || spawn.group == Some(1) {
                 continue;
             }
             for at in spawn.patrol.iter().chain([&spawn.position]) {

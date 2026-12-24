@@ -72,6 +72,9 @@ pub enum EnemyKind {
     Trooper,
     /// The trooper flying on its jetpack ([`super::trooper::Jet`]).
     TrooperFlying,
+    /// UYA's class 5835, Florana's boss: cutting up close, dodging the wrench, throwing its
+    /// blade and calling its two waves from its perch ([`super::boss`]).
+    Boss,
 }
 
 /// Every archetype's definition.
@@ -103,6 +106,7 @@ pub struct Bestiary {
     pub sparker: EnemyDef,
     pub trooper: EnemyDef,
     pub trooper_flying: EnemyDef,
+    pub boss: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -139,6 +143,7 @@ impl Bestiary {
             EnemyKind::Sparker => &self.sparker,
             EnemyKind::Trooper => &self.trooper,
             EnemyKind::TrooperFlying => &self.trooper_flying,
+            EnemyKind::Boss => &self.boss,
             EnemyKind::Dropper => &self.dropper,
         }
     }
@@ -174,6 +179,14 @@ impl EnemyDef {
     pub fn dropship(&self) -> Option<&super::dropship::Dropship> {
         match &self.attack {
             Attack::Grunt(grunt) => grunt.dropship.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Its boss's numbers, if it is one.
+    pub fn boss(&self) -> Option<&super::boss::Boss> {
+        match &self.attack {
+            Attack::Grunt(grunt) => grunt.boss.as_ref(),
             _ => None,
         }
     }

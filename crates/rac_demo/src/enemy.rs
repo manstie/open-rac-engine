@@ -13,6 +13,7 @@
 //!   on each other ([`FoeHits`]) land at the start of the next tick, and an enemy killed so
 //!   drops what it would for a hero, without his XP.
 
+pub mod boss;
 pub mod brain;
 pub mod crawler;
 pub mod def;
@@ -38,7 +39,7 @@ use rac_combat::{
     target_bundle,
     weapons::{block_shot, catch_beam, refractor_up},
 };
-use rac_hero::{AimTarget, CollisionScene, Hero, HeroBody, HeroState, HeroTuning, HurtHero};
+use rac_hero::{AimTarget, CollisionScene, Hero, HeroBody, HeroTuning, HurtHero};
 use rac_sim::{
     PreviousSimTransform, RetireExt, RollbackApp, SimId, SimMessageReader, SimRng, SimSet,
     SimTransform, not_resimulating,
@@ -125,8 +126,9 @@ impl Plugin for EnemyPlugin {
 }
 
 /// What a new enemy needs, standing at `home` facing `yaw`, to walk round `patrol`. In a
-/// `group` it waits out of play for a dropship (a dropship's group is its cargo); it, and a
-/// dropship, are out of reach from their first tick.
+/// `group` it waits out of play for a dropship (a dropship's group is its cargo) or a boss
+/// (whose group is its first wave, and the next number its second); it, and a dropship, are
+/// out of reach from their first tick.
 pub fn enemy_bundle(
     kind: EnemyKind,
     def: &EnemyDef,
@@ -157,11 +159,7 @@ type SeenHeroes<'w, 's> = Query<'w, 's, (&'static Hero, &'static HeroBody), With
 fn hero_views(heroes: &SeenHeroes) -> Vec<HeroView> {
     let mut views: Vec<HeroView> = heroes
         .iter()
-        .map(|(hero, body)| HeroView {
-            player: hero.player,
-            position: body.0.position,
-            alive: body.0.state != HeroState::Dead,
-        })
+        .map(|(hero, body)| HeroView::of(hero.player, &body.0))
         .collect();
     views.sort_by_key(|view| view.player);
     views
@@ -301,6 +299,7 @@ fn run_enemies(
         })
         .collect();
     let mut drops = Vec::new();
+    let mut wakes = Vec::new();
     for (entity, _, enemy, body, hitpoints, transform, previous) in &mut enemies {
         let def = bestiary.get(enemy.kind);
         let around = Surroundings {
@@ -314,6 +313,7 @@ fn run_enemies(
         let outcome = brain::step(&mut body.0, def, &around, &mut rng);
         foe_hits.0.extend(outcome.foe_hits);
         drops.extend(outcome.drops);
+        wakes.extend(outcome.wakes);
         if outcome.hidden {
             commands
                 .entity(*entity)
@@ -339,7 +339,8 @@ fn run_enemies(
             ));
         }
         // Back as cargo, or parked, it stays out of reach until it is let out or sent.
-        if outcome.respawned && body.0.group.is_none() && def.dropship().is_none() {
+        let waits = body.0.group.is_some() && def.boss().is_none();
+        if outcome.respawned && !waits && def.dropship().is_none() {
             **hitpoints = Hitpoints::full(def.hitpoints);
             commands.entity(*entity).insert((hurtbox(def), Hostile));
         }
@@ -372,6 +373,23 @@ fn run_enemies(
         transform.translation = body.0.position;
         transform.rotation = body.0.rotation();
         previous.0 = **transform;
+    }
+    // Each group a boss called: all of it still waiting, in `SimId` order.
+    for group in wakes {
+        for (entity, _, enemy, body, hitpoints, transform, previous) in &mut enemies {
+            let def = bestiary.get(enemy.kind);
+            let Attack::Grunt(rules) = &def.attack else {
+                continue;
+            };
+            if body.0.group != Some(group) || !grunt::wake(&mut body.0, rules, &mut rng) {
+                continue;
+            }
+            **hitpoints = Hitpoints::full(def.hitpoints);
+            commands.entity(*entity).insert((hurtbox(def), Hostile));
+            transform.translation = body.0.position;
+            transform.rotation = body.0.rotation();
+            previous.0 = **transform;
+        }
     }
 }
 

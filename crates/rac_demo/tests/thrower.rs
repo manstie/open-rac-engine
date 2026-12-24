@@ -82,6 +82,7 @@ fn hero_at(z: f32) -> [HeroView; 1] {
         player: 0,
         position: Vec3::new(0.0, 0.0, z),
         alive: true,
+        ..default()
     }]
 }
 

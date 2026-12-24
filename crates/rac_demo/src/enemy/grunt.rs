@@ -128,6 +128,10 @@ pub struct Grunt {
     /// and firing from it ([`super::trooper`]).
     #[serde(default)]
     pub trooper: Option<super::trooper::Trooper>,
+    /// Florana's boss: what it does is the boss's, not the grunt's states
+    /// ([`super::boss`]).
+    #[serde(default)]
+    pub boss: Option<super::boss::Boss>,
     /// Its size, at random, against its class's (`grunt_init`).
     pub size: (f32, f32),
     pub sequences: Sequences,
@@ -569,6 +573,14 @@ pub enum GruntState {
     /// The trooper's 0xC, aiming before it fires, and 0xD, ducked behind something.
     Aimed,
     Cover,
+    /// The boss's 0xE, closing in at a walk; 0xA to 0xC, dodging the wrench; 5, running to
+    /// its perch; 6, leaping up to it; 7 and 8, on it; and 9, dropping back down.
+    Stalk,
+    Dodge,
+    Retreat,
+    Leap,
+    Perch,
+    Drop,
 }
 
 /// What it has noticed (its +0x95).
@@ -651,6 +663,9 @@ pub struct GruntMind {
     /// The trooper's top half.
     #[serde(default)]
     pub top: Option<super::trooper::TopMind>,
+    /// The boss's stage, and what it has taken.
+    #[serde(default)]
+    pub boss: Option<super::boss::BossMind>,
 }
 
 fn full() -> f32 {
@@ -698,12 +713,22 @@ impl GruntMind {
                 .sting
                 .map(|sting| super::stinger::StingMind::new(&sting, rng)),
             top: None,
+            boss: rules.boss.map(|_| Default::default()),
         };
         mind.enter_mode(GruntMode::Calm);
-        // A dropship and its cargo start out of play.
-        if rules.dropship.is_some() || enemy.group.is_some() {
+        // A dropship, its cargo and a boss's waves start out of play.
+        if rules.dropship.is_some() || (enemy.group.is_some() && rules.boss.is_none()) {
             mind.enter(GruntState::Waiting);
-        } else if let Some(sits) = rules.sits {
+        } else {
+            mind.start(rules, enemy, rng);
+        }
+        mind
+    }
+
+    /// Its class's own first state in play.
+    fn start(&mut self, rules: &Grunt, enemy: &EnemyMotion, rng: &mut SimRng) {
+        let mind = self;
+        if let Some(sits) = rules.sits {
             mind.enter(GruntState::Sit);
             mind.play(sits, 0, true);
         } else if let Some(plant) = &rules.plant {
@@ -716,16 +741,15 @@ impl GruntMind {
         } else if let Some(lurker) = &rules.lurker {
             mind.enter(GruntState::Buried);
             mind.play(lurker.hidden, 0, true);
-        } else if rules.heavy.is_some() {
+        } else if rules.heavy.is_some() || rules.boss.is_some() {
             mind.enter(GruntState::Stand);
             mind.play(rules.sequences.stand, 0, true);
             mind.notice = between(rng, rules.notice_ticks);
         } else if let Some(sparker) = &rules.sparker {
-            super::sparker::start(enemy, &mut mind, rules, sparker, rng);
+            super::sparker::start(enemy, mind, rules, sparker, rng);
         } else if rules.trooper.is_some() {
-            super::trooper::start(enemy, &mut mind, rules, rng);
+            super::trooper::start(enemy, mind, rules, rng);
         }
-        mind
     }
 
     /// The shared state its looks and the others read.
@@ -747,7 +771,13 @@ impl GruntMind {
             | GruntState::Catch
             | GruntState::BackOff
             | GruntState::Rise
-            | GruntState::Cover => EnemyState::Aggro,
+            | GruntState::Cover
+            | GruntState::Stalk
+            | GruntState::Dodge
+            | GruntState::Retreat
+            | GruntState::Leap
+            | GruntState::Perch
+            | GruntState::Drop => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
             | GruntState::Aimed
@@ -790,6 +820,12 @@ impl GruntMind {
         self.plays += 1;
     }
 
+    /// The same from `from` ticks into it.
+    pub(super) fn play_from(&mut self, sequence: u8, from: u32, blend: u32) {
+        self.play(sequence, blend, true);
+        self.sequence_ticks = from;
+    }
+
     /// Ticks into the sequence, once its blend is done.
     pub(super) fn ticks_in_sequence(&self) -> Option<u32> {
         (self.blend_left == 0).then_some(self.sequence_ticks)
@@ -813,6 +849,9 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     } else {
         1
     };
+    if let Some(boss) = &mut mind.boss {
+        boss.taken += damage;
+    }
     // A lesser hit doesn't cut into a reaction still in the air (`enemy_take_hit`).
     if mind.mode == GruntMode::Reacting && mind.flying && grade <= mind.grade {
         return;
@@ -838,6 +877,13 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     }
     if grade == 1 {
         return;
+    }
+    // A boss staggers only so often (its reaction block's +0xBC).
+    if let (Some(rules), Some(boss)) = (&rules.boss, &mut mind.boss) {
+        if boss.steady > 0 {
+            return;
+        }
+        boss.steady = rules.steady_ticks;
     }
     react(enemy, rules, grade);
 }
@@ -1031,6 +1077,19 @@ pub fn step(
         let state = mind.state;
         super::trooper::think(enemy, &mut mind, rules, trooper, around, rng, &mut outcome);
         state
+    } else if let Some(boss) = &rules.boss {
+        let state = mind.state;
+        super::boss::think(
+            enemy,
+            &mut mind,
+            def,
+            rules,
+            boss,
+            around,
+            rng,
+            &mut outcome,
+        );
+        state
     } else {
         notice(enemy, &mut mind, rules, prey.is_some(), rng);
         let state = mind.state;
@@ -1041,7 +1100,8 @@ pub fn step(
             act(enemy, &mut mind, def, rules, around, rng, &mut outcome);
         }
         if let Some(throw) = &rules.throw {
-            super::thrower::fly_blade(enemy, &mut mind, throw, around, &mut outcome);
+            let hand = throw.hand.on(enemy, mind.size);
+            super::thrower::fly_blade(enemy, &mut mind, hand, &throw.blade, around, &mut outcome);
         }
         state
     };
@@ -1061,7 +1121,12 @@ pub fn step(
         }
     } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
-    } else if rules.trooper.is_some_and(|trooper| trooper.jet.is_some()) {
+    } else if rules.trooper.is_some_and(|trooper| trooper.jet.is_some())
+        || matches!(
+            mind.state,
+            GruntState::Leap | GruntState::Perch | GruntState::Drop
+        )
+    {
         brain::glide(enemy, def, around);
     } else {
         brain::travel(enemy, def, None, around);
@@ -1128,6 +1193,27 @@ pub fn drop_out(enemy: &mut EnemyMotion, rules: &Grunt, at: Vec3, yaw: f32) -> b
     enemy.state = mind.shared_state();
     enemy.ticks = 0;
     true
+}
+
+/// Brought into play where it waited, as its class starts (a boss's wave, shown by
+/// `0x34EFD0`). False unless it was waiting.
+pub fn wake(enemy: &mut EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> bool {
+    if rules.dropship.is_some() || rules.boss.is_some() {
+        return false;
+    }
+    let Some(mut mind) = enemy.grunt.take() else {
+        return false;
+    };
+    let waiting = mind.state == GruntState::Waiting;
+    if waiting {
+        mind.enter(GruntState::Wander);
+        mind.enter_mode(GruntMode::Calm);
+        mind.start(rules, enemy, rng);
+        enemy.state = mind.shared_state();
+        enemy.ticks = 0;
+    }
+    enemy.grunt = Some(mind);
+    waiting
 }
 
 /// Falling out of a dropship, growing to its size, then landing (the grunt's states 0x13
@@ -1603,6 +1689,13 @@ fn act(
         GruntState::Buried | GruntState::Rise => {}
         // The trooper's, run by `trooper::think`.
         GruntState::Aimed | GruntState::Cover => {}
+        // The boss's, run by `boss::think`.
+        GruntState::Stalk
+        | GruntState::Dodge
+        | GruntState::Retreat
+        | GruntState::Leap
+        | GruntState::Perch
+        | GruntState::Drop => {}
     }
 }
 

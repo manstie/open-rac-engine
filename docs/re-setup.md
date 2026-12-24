@@ -147,6 +147,10 @@ ghidra-headless cache/ghidra/proj <name> -process <name>.ee.bin -noanalysis -rea
   file, with each function's callers. **That output is decompiled game code: keep it in
   `cache/`, never in the repository.** What we learn goes into `docs/research/` in our own
   words and into `re/<serial>/symbols.toml`.
+- **`SwitchAt.java`** gives the decompiler a jump table it can't recover ("could not recover
+  jumptable"), as in Florana's boss's update. Put it before `DecompileAt.java` in the same
+  run, with threes of the `jr`'s address, the table's and its entries:
+  `-postScript SwitchAt.java 34bcac 2bca30 9 -postScript DecompileAt.java ...`.
 - **`RefsTo.java`** (same arguments: an output file, then addresses) lists every
   instruction that reads or writes each address, with the function it is in. Hero fields
   are gp-relative or based on the hero's address, so the import's `$gp` must be set.

@@ -77,6 +77,14 @@ pub struct Blade {
     /// Coming back, it is caught within `caught` of the hand, or after `back_ticks`.
     pub caught: f32,
     pub back_ticks: u32,
+    /// It turns back too after this long out, or this far from its thrower, and flies
+    /// through the world (the boss's).
+    #[serde(default)]
+    pub out_ticks: Option<u32>,
+    #[serde(default)]
+    pub leash: Option<f32>,
+    #[serde(default)]
+    pub through_walls: bool,
     /// It hurts what comes within `radius` of it, meets the world at `body`, and spins at
     /// this rate about its up axis.
     pub radius: f32,
@@ -97,7 +105,8 @@ pub struct BladeMind {
     pub was: [f32; 3],
     /// u/s.
     pub velocity: [f32; 3],
-    /// Its turn's share (pvar +0x14), its goal (+0x30) and its ticks on the way back.
+    /// Its turn's share (pvar +0x14), its goal (+0x30) and its ticks on its way there or
+    /// back.
     pub turn: f32,
     pub goal: [f32; 3],
     pub ticks: u32,
@@ -161,7 +170,8 @@ pub(super) fn act(
         GruntState::Throw => {
             grunt::brake(enemy, mind, &rules.chase);
             if ticks == Some(throw.release_tick) && mind.part == 0.0 {
-                let_go(enemy, mind, throw, around);
+                let hand = throw.hand.on(enemy, mind.size);
+                let_go(enemy, mind, hand, enemy.facing(), &throw.blade, around);
             }
             if ticks.is_some_and(|ticks| ticks >= throw.step_tick) {
                 mind.enter(GruntState::Strafe);
@@ -211,11 +221,16 @@ fn step_aside(
     enemy.velocity = Vec3::new(along.x, enemy.velocity.y, along.z);
 }
 
-/// The blade leaves its hand along its facing, its goal its prey (`thrower` state 0xD at
-/// frame 18).
-fn let_go(enemy: &EnemyMotion, mind: &mut GruntMind, throw: &Throw, around: &Surroundings) {
-    let blade = &throw.blade;
-    let from = throw.hand.on(enemy, mind.size);
+/// The blade leaves its hand at `from` along `way`, its goal its prey (`thrower` state 0xD
+/// at frame 18, along its facing).
+pub(super) fn let_go(
+    enemy: &EnemyMotion,
+    mind: &mut GruntMind,
+    from: Vec3,
+    way: Vec3,
+    blade: &Blade,
+    around: &Surroundings,
+) {
     let prey = brain::prey(enemy, around);
     let goal = prey.map_or(from + enemy.facing() * blade.follow, |prey| {
         aim(prey, blade)
@@ -229,7 +244,7 @@ fn let_go(enemy: &EnemyMotion, mind: &mut GruntMind, throw: &Throw, around: &Sur
         back: false,
         position: from.to_array(),
         was: from.to_array(),
-        velocity: (enemy.facing() * blade.speed).to_array(),
+        velocity: (way * blade.speed).to_array(),
         turn,
         goal: goal.to_array(),
         ticks: 0,
@@ -249,18 +264,18 @@ fn aim(prey: brain::Prey, blade: &Blade) -> Vec3 {
     }
 }
 
-/// A tick of the blade's flight while it is out (class 0x175C's update): it keeps its
+/// A tick of the blade's flight while it is out, `hand` where it comes back to (class
+/// 0x175C's update, and 0x1743's): it keeps its
 /// speed, climbing or falling straight for its goal's height, and turns a share of the way
 /// to its goal across the ground.
 pub(super) fn fly_blade(
     enemy: &EnemyMotion,
     mind: &mut GruntMind,
-    throw: &Throw,
+    hand: Vec3,
+    rules: &Blade,
     around: &Surroundings,
     outcome: &mut Outcome,
 ) {
-    let rules = &throw.blade;
-    let hand = throw.hand.on(enemy, mind.size);
     let prey = brain::prey(enemy, around);
     let Some(blade) = &mut mind.blade else {
         return;
@@ -269,8 +284,8 @@ pub(super) fn fly_blade(
     let mut position = Vec3::from_array(blade.position);
     let mut velocity = Vec3::from_array(blade.velocity);
     let mut goal = Vec3::from_array(blade.goal);
+    blade.ticks += 1;
     if blade.back {
-        blade.ticks += 1;
         blade.turn = toward(blade.turn, rules.back_turn, rules.turn_ease);
         goal = hand;
     } else {
@@ -283,7 +298,9 @@ pub(super) fn fly_blade(
     }
     velocity = climb(velocity, position, goal, rules.speed);
     let motion = velocity * TICK;
-    let wall = around.world.cast_sphere(rules.body, position, motion);
+    let wall = (!rules.through_walls)
+        .then(|| around.world.cast_sphere(rules.body, position, motion))
+        .flatten();
     position += motion * wall.map_or(1.0, |hit| hit.fraction);
     velocity = turn_toward(velocity, flat(goal - position), blade.turn);
     blade.spin = brain::wrap(blade.spin + rules.spin_degrees.to_radians() * TICK);
@@ -293,7 +310,13 @@ pub(super) fn fly_blade(
             mind.blade = None;
             return;
         }
-    } else if wall.is_some() || flat(goal - position).length() < rules.turn_back {
+    } else if wall.is_some()
+        || flat(goal - position).length() < rules.turn_back
+        || rules.out_ticks.is_some_and(|most| blade.ticks > most)
+        || rules
+            .leash
+            .is_some_and(|most| flat(position - enemy.position).length() > most)
+    {
         blade.back = true;
         blade.ticks = 0;
         blade.turn = if wall.is_some() {

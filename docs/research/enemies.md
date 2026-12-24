@@ -1090,31 +1090,117 @@ names are in `symbols.toml`.
   | Class | Count | Update | What it is |
   |---|---|---|---|
   | 5805 (0x16AD) | 53 | 0x347610 | a crested biped, about 2.5 u, scale 0.208, 87 joints, 29 sequences: the thrower, below |
-  | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences: a boss, below [first look only] |
+  | 5835 (0x16CB) | 2 | 0x34BB78 | a heavier round-bodied biped, 3.2 u, 109 joints, 22 sequences: a boss, below |
   | 5882 (0x16FA) | 4 | 0x34F400 | a tall plant with a ring of spikes for a head, about 6 u tall at 1.5× its class's scale, 68 joints, 17 sequences: the plant, below |
   | 6619 (0x19DB) | 47 | 0x3A1BA8 | a wasp with a sting in its tail, about 1.2 u tall drawn at 4× its class's scale, 39 joints, 4 sequences: the stinger, below |
 
-## Class 5835 (0x16CB), Florana's boss [code, data, UYA NTSC, 2026-12-09; first look only]
+## Class 5835 (0x16CB), Florana's boss [code, data, UYA NTSC, 2026-12-24; not traced]
 
-Not read through. What is known so far:
+A biped about 3.2 u tall with a blade in his hand (class 0x1743 on his point 0). He cuts up
+close, throws the blade, dodges the wrench, and twice breaks off to leap to a perch while a
+wave of the level's own enemies comes at the hero. Update 0x34BB78; its first part 0x34E6B0
+(set-up 0x34E8F8 on his first frame), its last 0x34EC28, his death 0x34EBE0, the waves'
+call 0x34EFD0, the blade's update 0x350928. Nothing here was seen running: a trace of the
+fight would settle the inferences marked below.
 
-- **Two in the image** [data]:
-  - One at (429.4, 564.1, 315.0) in state 3, sub-mode 0.
-  - One at (194.6, 185.9, 45.0) in state 0x16, sub-mode 7.
-  - Both have health 115 (pvar +0x30) and scale 0.2917, in moby groups 13 and 12.
-- **Its update** (0x34BB78, 840 lines decompiled) [code]:
-  - It hands sub-modes 0–8 to a table of handlers at 0x2BCA30; states 2–0x16 or so follow.
-  - It walks and jumps to the level's points: entries of 0x80 bytes at the pointer
-    0x1DEB00, indexed by pvar +0x91C, its jump made by 0x34EFD0.
-  - It reads the hero's place and speed directly (0x1A4C60, 0x1A4CC0, 0x1A4CF0) rather
-    than through a target.
-  - Its health out, it sets the global 0x1A4DBC to 3.
-  - After 1,800 frames (0x708) in sub-mode 2 while 0x1A5E08 is 9, it calls
-    0x3F06C8(0x13D7, 0x104) [not read: perhaps a help message].
-  - Its first part is 0x34E6B0; while that says so, it and its moby at pvar +0x2EC are
-    removed.
-- So it is a boss fought in an arena of the level's own points, not a roaming enemy. The
-  kit needs those points, or stand-ins for them, before it can have one.
+**Two in the image** [data], both with health 115 and scale 0.2917: the one fought, at
+(194.6, 185.9, 45.0), in state 0x16, sub-mode 7; and one at (429.4, 564.1, 315.0), in state
+3, sub-mode 0, for a cutscene.
+
+### Numbers on Florana [data, code]
+
+| Where | Value | What |
+|---|---|---|
+| pvar +0x30, +0x34 | 115 | health, and its most (100 if unset) |
+| +0x44, +0x45 | 4, 5 | damage of his cut, and of his blade |
+| +0xA0 | 0.349 rad | his walker moves within this of its way |
+| walker, walking | 0.00222 u/frame², 0.05 u/frame | 8 u/s², 3 u/s |
+| walker, running | 0.00444 u/frame², 0.1 u/frame | 16 u/s², 6 u/s |
+| its turn | 0.00698 rad/frame², 0.209 rad/frame | 1440 °/s², 720 °/s |
+| +0x91C | 0x10 | the level point he perches at: (193.2, 181.1, 45.0), heading 0.87 |
+| +0x92C, +0x930 | groups | his waves: four 0x16AD; and four 0x16AD with eight 0x19DB |
+| +0x920 | 0 | his stage |
+| reaction block +0x58, +0x5C | 0.01, 0.75 | shares of his health for a grade 2 and a grade 3 hit |
+
+His sights (+0x2C4, +0x2CC) are 0 in the image, set once the fight starts [not read]. Sequence
+lengths, in ticks: 152, 56, 72, 72, 110, 42, 50, 106, 44, 60, 42, 42, 60, 122, 132, 92, 94, 40,
+48, 104, 52, 40.
+
+### His stages (sub-mode 2) [code]
+
+Below two thirds of his health his stage goes to 1, and then below one third to 2. Each time
+he goes to state 5, unless he is in a cut (0xF, 0x10) or already in 5 to 9: then once that is
+over. One drop past both thirds takes the first stage first. His model's sequences 4 and 3
+show him hanging by one hand up there [seen in the kit], so the point is under something he
+can hold [inferred].
+
+| State | What he does |
+|---|---|
+| 5 | runs (sequence 8) to within 0.1 u of his point; there calls his wave, the first group at stage 1, the second at stage 2, by showing its hidden members (0x34EFD0) |
+| 6 | sequence 2: between frames 6 and 15 rises to 2.5 u over where he stood (0.833 u/frame², 1.11 u/frame), turning to the point's heading; at frame 22, state 7 |
+| 7 | sequence 4 from its keyframe 5, to its end |
+| 8 | sequence 3, hanging by one hand, until none of his **first** group lives, whichever stage it is, or 361 frames |
+| 9 | sequence 5: between frames 0 and 5 drops to the ground (0.125 u/frame², 0.5 u/frame); at its end, state 0xD |
+
+### The fight [code]
+
+| State | What he does |
+|---|---|
+| 0xD **run** | sequence 8 at his prey. Within 4 u and 10° of it: 0xF. From stage 1, having lost more than 6 health since he last began to walk (+0x928), within 25°: 0x11. At stage 2, within 13 u and 25°: 0x11 |
+| 0xE **walk** | sequence 9, marking his health as he starts. Nearer than 4.25 u he only turns. Within 4.25 u and 10°: 0xF. Beyond 8 u, or having lost more than 3: 0xD. At stage 2, come from a dodge, unless the hero is swinging within 4.5 u and facing him: 0x11. From stage 1, dodges. Where several hold, the later named wins |
+| 0xF **cut** | sequence 14 from its keyframe 3 (frame 12). Between frames 18 and 40 walks straight ahead at 3 u/s. Between frames 21 and 28, and 42 and 50, two 0.5 u balls hurt, one at his point 0 and one 1 u along its x axis. At frame 50, 0xE; or one time in three, and when it was he who killed the hero, 0x15. From stage 1, before frame 20 the first swing, a jump or a throw makes him dodge to 0xB |
+| 0x11 **throw** | sequence 16. At frame 16 the blade leaves his point 0, back along its x axis: out to his right; at frame 23, 0x12 |
+| 0x12, 0x13 | sequence 17 until the blade is back; then sequence 18 to its end, then 0xE |
+| 0x15 **taunt** | sequence 13, then 0xE; dodges as in 0xE |
+
+**The dodges** (from stage 1; 0xA is sequence 10, 0xB and 0xC sequence 11, each from its
+keyframe 4). The hero must be facing him within 25°:
+
+| The hero's state | When | Dodge |
+|---|---|---|
+| 0x13, swing 0 | within 4.5 u, and not come from 0xB | 0xB |
+| 0x13, swing 1 | within 4.5 u, before the swing's frame 13 | 0xA |
+| 0x13, swing 2 | within 4.5 u, before the swing's frame 8 | 0xC |
+| 0x14 (jump attack) | within 4.5 u, 11 to 29 frames into it | 0xB |
+| 0x15 (throw) | at any distance, 11 to 29 frames into it | 0xB |
+
+Between frames 5 and 14 a dodge moves him 0.1389 u a frame the way the hero faces, so back
+from him, and 0.1944 to the hero's left (0xA) or 0.1667 to his right (0xB, 0xC); 0xC also
+turns him to his prey. At frame 16 (0xA) or 15 he walks on.
+
+**A hit** (state 0x17, sub-mode 3) staggers him with his model's own launches ("Launches the
+models carry", above), at most once in 120 frames (+0x21C). It can take him off his perch: he
+falls 0.163 u a frame. When it is over he throws (0x11). Hits from classes 0x18BE and 0x184F
+count for three quarters [which guns they are isn't read]. His death is sequence 0, with no
+launch; then a cutscene.
+
+### His blade (class 0x1743, 0x350928) [code]
+
+The thrower's ("Class 5805") with other numbers. It flies at 0.5833 u a frame (35 u/s) and
+turns to its goal by a share of the angle a frame: 0.06 leaving, or 0.32 with its prey within
+6 u, easing by 0.0075 a frame to 0.25. Its goal follows its prey while more than 4 u from it,
+or 3.25 u from stage 1. It turns back within 1.5 u of its goal, after 150 frames, or 50 u from
+him, its share then 0.0025, easing to 0.5; he has it within 0.5 u of his point 0. Its ball is
+0.35 u. It makes no test against the world, so walls don't stop it. It turns 0.93 rad a frame
+about its up axis, which rights itself by 0.041 rad a frame.
+
+### Not read
+
+What starts the fight (its cutscenes, sub-modes 4 to 8, and state 3, sequence 12, where he
+looks at the hero), his looking at the hero as he fights (0x34F1A0, joint layers), his group's
+alert (0x34ECF8), his lines, and the trail. States 0x10 (another cut) and 0x14 (another leap)
+are never entered in the code read.
+
+### In the kit
+
+`rac_demo`'s `boss.rs`, kind `Boss`, his numbers in `enemies.ron`. His cut's balls move with
+his hand: eight places through the two swings, measured on his model, as are the blade's place
+and way as he lets go; the disc test in `enemy_models.rs` checks them. Every hero in play can
+make him dodge, not just the first. His group is his first wave and the next number his
+second, both out of play until he calls them. Stand-ins: he sees prey as the thrower does and
+opens with a throw; with no prey he goes home and stands in sequence 12; his perch faces the
+way his home does, with nothing over it to hang from; kept off it, he leaps after ten seconds. Left out: what "Not read" lists,
+his health bar and the two classes' lesser damage. `tests/boss.rs` checks the rules.
 
 ## Class 5882 (0x16FA), Florana's plant [code, data, UYA NTSC, 2026-12-09; not traced]
 

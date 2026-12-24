@@ -429,5 +429,96 @@ note = "Florana's copy of Veldin's timer_tick_short (0x40BAC0), matched by its c
 name = "boss_update"
 address = 0x0034BB78
 kind = "function"
+confidence = "medium"
+note = "Update of class 0x16CB (5835), Florana's boss: sub-modes 0-8 (a switch through the table at 0x2BCA30, 9 entries; 2 the fight, 3 a hit, the rest cutscenes), then states 2-0x15."
+
+[[symbol]]
+name = "boss_pre_update"
+address = 0x0034E6B0
+kind = "function"
+confidence = "medium"
+note = "The boss's each-frame work before its update: hits (classes 0x18BE and 0x184F at 0.75), a stagger at most every 120 frames, target search, health bar."
+
+[[symbol]]
+name = "boss_init"
+address = 0x0034E8F8
+kind = "function"
+confidence = "medium"
+note = "The boss's set-up on his first frame: health 100 if unset, reaction block (state 0x17, sub-mode 3), walker, and his blade, class 0x1743, held on point 0 (pvar +0x2EC)."
+
+[[symbol]]
+name = "boss_die"
+address = 0x0034EBE0
+kind = "function"
+confidence = "medium"
+note = "The boss's death (moby_killed)."
+
+[[symbol]]
+name = "boss_post_update"
+address = 0x0034EC28
+kind = "function"
+confidence = "medium"
+note = "The boss's each-frame work after his states: timers and his look at the hero."
+
+[[symbol]]
+name = "boss_alert_group"
+address = 0x0034ECF8
+kind = "function"
+confidence = "medium"
+note = "Sets +0x2D8 on the members of his group, on a hit."
+
+[[symbol]]
+name = "boss_call_wave"
+address = 0x0034EFD0
+kind = "function"
+confidence = "medium"
+note = "Shows the hidden 0x16AD and 0x19DB mobies of group pvar +0x92C (second argument 1) or +0x930 (otherwise)."
+
+[[symbol]]
+name = "boss_look_at_hero"
+address = 0x0034F1A0
+kind = "function"
 confidence = "low"
-note = "Update of class 0x16CB (5835), Florana's boss (health 115): sub-modes 0-8 by the table at 0x2BCA30, then its states; walks and jumps to the level's points (0x1DEB00, index pvar +0x91C). First look only."
+note = "Turns two joint layers to the hero."
+
+[[symbol]]
+name = "boss_blade_trail_add"
+address = 0x00350840
+kind = "function"
+confidence = "low"
+note = "Adds the blade's place to its trail (30 places, from the boss's pvar +0x310)."
+
+[[symbol]]
+name = "boss_blade_trail_clear"
+address = 0x003508E0
+kind = "function"
+confidence = "low"
+note = "Clears the blade's trail."
+
+[[symbol]]
+name = "boss_blade_update"
+address = 0x00350928
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1743, the boss's blade: state 0 out, 1 back; 0.5833 u a frame, turning by a share of its angle; no test against the world."
+
+[[symbol]]
+name = "group_count_living"
+address = 0x0041A2F8
+kind = "function"
+confidence = "medium"
+note = "Counts the living mobies of a moby group."
+
+[[symbol]]
+name = "approach_eased_split"
+address = 0x0041CA58
+kind = "function"
+confidence = "low"
+note = "Moves a value to a goal by a speed with separate accelerations for gathering and braking, keeping the speed at its last argument."
+
+[[symbol]]
+name = "walker_move_by"
+address = 0x0042E150
+kind = "function"
+confidence = "medium"
+note = "Moves a moby by a vector through its walker's collision."

@@ -163,11 +163,17 @@ impl SequencePlayer {
         keyframe: usize,
         blend: f32,
     ) {
-        let from = self.pose(clips);
-        self.sequence = sequence;
-        self.ticks = clips
+        let ticks = clips
             .get(&sequence)
             .map_or(0.0, |clip| clip.ticks_to(keyframe));
+        self.play_at(clips, sequence, ticks, blend);
+    }
+
+    /// The same from `ticks` into it.
+    pub fn play_at(&mut self, clips: &BTreeMap<u8, RigClip>, sequence: u8, ticks: f32, blend: f32) {
+        let from = self.pose(clips);
+        self.sequence = sequence;
+        self.ticks = ticks;
         self.speed = 1.0;
         self.last_frame = self.frame(clips);
         self.blend = from.filter(|_| blend > 0.0).map(|from| Blend {

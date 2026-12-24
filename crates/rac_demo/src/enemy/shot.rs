@@ -252,6 +252,7 @@ mod tests {
             player: 1,
             position: Vec3::new(0.0, 0.0, -5.0),
             alive: true,
+            ..default()
         };
         let mut shot = shot(Vec3::new(0.0, 0.0, -12.0));
         let (ticks, end) = fly(&mut shot, &[hero], &world);
@@ -271,6 +272,7 @@ mod tests {
             player: 0,
             position: Vec3::new(0.0, 0.0, -6.0),
             alive: true,
+            ..default()
         };
         // Up 6 u/s, along 6 u/s under 12 u/s²: back to its height 1 s later, 6 u on, at
         // the hero's knees.
@@ -304,6 +306,7 @@ mod tests {
             player: 0,
             position: Vec3::new(0.0, 0.0, -3.0),
             alive: false,
+            ..default()
         };
         let mut shot = shot(Vec3::new(0.0, 0.0, -12.0));
         let (_, end) = fly(&mut shot, &[hero], &world);
@@ -324,6 +327,7 @@ mod tests {
             alive: true,
             infected: entity == shooter,
             waiting: None,
+            group: None,
             crowds: true,
         };
         let enemies = [body(shooter, 0.0), body(foe, -6.0)];
@@ -331,6 +335,7 @@ mod tests {
             player: 0,
             position: Vec3::new(0.0, 0.0, -3.0),
             alive: true,
+            ..default()
         };
         let mut shot = shot(Vec3::new(0.0, 0.0, -12.0));
         shot.turned = Some(shooter);
@@ -362,6 +367,7 @@ mod tests {
             player: 0,
             position: Vec3::new(0.0, 0.0, -2.0),
             alive: true,
+            ..default()
         };
         // From 2.2 u up toward the ground 6 u ahead, at 15 u/s.
         let hand = Vec3::new(0.0, 2.2, 0.0);
@@ -392,6 +398,7 @@ mod tests {
             player: 0,
             position: Vec3::new(3.0, 0.0, -2.0),
             alive: true,
+            ..default()
         };
         let mut beam = ShotMotion::beam(
             Vec3::new(0.0, 1.0, 0.0),

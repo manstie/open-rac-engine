@@ -78,10 +78,10 @@ plugins for game mash-ups, with a demo app around it.
    CI and the public API's documentation. Then DL's other six guns (P1.9).
 6. UYA's enemies: their code read class by class (RE.11), each one built in the demo with
    its own AI (P1.22), and their models, shots and animations imported from the disc
-   (P3.20). Veldin's are done, Florana's three roaming classes (its thrower, stinger
-   and plant), the Aquatos sewers' five (crawlers, lurker, dropper) and the Crash Site's
-   heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying); next
-   Florana's boss (0x16CB), or another level's (RE.11).
+   (P3.20). Veldin's are done, Florana's thrower, stinger, plant and boss, the Aquatos
+   sewers' five (crawlers, lurker, dropper) and the Crash Site's heavy (0x1C08), sparker
+   (0x1BDC) and trooper (0x1625, on foot and flying); next the rangers (0x1AE6), or
+   another level's (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -493,11 +493,13 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     never moves. Its numbers on Florana and its points on the model. Not read: the
     reaction block's sequences, its death sequence 0x10, the effect at its roots. Not
     traced.
-  - First look at class 5835 (0x16CB): a boss (health 115, two in the image), fought on
-    the level's own points (0x1DEB00); its sub-mode handlers (table 0x2BCA30) and helpers
-    not read (`enemies.md`, "Class 5835").
-  - Next step: the rangers (0x1AE6), or 0x16CB in full: its sub-mode handlers, its first
-    part (0x34E6B0), its jump (0x34EFD0), and the level points it uses.
+  - Done: class 5835 (0x16CB), Florana's boss (`enemies.md`, "Class 5835"): three stages by
+    his health, the second and third starting with a leap to his perch and a wave called in;
+    his run, walk, cut, dodges by the hero's swing, thrown blade (class 0x1743) and taunt.
+    His numbers on Florana and his points on the model. Not read: his cutscenes, what sets
+    his sights, which guns classes 0x18BE and 0x184F are. Not traced.
+    - The decompiler couldn't recover his sub-modes' jump table: `tools/ghidra/SwitchAt.java`
+      gives it one (`docs/re-setup.md`).
   - The Aquatos sewers' enemies (`enemies.md`, "The Aquatos sewers' enemies"; addresses
     in `re/SCUS-97353/symbols-sewers.toml`): classes 0x199F (39), 0x19C2 (16), 0x1B5D
     (321), 0x1B5E (236) and 0x1B5F (120) call its `enemy_find_target` (0x41D298).
@@ -545,7 +547,7 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     fallback. The kit takes the models' now; a flinch gets no reaction from any kind, drift
     eases to 1 u/s, not 2, and a landed body brakes. Not read: the record's byte +0x01, and
     class 0x1F02's (the beamer's model).
-  - Next step: 0x16CB in full, or the rangers (0x1AE6), or another level's enemies.
+  - Next step: the rangers (0x1AE6), or another level's enemies.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1170,6 +1172,19 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Done: the trooper flying (`EnemyKind::TrooperFlying`, `trooper::Jet`): through the air
     along its route, firing as it goes, then hovering at its end firing bursts, with no
     cover or swing; a big hit drops it and it flies back up. One hovers over the heavies.
+  - Done: class 5835, Florana's boss (`EnemyKind::Boss`, `grunt.boss`, `enemy/boss.rs`):
+    opening with his blade, running and walking at his prey, cutting twice up close,
+    dodging the wrench by its swing (`HeroView::swing`), and at each third of his health
+    leaping to his perch and calling a wave (`Outcome::wakes`, `grunt::wake`). He stands in
+    the open south-east with five of Florana's in two waves, fewer than the game's four
+    and twelve. Tests: `rac_demo/tests/boss.rs`; the disc points test checks his cut and
+    his throw. Seen on Xvfb with him moved near the start for one run: he runs to his perch,
+    his wave appears, he leaps and hangs there by one hand; his cut, throw and dodges
+    weren't in that run.
+  - Not done for the boss: something over his perch to hang from (he hangs in the air),
+    his cutscenes and lines, health bar, looking at the hero, what
+    sets his sights (stand-in: the thrower's), the two classes that hurt him less, his
+    group's alert, the blade's trail, sounds.
   - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
     its prey (goal 1), its teleports, only one of a group firing at a time, holding fire
     behind another, stray shots, level areas (stand-in sights), its explosion, sounds.
@@ -1464,6 +1479,9 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
   - Done: the trooper's two models (0x1625, and its top 0x1610 on its point 0,
     `enemy_models.rs`'s `TOPS`), 1.25× their classes' scale. Seen on Xvfb: a blue-armoured
     rifleman with a jetpack.
+  - Done: the boss's model and his blade's (0x16CB and 0x1743) from Florana's core, the
+    blade in his hand and in flight as the thrower's is. Seen on Xvfb: a big green-skinned
+    pirate with a curved blade.
   - Done: class 5860's model, with its gun (class 0x1AA2) held on the joint behind its
     point 1 (`HeldModel`, `enemy_models.rs`'s `HELD`); the sequences play at the brain's
     rate. The same from both discs. Seen on Xvfb.

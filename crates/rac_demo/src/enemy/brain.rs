@@ -20,8 +20,8 @@
 
 use bevy::math::ops;
 use bevy::prelude::*;
-use rac_hero::CollisionWorld;
 use rac_hero::profile::BodyProfile;
+use rac_hero::{CollisionWorld, HeroMotion, HeroState};
 use rac_sim::SimRng;
 use std::f32::consts::{PI, TAU};
 
@@ -205,12 +205,54 @@ impl EnemyMotion {
 }
 
 /// What an enemy knows of a hero.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct HeroView {
     pub player: usize,
     /// His feet.
     pub position: Vec3,
     pub alive: bool,
+    /// Which way he faces along the ground; zero if it isn't known.
+    pub facing: Vec3,
+    /// The wrench attack he is making.
+    pub swing: Option<HeroSwing>,
+}
+
+impl HeroView {
+    pub fn of(player: usize, hero: &HeroMotion) -> Self {
+        let attack = match hero.state {
+            HeroState::Combo(step) => Some(HeroAttack::Combo(step)),
+            HeroState::JumpAttack => Some(HeroAttack::Jump),
+            HeroState::Throw => Some(HeroAttack::Throw),
+            _ => None,
+        };
+        Self {
+            player,
+            position: hero.position,
+            alive: hero.state != HeroState::Dead,
+            facing: hero.facing(),
+            swing: attack.map(|attack| HeroSwing {
+                attack,
+                frame: hero.attack_frame(),
+                ticks: hero.ticks,
+            }),
+        }
+    }
+}
+
+/// A hero's wrench attack under way: which, its animation's frame and the ticks into it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeroSwing {
+    pub attack: HeroAttack,
+    pub frame: f32,
+    pub ticks: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeroAttack {
+    /// The combo's swing 0, 1 or 2.
+    Combo(u8),
+    Jump,
+    Throw,
 }
 
 /// What an enemy knows of another.
@@ -226,6 +268,8 @@ pub struct EnemyView {
     pub infected: bool,
     /// Waiting for a dropship, in this group.
     pub waiting: Option<u8>,
+    /// The group it belongs to, waiting or in play.
+    pub group: Option<u8>,
     /// It and the others push each other apart; a dropship flies clear of the crowd.
     pub crowds: bool,
 }
@@ -243,6 +287,7 @@ impl EnemyView {
             waiting: enemy
                 .group
                 .filter(|_| enemy.state == EnemyState::Waiting && def.dropship().is_none()),
+            group: enemy.group,
             crowds: def.dropship().is_none(),
         }
     }
@@ -340,6 +385,9 @@ pub struct Outcome {
     pub shown: bool,
     /// A dropship's: members of its group to bring in, one each.
     pub drops: Vec<CargoDrop>,
+    /// A boss's: a group to bring into play, all of it still waiting, each at its home
+    /// ([`super::grunt::wake`]).
+    pub wakes: Option<u8>,
 }
 
 /// A dropship letting one of its cargo out: the first of `group` still waiting, put at

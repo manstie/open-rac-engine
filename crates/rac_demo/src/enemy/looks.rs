@@ -324,7 +324,7 @@ pub(crate) fn dress(
         commands.entity(owner).insert(Visibility::default());
         let model = models.as_ref().and_then(|models| models.0.get(&enemy.kind));
         if let Attack::Grunt(rules) = &bestiary.get(enemy.kind).attack
-            && rules.throw.is_some()
+            && (rules.throw.is_some() || rules.boss.is_some())
         {
             let blade = commands
                 .spawn((
@@ -411,6 +411,7 @@ pub(crate) fn dress(
             | EnemyKind::CrawlerBig
             | EnemyKind::Lurker
             | EnemyKind::Sparker
+            | EnemyKind::Boss
             | EnemyKind::Dropper => &looks.charger,
             EnemyKind::Shooter
             | EnemyKind::Gunner
@@ -656,7 +657,10 @@ pub(crate) fn play_enemy_rigs(
                 } else {
                     0.0
                 };
-                rig.player.play(clips, mind.sequence, blend);
+                // Where it started it: some start partway in.
+                let from =
+                    mind.sequence_ticks - u32::from(mind.blend_left == 0).min(mind.sequence_ticks);
+                rig.player.play_at(clips, mind.sequence, from as f32, blend);
                 rig.plays = Some(mind.plays);
             }
             rig.player.set_speed(mind.rate);
