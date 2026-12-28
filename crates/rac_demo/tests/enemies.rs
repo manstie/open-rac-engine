@@ -657,6 +657,7 @@ fn app(ahead: f32) -> (App, Entity, Entity) {
             PI,
             Vec::new(),
             None,
+            None,
         ))
         .id();
     app.update(); // Starts the clock.
@@ -774,6 +775,7 @@ fn in_an_app_an_infected_charger_kills_another_into_its_drops() {
             Vec3::new(4.0, 0.0, -30.0),
             0.0,
             Vec::new(),
+            None,
             None,
         ))
         .id();

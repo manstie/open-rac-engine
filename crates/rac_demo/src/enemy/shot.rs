@@ -1,6 +1,7 @@
 //! The shooter's shots: balls that fly straight, or fall when lobbed, hurt the first hero
 //! they touch and stop at the first wall. One fired at another enemy (`brain`'s foes) hurts
-//! the first enemy but its shooter instead, and passes the heroes.
+//! the first enemy but its shooter instead, and passes the heroes; a drone's hurts whichever
+//! it meets first.
 //!
 //! A beam (class 6306's, `beamer_beam_update`) is a shot held at the hand it left: its tip
 //! moves on and lies where it meets the world, and it hurts what the line from the hand to
@@ -26,6 +27,9 @@ pub struct ShotMotion {
     pub hit: HeroHit,
     /// Fired by this enemy at another.
     pub turned: Option<Entity>,
+    /// Fired by this enemy, hurting whoever it meets but that one, heroes and enemies alike
+    /// (the drone's).
+    pub anyone: Option<Entity>,
     /// A beam's hand, where its line starts; `position` is its tip.
     pub anchor: Option<Vec3>,
     /// The heroes (by player bit) and the foe a beam has hurt.
@@ -43,6 +47,7 @@ impl ShotMotion {
             ticks_left: def.life_ticks,
             hit: def.hit,
             turned: None,
+            anyone: None,
             anchor: None,
             struck: 0,
             struck_foe: false,
@@ -105,7 +110,7 @@ pub fn step(
     shot.position += motion * wall.map_or(1.0, |hit| hit.fraction);
     // A tick's flight is shorter than a body is wide, so testing where it got to misses no
     // one.
-    if let Some(shooter) = shot.turned {
+    if let Some(shooter) = shot.turned.or(shot.anyone) {
         let struck = enemies.iter().find(|enemy| {
             enemy.entity != shooter && enemy.alive && enemy.distance(shot.position) <= shot.radius
         });
@@ -120,7 +125,7 @@ pub fn step(
     }
     for hero in heroes
         .iter()
-        .filter(|hero| hero.alive && shot.turned.is_none())
+        .filter(|hero| hero.alive && (shot.turned.is_none() || shot.anyone.is_some()))
     {
         if hero_shape.distance(hero.position, shot.position) <= shot.radius {
             return Some(ShotEnd::Hero(HeroStrike {

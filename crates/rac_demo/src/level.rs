@@ -388,6 +388,16 @@ pub fn greybox_level() -> Vec<Piece> {
         },
         Vec3::new(0.0, -0.5, -40.0),
     ));
+    // Its own piece: on one floor this long, a hero standing in some spots flips between two
+    // heights a rounding apart every tick, and state sync would send him each time.
+    pieces.push(Piece::new(
+        "south floor",
+        Surface::Ground,
+        Shape::Box {
+            half_extents: Vec3::new(80.0, 0.5, 20.0),
+        },
+        Vec3::new(0.0, -0.5, -140.0),
+    ));
 
     // Low enough to fire over and high enough to duck behind: a trooper's cover.
     pieces.push(Piece::block(
@@ -924,6 +934,8 @@ pub struct EnemySpawn {
     /// The group it belongs to, waiting for a dropship or a boss to bring it in; a dropship's
     /// is the group it brings, a boss's its first wave (the next number is its second).
     pub group: Option<u8>,
+    /// The group one of which comes in for it when it dies (a drone's).
+    pub calls: Option<u8>,
 }
 
 /// The arena, from x 18 to 42 and z 10 to 34, right of the melee yard: three chargers and
@@ -942,6 +954,7 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         yaw: yaw.to_radians(),
         patrol,
         group: None,
+        calls: None,
     };
     vec![
         spawn(
@@ -1168,6 +1181,37 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         // each other to take turns firing.
         uya("bruiser 1", EnemyKind::Bruiser, at(26.0, -110.0), 0.0, 6.0),
         uya("bruiser 2", EnemyKind::Bruiser, at(33.0, -112.0), 0.0, 6.0),
+        // East of the drones' ground, three of Obani Gemini's flying sparkers, hanging in the
+        // air until prey comes near.
+        spawn(
+            "flying sparker 1",
+            EnemyKind::SparkerFlying,
+            Vec3::new(52.0, 2.0, -147.0),
+            180.0,
+            Vec::new(),
+        ),
+        spawn(
+            "flying sparker 2",
+            EnemyKind::SparkerFlying,
+            Vec3::new(58.0, 3.0, -151.0),
+            180.0,
+            Vec::new(),
+        ),
+        spawn(
+            "flying sparker 3",
+            EnemyKind::SparkerFlying,
+            Vec3::new(46.0, 2.5, -151.0),
+            180.0,
+            Vec::new(),
+        ),
+        // Alone at the south end, out of their long sight of every course, three of Koros's
+        // drones, which come out along their routes and drift there; as each dies, one of the
+        // two behind them comes in.
+        drone("drone 1", at(0.0, -152.0), at(0.0, -143.0), false),
+        drone("drone 2", at(7.0, -155.0), at(9.0, -146.0), false),
+        drone("drone 3", at(-7.0, -155.0), at(-9.0, -146.0), false),
+        drone("drone reserve 1", at(4.0, -157.0), at(4.0, -149.0), true),
+        drone("drone reserve 2", at(-4.0, -157.0), at(-4.0, -149.0), true),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.
@@ -1240,6 +1284,7 @@ fn flock() -> Vec<EnemySpawn> {
                 yaw: 0.0,
                 patrol: path.clone(),
                 group: None,
+                calls: None,
             }
         })
         .collect()
@@ -1254,6 +1299,7 @@ fn cargo(name: &str, kind: EnemyKind) -> EnemySpawn {
         yaw: 0.0,
         patrol: Vec::new(),
         group: Some(1),
+        calls: None,
     }
 }
 
@@ -1266,6 +1312,20 @@ fn wave(name: &str, kind: EnemyKind, group: u8, x: f32, z: f32) -> EnemySpawn {
         yaw: std::f32::consts::FRAC_PI_2,
         patrol: Vec::new(),
         group: Some(group),
+        calls: None,
+    }
+}
+
+/// A drone of group 4, in play or waiting to come in for one that dies.
+fn drone(name: &str, home: Vec3, stop: Vec3, reserve: bool) -> EnemySpawn {
+    EnemySpawn {
+        name: name.into(),
+        kind: EnemyKind::Drone,
+        position: home,
+        yaw: PI,
+        patrol: vec![stop],
+        group: reserve.then_some(4),
+        calls: Some(4),
     }
 }
 
@@ -1281,6 +1341,7 @@ fn uya(name: &str, kind: EnemyKind, home: Vec3, yaw: f32, reach: f32) -> EnemySp
         yaw: yaw.to_radians(),
         patrol: around.iter().map(|way| home + *way * reach).collect(),
         group: None,
+        calls: None,
     }
 }
 
@@ -1520,7 +1581,7 @@ mod tests {
                     let Shape::Box { half_extents } = piece.shape else {
                         continue;
                     };
-                    if piece.name == "floor" || !piece.surface.is_solid() {
+                    if piece.name.ends_with("floor") || !piece.surface.is_solid() {
                         continue;
                     }
                     // A flyer passes over or under it.
@@ -1546,10 +1607,14 @@ mod tests {
     #[test]
     fn the_enemies_that_walk_have_the_floor_under_them() {
         let pieces = greybox_level();
-        let floor = pieces.iter().find(|piece| piece.name == "floor").unwrap();
-        let Shape::Box { half_extents } = floor.shape else {
-            panic!("the floor is a box");
-        };
+        let floors: Vec<_> = ["floor", "south floor"]
+            .map(|name| find(&pieces, name))
+            .into_iter()
+            .map(|floor| match floor.shape {
+                Shape::Box { half_extents } => (floor.translation, half_extents),
+                _ => panic!("the floors are boxes"),
+            })
+            .collect();
         let bestiary = crate::Bestiary::default();
         for spawn in enemy_spawns() {
             let def = bestiary.get(spawn.kind);
@@ -1566,12 +1631,11 @@ mod tests {
                 continue;
             }
             for at in spawn.patrol.iter().chain([&spawn.position]) {
-                let inside = half_extents - (*at - floor.translation).abs();
-                assert!(
-                    inside.x.min(inside.z) > 0.5,
-                    "{} has no floor under it at {at}",
-                    spawn.name
-                );
+                let on = floors.iter().any(|(centre, half_extents)| {
+                    let inside = half_extents - (*at - centre).abs();
+                    inside.x.min(inside.z) > 0.5
+                });
+                assert!(on, "{} has no floor under it at {at}", spawn.name);
             }
         }
     }

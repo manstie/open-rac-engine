@@ -20,6 +20,7 @@ pub mod brain;
 pub mod bruiser;
 pub mod crawler;
 pub mod def;
+pub mod drone;
 pub mod dropship;
 pub mod flock;
 pub mod grunt;
@@ -131,8 +132,8 @@ impl Plugin for EnemyPlugin {
 
 /// What a new enemy needs, standing at `home` facing `yaw`, to walk round `patrol`. In a
 /// `group` it waits out of play for a dropship (a dropship's group is its cargo) or a boss
-/// (whose group is its first wave, and the next number its second); it, and a dropship, are
-/// out of reach from their first tick.
+/// (whose group is its first wave, and the next number its second), or for one that `calls`
+/// it to die; it, and a dropship, are out of reach from their first tick.
 pub fn enemy_bundle(
     kind: EnemyKind,
     def: &EnemyDef,
@@ -140,8 +141,11 @@ pub fn enemy_bundle(
     yaw: f32,
     patrol: Vec<Vec3>,
     group: Option<u8>,
+    calls: Option<u8>,
 ) -> impl Bundle {
-    let motion = EnemyMotion::new(home, yaw, patrol).in_group(group);
+    let motion = EnemyMotion::new(home, yaw, patrol)
+        .in_group(group)
+        .calling(calls);
     (
         Enemy { kind },
         hurtbox(def),
@@ -284,11 +288,13 @@ fn run_enemies(
         let i = *order.get(&kill.target)?;
         Some((i, Some(kill.player)))
     }));
+    let mut reliefs = Vec::new();
     for (i, killer) in fallen {
         let (entity, _, enemy, body, ..) = &mut enemies[i];
         if !brain::killed(&mut body.0, bestiary.get(enemy.kind)) {
             continue;
         }
+        reliefs.extend(body.0.calls);
         // Out of reach of the wrench, guns and lock-on until it comes back.
         commands.entity(*entity).remove::<(Hurtbox, AimTarget)>();
         if frozen.contains(&i) {
@@ -331,6 +337,12 @@ fn run_enemies(
         foe_hits.0.extend(outcome.foe_hits);
         drops.extend(outcome.drops);
         wakes.extend(outcome.wakes);
+        if outcome.vanished && def.bursts {
+            burst(
+                &mut commands,
+                body.0.position + Vec3::Y * (def.height / 2.0),
+            );
+        }
         if outcome.hidden {
             commands.entity(*entity).remove::<InReach>();
         }
@@ -386,16 +398,23 @@ fn run_enemies(
         transform.rotation = body.0.rotation();
         previous.0 = **transform;
     }
-    // Each group a boss called: all of it still waiting, in `SimId` order.
-    for group in wakes {
+    // Each group a boss called: all of it still waiting, in `SimId` order; and for each that
+    // died calling one, the first of it.
+    let calls = wakes.into_iter().map(|group| (group, usize::MAX));
+    let reliefs = reliefs.into_iter().map(|group| (group, 1));
+    for (group, mut left) in calls.chain(reliefs) {
         for (entity, _, enemy, body, hitpoints, transform, previous) in &mut enemies {
             let def = bestiary.get(enemy.kind);
             let Attack::Grunt(rules) = &def.attack else {
                 continue;
             };
-            if body.0.group != Some(group) || !grunt::wake(&mut body.0, rules, &mut rng) {
+            if left == 0
+                || body.0.group != Some(group)
+                || !grunt::wake(&mut body.0, rules, &mut rng)
+            {
                 continue;
             }
+            left -= 1;
             bring_in(&mut commands, *entity, hitpoints, def);
             transform.translation = body.0.position;
             transform.rotation = body.0.rotation();
@@ -510,16 +529,20 @@ fn fly_shots(
             ShotEnd::Wall | ShotEnd::Fizzled => {}
         }
         if end != ShotEnd::Fizzled {
-            commands.spawn((
-                Name::new("shot burst"),
-                DemoEntity,
-                ShotBurst {
-                    ticks_left: BURST_TICKS,
-                },
-                SimTransform::from_translation(shot.0.position),
-            ));
+            burst(&mut commands, shot.0.position);
         }
     }
+}
+
+fn burst(commands: &mut Commands, at: Vec3) {
+    commands.spawn((
+        Name::new("shot burst"),
+        DemoEntity,
+        ShotBurst {
+            ticks_left: BURST_TICKS,
+        },
+        SimTransform::from_translation(at),
+    ));
 }
 
 fn fade_bursts(mut bursts: Query<(Entity, &mut ShotBurst)>, mut commands: Commands) {

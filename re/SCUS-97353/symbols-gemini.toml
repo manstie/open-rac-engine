@@ -1,0 +1,144 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in Obani Gemini's
+# image. Format: re/README.md. Found 2026-12-28 by static analysis in Ghidra (project
+# `uya-gemini`) of `uyantsc-gemini-play.p2s` (docs/re-setup.md), for its enemies (PLAN.md
+# RE.11; docs/research/enemies.md, "Obani Gemini's enemies").
+
+release = "SCUS-97353"
+image = "Obani Gemini (level 11), warped to from Veldin; uyantsc-gemini-play.p2s (2026-12-28)"
+notes = """
+Obani Gemini's level overlay puts its code, and the shared enemy functions with it, at other
+addresses than the other levels', so these hold only in its image.
+"""
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x0042B880
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_take_hit"
+address = 0x00427BC8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x00419FF8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_anim_blend"
+address = 0x00419CB8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_set_params"
+address = 0x0042ED00
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_killed"
+address = 0x00419310
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "up_at"
+address = 0x00425C88
+kind = "function"
+confidence = "high"
+note = "The way up at a place: away from the asteroid's middle, or z on a flat level."
+
+[[symbol]]
+name = "move_up"
+address = 0x00425DD0
+kind = "function"
+confidence = "high"
+note = "Moves a place along the way up there."
+
+[[symbol]]
+name = "height_of"
+address = 0x00426048
+kind = "function"
+confidence = "high"
+note = "A place's height: its distance from the asteroid's middle."
+
+[[symbol]]
+name = "flying_sparker_update"
+address = 0x003A1278
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1B6C."
+
+[[symbol]]
+name = "flying_sparker_lights"
+address = 0x003A2550
+kind = "function"
+confidence = "medium"
+note = "Draws its lights, by its sub-mode."
+
+[[symbol]]
+name = "flying_sparker_pre_update"
+address = 0x003A2678
+kind = "function"
+confidence = "high"
+note = "Each frame before its state: its hits and target."
+
+[[symbol]]
+name = "flying_sparker_init"
+address = 0x003A28A8
+kind = "function"
+confidence = "high"
+note = "Its set-up, on its first frame."
+
+[[symbol]]
+name = "flying_sparker_die"
+address = 0x003A2A68
+kind = "function"
+confidence = "high"
+note = "Its debris, its sound and moby_killed."
+
+[[symbol]]
+name = "flying_sparker_post_update"
+address = 0x003A2B60
+kind = "function"
+confidence = "medium"
+note = "Each frame after its state."
+
+[[symbol]]
+name = "flying_sparker_alert_group"
+address = 0x003A2C28
+kind = "function"
+confidence = "high"
+note = "Sets +0x2D8 on its class in its group."
+
+[[symbol]]
+name = "sparker_zap_draw_points"
+address = 0x003A2CE0
+kind = "function"
+confidence = "medium"
+note = "The points its zap is drawn through."
+
+[[symbol]]
+name = "sparker_zap_spawn"
+address = 0x003A3098
+kind = "function"
+confidence = "high"
+note = "Spawns class 0x1B6F, a zap."
+
+[[symbol]]
+name = "sparker_zap_update"
+address = 0x003A3218
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1B6F: hurts on its first frame, then is drawn for 20."

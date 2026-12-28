@@ -134,6 +134,10 @@ pub struct Grunt {
     /// Marcadia's bruiser: its fight is its own, the rest the grunt's ([`super::bruiser`]).
     #[serde(default)]
     pub bruiser: Option<super::bruiser::Bruiser>,
+    /// Koros's drone: drifting and firing, what it does is the drone's, not the grunt's
+    /// states ([`super::drone`]).
+    #[serde(default)]
+    pub drone: Option<super::drone::Drone>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -670,6 +674,12 @@ pub struct GruntMind {
     /// The trooper's top half, or the ranger's.
     #[serde(default)]
     pub top: Option<super::trooper::TopMind>,
+    /// The flying sparker's speed up and down, u/s.
+    #[serde(default)]
+    pub rise: Option<f32>,
+    /// Where the drone began to drift.
+    #[serde(default)]
+    pub ring: Option<[f32; 3]>,
     /// The boss's stage, and what it has taken.
     #[serde(default)]
     pub boss: Option<super::boss::BossMind>,
@@ -720,6 +730,8 @@ impl GruntMind {
                 .sting
                 .map(|sting| super::stinger::StingMind::new(&sting, rng)),
             top: None,
+            rise: None,
+            ring: None,
             boss: rules.boss.map(|_| Default::default()),
         };
         mind.enter_mode(GruntMode::Calm);
@@ -748,7 +760,7 @@ impl GruntMind {
         } else if let Some(lurker) = &rules.lurker {
             mind.enter(GruntState::Buried);
             mind.play(lurker.hidden, 0, true);
-        } else if rules.heavy.is_some() || rules.boss.is_some() {
+        } else if rules.heavy.is_some() || rules.drone.is_some() || rules.boss.is_some() {
             mind.enter(GruntState::Stand);
             mind.play(rules.sequences.stand, 0, true);
             mind.notice = between(rng, rules.notice_ticks);
@@ -1090,6 +1102,10 @@ pub fn step(
         let state = mind.state;
         super::ranger::think(enemy, &mut mind, rules, ranger, around, rng, &mut outcome);
         state
+    } else if let Some(drone) = &rules.drone {
+        let state = mind.state;
+        super::drone::think(enemy, &mut mind, rules, drone, around, rng, &mut outcome);
+        state
     } else if let Some(boss) = &rules.boss {
         let state = mind.state;
         super::boss::think(
@@ -1135,6 +1151,8 @@ pub fn step(
         let climbing = matches!(mind.state, GruntState::Wander | GruntState::Chase);
         match flight.hover.filter(|_| climbing) {
             Some(hover) => climb(enemy, flight, hover, around),
+            // The flying sparker steers its own.
+            None if rules.sparker.is_some() => {}
             None => enemy.velocity.y = 0.0,
         }
         brain::glide(enemy, def, around);
@@ -1218,7 +1236,7 @@ pub fn drop_out(enemy: &mut EnemyMotion, rules: &Grunt, at: Vec3, yaw: f32) -> b
 }
 
 /// Brought into play where it waited, as its class starts (a boss's wave, shown by
-/// `0x34EFD0`). False unless it was waiting.
+/// `0x34EFD0`; a drone in place of one that died). False unless it was waiting.
 pub fn wake(enemy: &mut EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> bool {
     if rules.dropship.is_some() || rules.boss.is_some() {
         return false;
@@ -1231,6 +1249,9 @@ pub fn wake(enemy: &mut EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> bool {
         mind.enter(GruntState::Wander);
         mind.enter_mode(GruntMode::Calm);
         mind.start(rules, enemy, rng);
+        if let Some(drone) = &rules.drone {
+            super::drone::relieve(&mut mind, drone);
+        }
         enemy.state = mind.shared_state();
         enemy.ticks = 0;
     }

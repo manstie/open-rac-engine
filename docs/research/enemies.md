@@ -2028,7 +2028,7 @@ the zaps hit is checked by `tests/sparker.rs`.
 
 ### Not read yet
 
-- Its paths (state 1, 5), its flying (+0x2F4), state 6's +0xBC, and its group's alert.
+- Its paths (state 1, 5), its flying (+0x2F4; class 7020 is its flying kin, below), state 6's +0xBC, and its group's alert.
 - The sparks as it charges, its sounds, and the count of kills on the Crash Site.
 - A trace.
 
@@ -2351,3 +2351,188 @@ to fire, and can come down on jets. The name is ours. `trench_ranger_update` is 
 - Within 32 u of the ground, after 1-30 frames more, its jets light (17), and once they are
   lit it slows by 100 u/s² to 5 u/s (18).
 - Within 0.5 u of the ground it lands (19) and ducks.
+
+## Koros's enemies [code, data, UYA NTSC, 2026-12-28]
+
+- **The image:** `cache/ghidra/ee/uya-koros.ee.bin`, the EE memory of
+  `uyantsc-koros-play.p2s` (level 14), in the Ghidra project `uya-koros`. Addresses are in
+  `re/SCUS-97353/symbols-koros.toml`. `enemy_find_target` is at 0x43E020.
+- **Its enemies**, the classes whose update reaches `enemy_find_target`:
+
+  | Class | Count | Update | What it is |
+  |---|---|---|---|
+  | 5834 (0x16CA) | 97 | 0x35D120 | a legless hovering robot with a gun: the drone, below |
+  | 5785 (0x1699) | 5 | 0x353D78 | health 300, a pair of legs of 20 joints and 22 sequences [not read] |
+  | 5669 (0x1625) | 49 | 0x34D4D8 | the Crash Site's trooper, above |
+  | 6476 (0x194C) | 4 | 0x3ACA68 | the dropship's pilot, above |
+
+- **Two more images** were made with it, for the classes still to read: the Command Center
+  (level 22, `uya-command`: 0x16CA, 0x16E5, 0x1B39 with its update at 0x3CAC60, and two of
+  0x1BA0) and Obani Gemini (level 11, `uya-gemini`: its enemies, below).
+
+## Class 5834 (0x16CA), the drone [code, data, UYA NTSC, 2026-12-28; its paths, drift and fire traced]
+
+97 on Koros and 22 at the Command Center. It floats out along a path, some firing sideways
+as they go, then drifts round where it stopped, firing without a pause; more than half wait
+hidden, and one appears as each of its group dies. The name is ours. Its functions:
+`drone_update` (0x35D120), `drone_pre_update` (0x35E230), `drone_init` (0x35E470),
+`drone_post_update` (0x35E6F0), `drone_line_clear` (0x35E860), `drone_wake_reserve`
+(0x35D048), `drone_alert_group` (0x35E7A8).
+
+### Numbers [data, all 119]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 10 | health |
+| +0x44 | 40 | its shot's damage |
+| +0x2C0, +0x2C8 | −1, or a level area | where it looks, calm and otherwise |
+| +0x2C4, +0x2CC | 32 u (one 48 u) | sight calm, and otherwise |
+| +0x2DC | 0 for 95; up to 512 | frames from seeing its prey to noticing it |
+| +0x2E0 | | set by its group's alert |
+| +0x2E4 | 0–12 u | how far short of its path's end it stops |
+| +0x2E8 | −1, or a path | its way in |
+| +0x2EC | −1; a path for 2 | goes back and forth on it (states 7 and 8) |
+| +0x2F0 | 1 for 38 | fires on its way |
+| +0x2FC | | frames of clear line to its next shot |
+| +0x300, +0x310 | | the point it drifts to, and the middle it drifts round |
+| +0x320 | none | waits on another's death (state 10) |
+| +0x328 | 1 for 55 | starts as a hidden reserve |
+| +0x32C | | the dead one that called it |
+
+Its model: 37 joints, 12 sequences, scale 0.1046, 0.26 to 1.94 u over its origin, a gun
+for one arm and a hand on the other.
+
+- **Its walker:** on its path 0.005 u/frame² (18 u/s²), 0.1 u/frame (6 u/s), turning
+  0.00698 rad/frame² and 0.209 rad/frame (720°/s); drifting 0.00139 (5 u/s²) and 0.025
+  (1.5 u/s), the same turning.
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | state 1. A target, once +0x2DC is out: fighting |
+| 1 alert | state 2. A target: fighting, at once |
+| 2 fighting | without a target: 1 |
+| 3 reacting | the reaction's flight, then back to its fight, or 1 |
+| 4, 5 | waits for a trigger (none placed so) |
+| 7 reserve | state 12, hidden. One of its group dying wakes the first of them, which teleports in where it was placed, fighting |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 1, 2 stand | sequence 0; in 2, one chance in 100 a frame of sequence 1, looking round | |
+| 6 **path** | follows its path. Firing on its way, it slides, facing its prey: sequence 5, and with a clear line 6 (blend 2), a shot on its first frame, then 5 again (blend 2); else it goes the way it faces | +0x2E4 short of the end: 4 |
+| 7, 8 | back and forth on its second path | |
+| 4 **drift** | slides, facing its prey, to a point 2–2.5 u from where it stopped, another within 0.5 u or once blocked for 20 frames. After 60 frames of clear line (counted only while it is clear) sequence 6, blend 3: a shot as it begins | on its shot: 0xB |
+| 0xB | waits for frame 25 of sequence 6, then 4 with 120 frames to wait | never: see below |
+| 12 | hidden | |
+
+- **A clear line** (`drone_line_clear`) is one from its gun to its prey that meets neither
+  the level nor another moby.
+- **Firing without a pause** [verified by trace]: sequence 6 loops every 48 ticks
+  without reaching 0xB's frame 25, so it fires at each loop, whatever stands in the way.
+
+### The shot (class 0xF7A, spawned by 0x348BC8, update 0x348978)
+
+From its gun's point 0, 0.25 u/frame (15 u/s) straight at its prey's place (+0x220), for 240
+frames. It passes its shooter and hurts whatever else it meets, its own kind too, in a small
+explosion.
+
+### Hits and death
+
+- Its model carries one launch, on sequence 8 (kind 0): 7 u/s across, 3 up, rising at 33 and
+  falling at 53 u/s², easing at 6, frames 6–12.
+- With no health it breaks into pieces in an explosion on the same frame, without a flight,
+  and wakes a reserve. At the Command Center, the fifteenth infected one opens something
+  [not read].
+
+### Traced [verified on UYA NTSC, 2026-12-28, uyantsc-koros-drones-1 and -2]
+
+Four drones attacking the hero at (283, 341, 197):
+- On its path: a shot every 50 frames, sequence 6 for 48 and 5 for 2, at up to 6 u/s.
+- Drifting: a shot every 48 frames from its first, at 1.50 u/s, to points 2.0–2.5 u out. It
+  never leaves sequence 6 or reaches state 0xB.
+- Its prey's place (+0x220) is 0.5 u over the hero's (0x1A4C60) in 1,157 of the 1,190 frames
+  with a target.
+- Three went from 10 to −30 health in one frame, from each other's shots, and were gone on
+  that frame.
+
+### Where its points are [data, UYA NTSC, from Koros's core]
+
+As sequence 6 begins, its gun's muzzle (point 0, joint 36) is 1.10 u ahead of its origin, 0.58
+to its right and 1.12 up. Point 1 is on joint 13 [not read].
+
+### In the kit
+
+`rac_demo/src/enemy/drone.rs`, on the grunt's hits and walker. Three drift at the south end
+of the demo's level, with two in reserve. Stand-ins:
+- It sees prey within its sight, not its level areas.
+- It leaves a drift point it hasn't reached in 240 ticks, for the game's 20 frames blocked.
+- Its death is one burst without pieces, and a reserve comes in without the teleport's look.
+
+At the kit hero's 10 health, one of its shots (40) kills him, as it does on a new game's save
+warped there.
+
+### Not read, or not traced
+
+Its second path (states 7 and 8), its group's alert, its pieces, and the shot's look. A
+reserve coming in, a hit's flight and losing its prey are read but not traced.
+
+## Obani Gemini's enemies [code, data, UYA NTSC, 2026-12-28]
+
+- **The image:** `cache/ghidra/ee/uya-gemini.ee.bin`, the EE memory of
+  `uyantsc-gemini-play.p2s` (level 11), in the Ghidra project `uya-gemini`. Addresses are in
+  `re/SCUS-97353/symbols-gemini.toml`. `enemy_find_target` is at 0x42B880.
+- **Its ground is round:** a height is the distance from an asteroid's middle (0x426048),
+  and up is away from it (0x425C88). On a flat level the same code works in z.
+- **Its enemies:** 64 of class 0x1B6C (below), 18 of 0x1BF6 and 4 of 0x1BED [not read], and
+  3 of the Crash Site's heavy (0x1C08).
+
+## Class 7020 (0x1B6C), the flying sparker [code, data, UYA NTSC, 2026-12-28; not traced]
+
+The Crash Site's sparker (class 7132) in the air: the same skeleton, sequences and number of
+triangles, and the same zaps (class 0x1B6F). 64 on Obani Gemini, in groups of up to 8. Its
+functions: update 0x3A1278, pre-update 0x3A2678, set-up 0x3A28A8, post-update 0x3A2B60, death
+0x3A2A68, group alert 0x3A2C28, zap spawn 0x3A3098 and update 0x3A3218.
+
+### Numbers [data, all 64]
+
+Health 1 (pvar +0x30), its zaps' damage 8 (+0x44). Sight 16 u calm (+0x2C4) and 32 u
+otherwise (+0x2CC; 16 for 10 of them), 10 u above or below; no level areas (+0x2C0, +0x2C8)
+and no paths (+0x2F0).
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | stays where it was placed (state 1, sequence 0). A target, once 0–30 frames (+0x2D6) are out: state 6, sequence 3. One of its group hit (+0x2D8): alert, for 480–600 frames |
+| 1 alert | a target: state 6. Its time (+0x2D0) out: calm |
+| 2 fighting | without a target: calm, at once |
+| 3 reacting | no health: dead. Else state 6, or alert for 580–600 frames |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 4 | along its path (none has one) | 6 |
+| 5 | wanders 4–8 u, then 2–6 u, from home while +0xBC is set, slowly | never entered in its update |
+| 6 **approach** | sets +0xBC on its group; goes at its target at 16 u/s² and 3 u/s, easing its height to its target's | within 3 u, facing it within 15° and less than 2 u above or below: 7, sequence 0 |
+| 7 charge | turns to its target, easing its height, sparks growing at its points 3 and 4 | 81 frames in: 8, sequence 4 |
+| 8 strike | sinks to its target's height at 3 u/s, no nearer than 0.2 u to the ground; marks its target's place at frame 4, and at frame 8 zaps from both points as the sparker does | at the sequence's end, clears +0xBC on its group: 9, sequence 3 |
+| 9 back off | toward a point within 0.5 u of home | within 3 u of it, or after 90–130 frames: 6 |
+
+- **Easing its height:** at its speed up and down (+0x2DC), from 0: with its target 1 u or
+  more above or below, 3 u/s² up to 4 u/s; within 1 u, 4 u/s² down to 0.5 u/s. It doesn't
+  sink within 0.1 u of +0x100, its ground's height [inferred].
+- **Death:** an explosion and debris on the same frame.
+- Its points at frame 8 of sequence 4 are where the sparker's are [verified on the disc].
+
+### In the kit
+
+`sparker.rs`'s `Hover`, kind `SparkerFlying`. Three hang at the demo's south end. Its zap has
+the sparker's stand-ins; its death is one burst.
+
+### Not read, or left out
+
+Its group's alert and +0xBC in the kit, its lights (0x3A2550), its sounds, and a trace.

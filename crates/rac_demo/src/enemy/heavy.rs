@@ -211,7 +211,7 @@ pub(super) fn hold(enemy: &mut EnemyMotion, mind: &mut GruntMind) {
 }
 
 /// The next point of its route while it runs in, a point at a time to its end (`0x4320A8`).
-fn route_point(enemy: &mut EnemyMotion) -> Option<Vec3> {
+pub(super) fn route_point(enemy: &mut EnemyMotion) -> Option<Vec3> {
     while let Some(&to) = enemy.patrol.get(enemy.next_point) {
         if flat(to - enemy.position).length() >= 0.5 {
             return Some(to);

@@ -509,6 +509,7 @@ fn in_an_app_his_wave_is_out_of_reach_until_he_calls_it() {
                 0.0,
                 patrol,
                 Some(group),
+                None,
             ))
             .id()
     };

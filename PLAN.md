@@ -80,8 +80,9 @@ plugins for game mash-ups, with a demo app around it.
    its own AI (P1.22), and their models, shots and animations imported from the disc
    (P3.20). Veldin's are done, its allied rangers among them, Florana's thrower, stinger,
    plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper), the Crash
-   Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying) and
-   Marcadia's bruiser (0x16E5); next another level's, class 0x16CA first (RE.11).
+   Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying),
+   Marcadia's bruiser (0x16E5), Koros's drone (0x16CA) and Obani Gemini's flying sparker
+   (0x1B6C); next the Command Center's 0x1B39 (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -558,12 +559,25 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - Done: class 6802 (0x1A92), the trench rangers (`enemies.md`, "Class 6802"): eight
     allies firing over cover, their shots harmless and their health refilled as placed.
     Not read: class 0x19E1, which holds them back. Not traced.
-  - PCSX2 started by `boot.sh` or `replay.sh` opened on the owner's Wayland desktop; both
-    unset `WAYLAND_DISPLAY` now (not run since).
-  - Next step: the most-placed classes not read yet, 0x16CA first (97 on level 14, 22 on
-    22), then 0x1B39 (levels 13, 16, 18, 22, 26) and 0x1B6C (64 on level 11). Each needs a
-    savestate on a level that has it (`tools/pine-probe/warp.sh`), imported into Ghidra as
-    Marcadia's was; check first that its update reaches `enemy_find_target`, as the count
+  - PCSX2 started by `boot.sh` or `replay.sh` opened on the owner's Wayland desktop.
+    Unsetting `WAYLAND_DISPLAY` didn't stop it (Qt then tries `wayland-0`); both set
+    `QT_QPA_PLATFORM=xcb` now, and `boot.sh`'s window was seen on the virtual display.
+  - Koros's enemies (`enemies.md`, "Koros's enemies"; addresses in
+    `re/SCUS-97353/symbols-koros.toml`).
+  - Done: class 5834 (0x16CA), Koros's drone (`enemies.md`, "Class 5834"): in along a path,
+    then drifting and firing without a pause, its shots hurting its own kind too, a hidden
+    one coming in as each dies. Traced: its path, drift and fire. Not read: its pieces, its
+    second path. Read but not traced: the reserves, a hit, losing its prey.
+  - Obani Gemini's enemies (`enemies.md`, "Obani Gemini's enemies"; addresses in
+    `re/SCUS-97353/symbols-gemini.toml`), on round ground: heights there are distances from an
+    asteroid's middle.
+  - Done: class 7020 (0x1B6C), the flying sparker (`enemies.md`, "Class 7020"): the Crash
+    Site's sparker in the air, hanging still until it sees prey, then coming level with it.
+    Not traced.
+  - Next step: class 0x1B39 (66 on levels 13, 16, 18, 22 and 26, health 250, 88 joints and
+    29 sequences; update 0x3CAC60 in the Ghidra project `uya-command`), then 0x1BF6 (18 on
+    level 11; 0x3A81C8 in `uya-gemini`) and 0x1699 (6, health 300; 0x353D78 in `uya-koros`).
+    All three reach `enemy_find_target`. For any other class check that first, as the count
     alone also finds scenery (0x1BAE, breakable cover).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
@@ -1225,6 +1239,30 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done for the bruiser: its paths and way in, places to fight from and leaning out of
     cover, jumping down, walking on walls, its group's alert (its group is any bruiser
     within 20 u, stand-in), the other levels' models, its shots' look, sounds.
+  - Done: class 5834, Koros's drone (`EnemyKind::Drone`, `grunt.drone`, `enemy/drone.rs`):
+    along its route firing sideways, then drifting and firing, its shots hurting whoever they
+    meet (`ShotMotion::anyone`). It bursts as it dies (`EnemyDef::bursts`) and one of its
+    group waiting comes in (`EnemySpawn::calls`). Three and two in reserve stand at the
+    demo's south end, on 40 u of floor added for them: their 32 u of sight reached a course
+    anywhere else. Tests: `rac_demo/tests/drone.rs`; the disc points test checks its muzzle.
+    Seen on Xvfb with them moved near the start for one run: they come out along their
+    routes, drift and fire, and the first hit kills the hero (40 to his 10 health, as in the
+    game). A reserve coming in, and the burst, are tested but weren't in that run.
+  - Problem met: lengthening the demo's one floor made a hero standing in some spots (3 of
+    180 tried, none before) flip between two heights a rounding apart every tick, so state
+    sync resent him each time and a sync test failed. The south floor is its own piece.
+  - Done: class 7020, Obani Gemini's flying sparker (`EnemyKind::SparkerFlying`, the
+    sparker's `Hover`): it hangs where it was placed, comes level with its prey as it flies
+    in, charges 81 ticks, zaps, and backs off for about two seconds. Three hang at the demo's
+    south end, east of the drones. Tests: `rac_demo/tests/sparker.rs`; the disc points test
+    checks its hands. Seen on Xvfb with them moved near the start for one run: they fly in,
+    raise their claws and kill the hero (two zaps of 8 to his 10 health).
+  - Problem met: a flyer resting on the floor stuck there, its body's sweep (`brain::glide`)
+    blocked at some spots by rounding; the flying sparker keeps the game's 0.1 u off the
+    ground. Any other flyer let down to the floor needs the same.
+  - Not done for the flying sparker: its group's alert, its lights, sparks, debris, sounds.
+  - Not done for the drone: level areas (stand-in sights), its second path, its group's
+    alert, its pieces, the look of coming in, its shot's look, sounds.
   - Not built: Marcadia's trench rangers (class 6802), eight allies the kit's `RangerCover`
     comes close to.
   - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
@@ -1499,6 +1537,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     the same from both discs. Seen on Xvfb.
   - Done: class 5861's model and its gun's (0x16E5, 0x194E) from Marcadia's core (level 4).
     Seen on Xvfb: a purple and green biped, its eyes on stalks, its gun in its hand.
+  - Done: class 7020's model (0x1B6C) from Obani Gemini's core (level 11), the sparker's.
+    Seen on Xvfb: a white ball with two clawed arms and a head on a stalk.
+  - Done: class 5834's model (0x16CA) from Koros's core (level 14). Seen on Xvfb: a grey
+    legless robot, three-eyed, its gun red, floating over its shadow.
   - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level
     2, read for its enemies only: `UYA_ENEMY_CLASSES` gives each class's level), the same
     from both discs; the blade in its hand on point 0 (joint 56), hidden while it flies,

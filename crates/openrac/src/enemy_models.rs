@@ -19,9 +19,9 @@ use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
-/// Florana 2, Marcadia 4, the Crash Site 17, the Aquatos sewers 28), and the class whose model it
-/// wears (`docs/research/enemies.md`): the beamer, class 0x18A2, wears 0x1F02's, as
-/// Veldin's variant does (`moby_set_class`).
+/// Florana 2, Marcadia 4, Obani Gemini 11, Koros 14, the Crash Site 17, the Aquatos sewers
+/// 28), and the class whose model it wears (`docs/research/enemies.md`): the beamer, class
+/// 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
 pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Grunt, 1, 0x16BD),
     (EnemyKind::Gunner, 1, 0x16E4),
@@ -43,12 +43,14 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Heavy, 17, 0x1C08),
     (EnemyKind::HeavyRooted, 17, 0x1C08),
     (EnemyKind::Sparker, 17, 0x1BDC),
+    (EnemyKind::SparkerFlying, 11, 0x1B6C),
     (EnemyKind::Trooper, 17, 0x1625),
     (EnemyKind::TrooperFlying, 17, 0x1625),
     (EnemyKind::Boss, 2, 0x16CB),
     (EnemyKind::Ranger, 1, 0x1AE6),
     (EnemyKind::RangerCover, 1, 0x1AE6),
     (EnemyKind::Bruiser, 4, 0x16E5),
+    (EnemyKind::Drone, 14, 0x16CA),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, and whether it
@@ -730,5 +732,25 @@ mod tests {
                 0.05,
             );
         }
+
+        // Obani Gemini's flying sparker: its hands, as the Crash Site's.
+        let gemini = Core::read_uya(&mut disc, 11).expect("Obani Gemini");
+        let sparker = rules(EnemyKind::SparkerFlying).sparker.expect("a sparker");
+        for (hand, on) in sparker.hands.iter().zip([3, 4]) {
+            let at = at_frame(&through(&gemini, &mut assets, 0x1B6C, on, 4), 8.0);
+            let what = format!("the flying sparker's hand {on}");
+            check(&what, at.translation, point(hand), 0.05);
+        }
+
+        // Koros's drone: its muzzle, point 0, as it fires, as sequence 6 begins.
+        let koros = Core::read_uya(&mut disc, 14).expect("Koros");
+        let drone = rules(EnemyKind::Drone).drone.expect("a drone");
+        let at = through(&koros, &mut assets, 0x16CA, 0, 6)[0].1;
+        check(
+            "the drone's muzzle",
+            at.translation,
+            point(&drone.muzzle),
+            0.05,
+        );
     }
 }

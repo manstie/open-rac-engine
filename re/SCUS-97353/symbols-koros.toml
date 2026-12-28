@@ -1,0 +1,151 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in Koros's image.
+# Format: re/README.md. Found 2026-12-28 by static analysis in Ghidra (project `uya-koros`)
+# of `uyantsc-koros-play.p2s` (docs/re-setup.md), for its enemies (PLAN.md RE.11;
+# docs/research/enemies.md, "Koros's enemies").
+
+release = "SCUS-97353"
+image = "Koros (level 14), warped to from Veldin; uyantsc-koros-play.p2s (2026-12-28)"
+notes = """
+Koros's level overlay puts its code, and the shared enemy functions with it, at other
+addresses than the other levels', so these hold only in Koros's image.
+"""
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x0043E020
+kind = "function"
+confidence = "medium"
+note = "This build's copy of Veldin's, matched by its code: every enemy class's update reaches it."
+
+[[symbol]]
+name = "enemy_take_hit"
+address = 0x0043A368
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_react"
+address = 0x0043AA90
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_react_update"
+address = 0x0043BAC8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x0042C738
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_anim_blend"
+address = 0x0042C3F8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_killed"
+address = 0x0042BA50
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_set_params"
+address = 0x00442A60
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_face"
+address = 0x00442928
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "drone_shot_update"
+address = 0x00348978
+kind = "function"
+confidence = "high"
+note = "Update of class 0xF7A, the drone's shot."
+
+[[symbol]]
+name = "drone_shot_spawn"
+address = 0x00348BC8
+kind = "function"
+confidence = "high"
+note = "Spawns it."
+
+[[symbol]]
+name = "class_1699_update"
+address = 0x00353D78
+kind = "function"
+confidence = "medium"
+note = "Update of class 0x1699; not read."
+
+[[symbol]]
+name = "drone_wake_reserve"
+address = 0x0035D048
+kind = "function"
+confidence = "high"
+note = "Wakes the first hidden drone of a dead one's group (+0x328)."
+
+[[symbol]]
+name = "drone_update"
+address = 0x0035D120
+kind = "function"
+confidence = "high"
+note = "Update of class 0x16CA."
+
+[[symbol]]
+name = "drone_pre_update"
+address = 0x0035E230
+kind = "function"
+confidence = "high"
+note = "Each frame before its state: its target, sub-mode and hits."
+
+[[symbol]]
+name = "drone_init"
+address = 0x0035E470
+kind = "function"
+confidence = "high"
+note = "Its set-up, on its first frame."
+
+[[symbol]]
+name = "drone_on_death"
+address = 0x0035E6D0
+kind = "function"
+confidence = "high"
+note = "Wraps moby_killed."
+
+[[symbol]]
+name = "drone_post_update"
+address = 0x0035E6F0
+kind = "function"
+confidence = "medium"
+note = "Each frame after its state."
+
+[[symbol]]
+name = "drone_alert_group"
+address = 0x0035E7A8
+kind = "function"
+confidence = "medium"
+note = "Sets +0x2E0 on its group."
+
+[[symbol]]
+name = "drone_line_clear"
+address = 0x0035E860
+kind = "function"
+confidence = "high"
+note = "Whether nothing stands between its gun and its prey."

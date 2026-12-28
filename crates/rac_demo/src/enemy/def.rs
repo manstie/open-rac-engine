@@ -67,6 +67,8 @@ pub enum EnemyKind {
     /// UYA's class 7132, the Crash Site's sparker: charging its hands and zapping what is
     /// before it ([`super::sparker`]).
     Sparker,
+    /// UYA's class 7020, Obani Gemini's: the sparker flying ([`super::sparker::Hover`]).
+    SparkerFlying,
     /// UYA's class 5669, the Crash Site's trooper: a rifleman holding a place, his top half
     /// aiming by itself ([`super::trooper`]).
     Trooper,
@@ -82,6 +84,9 @@ pub enum EnemyKind {
     /// UYA's class 5861: the gunner's big kin, walking a burst up along the ground before
     /// its volley, and swiping at what comes close ([`super::bruiser`]).
     Bruiser,
+    /// UYA's class 5834, Koros's drone: hovering along its route, then drifting and firing
+    /// shots that hurt whoever they meet ([`super::drone`]).
+    Drone,
 }
 
 /// Every archetype's definition.
@@ -111,12 +116,14 @@ pub struct Bestiary {
     pub heavy: EnemyDef,
     pub heavy_rooted: EnemyDef,
     pub sparker: EnemyDef,
+    pub sparker_flying: EnemyDef,
     pub trooper: EnemyDef,
     pub trooper_flying: EnemyDef,
     pub ranger: EnemyDef,
     pub ranger_cover: EnemyDef,
     pub boss: EnemyDef,
     pub bruiser: EnemyDef,
+    pub drone: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -151,12 +158,14 @@ impl Bestiary {
             EnemyKind::Heavy => &self.heavy,
             EnemyKind::HeavyRooted => &self.heavy_rooted,
             EnemyKind::Sparker => &self.sparker,
+            EnemyKind::SparkerFlying => &self.sparker_flying,
             EnemyKind::Trooper => &self.trooper,
             EnemyKind::TrooperFlying => &self.trooper_flying,
             EnemyKind::Ranger => &self.ranger,
             EnemyKind::RangerCover => &self.ranger_cover,
             EnemyKind::Boss => &self.boss,
             EnemyKind::Bruiser => &self.bruiser,
+            EnemyKind::Drone => &self.drone,
             EnemyKind::Dropper => &self.dropper,
         }
     }
@@ -187,6 +196,9 @@ pub struct EnemyDef {
     pub hurt_ticks: u32,
     /// Ticks it lies dead before it vanishes, then before it comes back at home.
     pub death_ticks: u32,
+    /// It bursts as it vanishes (its class's explosion and pieces [stand-in]).
+    #[serde(default)]
+    pub bursts: bool,
     pub respawn_ticks: u32,
     pub drops: DropTable,
 }

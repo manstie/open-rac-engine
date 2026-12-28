@@ -10,18 +10,22 @@
 //! but at most 2.75 u, hurting the first thing it meets. Then it walks back to its home and
 //! comes again. Losing its prey, it stands alert for about ten seconds, then idles.
 //!
+//! Obani Gemini's class 7020 (0x1B6C, update 0x3A1278 there) is the same creature flying
+//! ([`Hover`]): it hangs where it was placed until it sees prey, eases its height to its
+//! prey's as it comes, charges for twice as long, and backs off only for a while.
+//!
 //! Stand-ins: what it sees is prey within its sight, not its level areas (pvars +0x2C0,
 //! +0x2C8). Its zap is the kit's beam, still for its 20 frames and hurting along its line
 //! through them, pushing only up (the game's hurts on its first frame, pushing along the
-//! line, `0x3A4C60`). Left out: its paths (pvar +0x2F0) and its flying on other levels
-//! (+0x2F4), its call to its group, the sparks as it charges, its explosion, and the count of
-//! kills on the Crash Site.
+//! line, `0x3A4C60`). Left out: its paths (pvar +0x2F0) and class 7132's own flying on
+//! other levels (+0x2F4), its call to its group, the sparks as it charges, its explosion,
+//! and the count of kills on the Crash Site.
 
 use bevy::prelude::*;
 use rac_sim::SimRng;
 use serde::{Deserialize, Serialize};
 
-use super::brain::{self, EnemyMotion, Outcome, Surroundings, flat, yaw_of};
+use super::brain::{self, EnemyMotion, Outcome, Surroundings, TICK, flat, yaw_of};
 use super::def::ShotDef;
 use super::grunt::{self, Grunt, GruntMind, GruntMode, GruntState, Point, Walker};
 use super::heavy::{go, hold};
@@ -62,6 +66,33 @@ pub struct Sparker {
     pub back_within: f32,
     /// Losing its prey, it stands alert this long (state 4, sub-mode 1), then idles.
     pub alert_ticks: (u32, u32),
+    /// It flies (class 7020).
+    #[serde(default)]
+    pub hover: Option<Hover>,
+}
+
+/// Flying, as class 7020 does: calm, it stays where it is; fighting, it eases its height to
+/// its prey's feet, its reach then measured through the air.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Hover {
+    /// Its rise or fall (pvar +0x2DC), u/s: up to the second while its prey is more than
+    /// `near` above or below, gaining `quicken` u/s²; down to the first within it, losing
+    /// `slow`.
+    pub speed: (f32, f32),
+    pub near: f32,
+    pub quicken: f32,
+    pub slow: f32,
+    /// It charges only with its prey less than this above or below it.
+    pub reach_height: f32,
+    /// Striking, it falls to its prey's height at this, u/s.
+    pub strike_fall: f32,
+    /// It falls no nearer the ground than this, flying and striking. Resting on it, its
+    /// body would catch on the floor it slides along.
+    pub clear: f32,
+    pub strike_clear: f32,
+    /// Its way back ends this near its point, or after this long.
+    pub back_near: f32,
+    pub back_ticks: (u32, u32),
 }
 
 /// One tick of what it does, in place of the grunt's notice and states.
@@ -75,14 +106,22 @@ pub(super) fn think(
     outcome: &mut Outcome,
 ) {
     let ended = grunt::sequence_ends(mind, rules) && mind.state_ticks > 0;
+    if sparker.hover.is_some() {
+        enemy.velocity.y = 0.0;
+    }
     let prey = brain::prey(enemy, around);
     let fighting = !matches!(
         mind.state,
         GruntState::Stand | GruntState::Wander | GruntState::React
     );
     if prey.is_none() && fighting {
-        // Sub-mode 2 losing its prey: state 4, sub-mode 1.
-        alert(enemy, mind, sparker, rng);
+        // Sub-mode 2 losing its prey: state 4, sub-mode 1; flying, calm at once.
+        if sparker.hover.is_some() {
+            hold(enemy, mind);
+            idle(mind, rules, rng);
+        } else {
+            alert(enemy, mind, sparker, rng);
+        }
         return;
     }
     // Calm, it waits out its notice (pvar +0x2D6) first; alert, it goes at once.
@@ -103,7 +142,7 @@ pub(super) fn think(
                 if mind.alert == 0 {
                     idle(mind, rules, rng);
                 }
-            } else if ended {
+            } else if ended && sparker.hover.is_none() {
                 wander(enemy, mind, rules, sparker, rng);
             }
         }
@@ -132,9 +171,15 @@ pub(super) fn think(
         GruntState::Chase => {
             let Some(prey) = prey else { return };
             go(enemy, mind, &rules.chase, prey.feet);
-            let way = flat(prey.feet - enemy.position);
-            let off = brain::wrap(yaw_of(way) - enemy.yaw).abs();
-            if way.length() < sparker.reach && off < sparker.face_degrees.to_radians() {
+            let way = prey.feet - enemy.position;
+            let off = brain::wrap(yaw_of(flat(way)) - enemy.yaw).abs();
+            let near = if let Some(hover) = &sparker.hover {
+                level(enemy, mind, hover, prey.feet.y, around);
+                way.length() < sparker.reach && way.y.abs() < hover.reach_height
+            } else {
+                flat(way).length() < sparker.reach
+            };
+            if near && off < sparker.face_degrees.to_radians() {
                 hold(enemy, mind);
                 mind.enter(GruntState::Aim);
                 mind.play(sparker.charge, 10, true);
@@ -144,6 +189,9 @@ pub(super) fn think(
         GruntState::Aim => {
             hold(enemy, mind);
             face(enemy, mind, rules);
+            if let Some(hover) = &sparker.hover {
+                level(enemy, mind, hover, mind.last_seen[1], around);
+            }
             if mind.state_ticks >= sparker.charge_ticks {
                 mind.enter(GruntState::Fire);
                 mind.play(sparker.strike, 10, true);
@@ -152,6 +200,11 @@ pub(super) fn think(
         // State 9.
         GruntState::Fire => {
             hold(enemy, mind);
+            if let Some(hover) = &sparker.hover {
+                let to = above_ground(enemy, mind.last_seen[1], hover.strike_clear, around);
+                let over = (enemy.position.y - to).max(0.0);
+                enemy.velocity.y = -hover.strike_fall.min(over / TICK);
+            }
             match mind.ticks_in_sequence() {
                 Some(tick) if tick == sparker.aim_tick => mind.point = mind.last_seen,
                 Some(tick) if tick == sparker.zap_tick => {
@@ -164,6 +217,9 @@ pub(super) fn think(
             if ended {
                 let back = point_round(enemy.home, (0.0, sparker.back_within), rng);
                 mind.point = back.to_array();
+                if let Some(hover) = &sparker.hover {
+                    mind.wander_left = brain::between(rng, hover.back_ticks);
+                }
                 mind.enter(GruntState::Home);
                 mind.play(rules.sequences.walk, 10, false);
             }
@@ -177,7 +233,14 @@ pub(super) fn think(
                 ..rules.chase
             };
             go(enemy, mind, &walker, back);
-            if flat(back - enemy.position).length() < sparker.back_within {
+            let left = flat(back - enemy.position).length();
+            let done = if let Some(hover) = &sparker.hover {
+                mind.wander_left = mind.wander_left.saturating_sub(1);
+                left < hover.back_near || mind.wander_left == 0
+            } else {
+                left < sparker.back_within
+            };
+            if done {
                 at_prey(mind, rules);
             }
         }
@@ -219,7 +282,41 @@ fn alert(enemy: &mut EnemyMotion, mind: &mut GruntMind, sparker: &Sparker, rng: 
     mind.alert = brain::between(rng, sparker.alert_ticks);
 }
 
-/// As it is set up (`0x3A9E60`): wandering, its notice drawn.
+/// Flying: its height eased to `height` (`0x425DD0` on Obani Gemini), as its speed up and
+/// down allows.
+fn level(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    hover: &Hover,
+    height: f32,
+    around: &Surroundings,
+) {
+    let left = above_ground(enemy, height, hover.clear, around) - enemy.position.y;
+    let mut speed = mind.rise.unwrap_or(0.0);
+    enemy.velocity.y = left.signum() * speed.min(left.abs() / TICK);
+    let (low, high) = hover.speed;
+    if left.abs() < hover.near {
+        if speed > low {
+            speed -= hover.slow * TICK;
+        }
+    } else if speed < high {
+        speed += hover.quicken * TICK;
+    }
+    mind.rise = Some(speed);
+}
+
+/// `height`, or `clear` over the ground below it if that is higher.
+fn above_ground(enemy: &EnemyMotion, height: f32, clear: f32, around: &Surroundings) -> f32 {
+    const LOOK_DOWN: f32 = 10.0;
+    let from = enemy.position + Vec3::Y * 0.5;
+    match around.world.cast_ray(from, Vec3::NEG_Y * LOOK_DOWN) {
+        Some(ground) => height.max(from.y - ground.fraction * LOOK_DOWN + clear),
+        None => height,
+    }
+}
+
+/// As it is set up (`0x3A9E60`): wandering, its notice drawn; flying (`0x3A28A8` on Obani
+/// Gemini), still where it is.
 pub(super) fn start(
     enemy: &EnemyMotion,
     mind: &mut GruntMind,
@@ -227,6 +324,10 @@ pub(super) fn start(
     sparker: &Sparker,
     rng: &mut SimRng,
 ) {
+    if sparker.hover.is_some() {
+        idle(mind, rules, rng);
+        return;
+    }
     wander(enemy, mind, rules, sparker, rng);
     mind.notice = brain::between(rng, rules.notice_ticks);
 }

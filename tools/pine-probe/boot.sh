@@ -68,8 +68,9 @@ fi
   ${PAD2:+--keyboard-pad2}
 cp "$OWNER/memcards/Mcd001.ps2" "$OWNER/memcards/Mcd002.ps2" "$WORK/xdg/PCSX2/memcards/"
 
-# Without WAYLAND_DISPLAY unset, a Wayland session gets the window on its own desktop.
-XDG_CONFIG_HOME="$WORK/xdg" nice -n 10 env -u WAYLAND_DISPLAY "$PCSX2" -- "$ISO" >"$WORK/pcsx2.log" 2>&1 &
+# In a Wayland session Qt opens on the desktop, not $DISPLAY, unless told to use X11;
+# unsetting WAYLAND_DISPLAY alone isn't enough, as it then tries wayland-0.
+XDG_CONFIG_HOME="$WORK/xdg" nice -n 10 env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb "$PCSX2" -- "$ISO" >"$WORK/pcsx2.log" 2>&1 &
 PCSX2_PID=$!
 "$PROBE" status --slot "$SLOT" --wait 60
 echo "running on DISPLAY=$DISPLAY; stop with Ctrl-C or by killing PID $PCSX2_PID"

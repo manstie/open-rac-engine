@@ -2,7 +2,8 @@
 //! driven through the pure step on synthetic ground: calm, it wanders round its home and
 //! idles; seeing prey, it walks up to it, charges, and zaps it from both hands, then backs
 //! off home and comes again; a flinch doesn't stop it, a bigger hit does; losing its prey,
-//! it stands alert, then idles.
+//! it stands alert, then idles. And Obani Gemini's ("Class 7020"), the same flying: it hangs
+//! still, comes level with its prey, charges longer and backs off for a while.
 
 use bevy::prelude::*;
 use rac_demo::Bestiary;
@@ -321,4 +322,134 @@ fn two_runs_from_the_same_seed_are_the_same() {
         (enemy, shots)
     };
     assert_eq!(run(), run());
+}
+
+fn flying() -> (EnemyDef, Grunt) {
+    let def = Bestiary::default().sparker_flying;
+    let Attack::Grunt(rules) = def.attack else {
+        panic!("it follows its class's rules");
+    };
+    assert!(rules.sparker.is_some_and(|sparker| sparker.hover.is_some()));
+    (def, rules)
+}
+
+#[test]
+fn flying_it_hangs_still_until_prey_comes_near() {
+    let (def, rules) = flying();
+    let world = ground();
+    let mut rng = SimRng::new(6, 0);
+    let home = Vec3::new(0.0, 4.0, 0.0);
+    let mut enemy = EnemyMotion::new(home, 0.0, Vec::new());
+    let far = hero_at(Vec3::new(0.0, 0.0, -rules.calm_sight - 2.0));
+    for _ in 0..600 {
+        tick(&mut enemy, &def, &far, &world, &mut rng);
+        assert_eq!(state(&enemy), Some(GruntState::Stand));
+        assert!(enemy.position.distance(home) < 1e-3, "{}", enemy.position);
+    }
+    let near = hero_at(Vec3::new(0.0, 0.0, -10.0));
+    let noticed = until(
+        &mut enemy,
+        &def,
+        &near,
+        &world,
+        &mut rng,
+        GruntState::Chase,
+        60,
+    );
+    assert!(noticed <= rules.notice_ticks.1 + rules.search_every + 1);
+}
+
+#[test]
+fn flying_it_comes_level_charges_longer_and_backs_off_for_a_while() {
+    let (def, rules) = flying();
+    let sparker = rules.sparker.unwrap();
+    let hover = sparker.hover.unwrap();
+    let world = ground();
+    let mut rng = SimRng::new(7, 0);
+    let mut enemy = EnemyMotion::new(Vec3::new(0.0, 5.0, 0.0), 0.0, Vec::new());
+    let heroes = hero_at(Vec3::new(0.0, 0.0, -9.0));
+    let mut run = |wanted, most| {
+        let (mut ticks, mut fastest, mut fall, mut shots) = (0, 0.0f32, 0.0f32, Vec::new());
+        while state(&enemy) != Some(wanted) {
+            shots.extend(tick(&mut enemy, &def, &heroes, &world, &mut rng).shots);
+            fastest = fastest.max(enemy.velocity.with_y(0.0).length());
+            fall = fall.max(-enemy.velocity.y);
+            ticks += 1;
+            assert!(ticks < most, "never {wanted:?}, still {:?}", state(&enemy));
+        }
+        (ticks, fastest, fall, shots, enemy.position)
+    };
+    run(GruntState::Chase, 60);
+    let (_, fastest, fall, _, at) = run(GruntState::Aim, 600);
+    assert!((2.9..3.01).contains(&fastest), "{fastest}");
+    assert!(fall > 2.0 && fall <= hover.speed.1 + 0.06, "{fall}");
+    assert!(at.distance(heroes[0].position) < sparker.reach, "{at}");
+    assert!(at.y < hover.reach_height, "{at}");
+    let (charged, ..) = run(GruntState::Fire, 200);
+    assert_eq!(charged, sparker.charge_ticks + 1);
+    let (_, _, _, zaps, at) = run(GruntState::Home, 200);
+    assert_eq!(zaps.len(), 2);
+    assert!(zaps.iter().all(|zap| zap.hit.damage == 8));
+    assert!((0.05..0.25).contains(&at.y), "{at}");
+    // Home is about 6 u back: it gets within 3 u of it, or runs out of time.
+    let (backed, ..) = run(GruntState::Chase, 200);
+    assert!((30..=130).contains(&backed), "{backed}");
+}
+
+#[test]
+fn flying_it_keeps_coming_once_it_is_down_at_its_preys_height() {
+    let (def, rules) = flying();
+    let world = ground();
+    let mut rng = SimRng::new(9, 0);
+    // Low and far off, so that it is down long before it is there.
+    let mut enemy = EnemyMotion::new(Vec3::new(0.0, 1.5, 0.0), 0.0, Vec::new());
+    let heroes = hero_at(Vec3::new(0.0, 0.0, -15.0));
+    let ticks = until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Fire,
+        600,
+    );
+    // 12 u at 3 u/s, and its charge.
+    let least = 240 + rules.sparker.unwrap().charge_ticks;
+    assert!((least..least + 90).contains(&ticks), "{ticks}");
+    assert!(
+        (0.05..0.3).contains(&enemy.position.y),
+        "{}",
+        enemy.position
+    );
+}
+
+#[test]
+fn flying_it_is_calm_as_soon_as_it_loses_its_prey() {
+    let (def, _) = flying();
+    let world = ground();
+    let mut rng = SimRng::new(8, 0);
+    let mut enemy = EnemyMotion::new(Vec3::new(0.0, 3.0, 0.0), 0.0, Vec::new());
+    let heroes = hero_at(Vec3::new(0.0, 0.0, -10.0));
+    until(
+        &mut enemy,
+        &def,
+        &heroes,
+        &world,
+        &mut rng,
+        GruntState::Chase,
+        60,
+    );
+    for _ in 0..40 {
+        tick(&mut enemy, &def, &heroes, &world, &mut rng);
+    }
+    for _ in 0..20 {
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+    }
+    assert_eq!(state(&enemy), Some(GruntState::Stand));
+    assert_eq!(mode(&enemy), Some(GruntMode::Calm));
+    let at = enemy.position;
+    for _ in 0..300 {
+        tick(&mut enemy, &def, &[], &world, &mut rng);
+    }
+    assert!(enemy.position.distance(at) < 1e-3, "it hangs where it was");
 }

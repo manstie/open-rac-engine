@@ -419,6 +419,7 @@ fn the_heroes_weapons_cant_reach_one() {
             0.0,
             Vec::new(),
             None,
+            None,
         ))
         .remove::<InReach>()
         .id();

@@ -117,6 +117,8 @@ pub struct EnemyMotion {
     /// The group it belongs to, for a dropship to bring in: it starts waiting, hidden, and
     /// waits again each time it comes back.
     pub group: Option<u8>,
+    /// The group one of which, still waiting, comes in when it dies (the drone's).
+    pub calls: Option<u8>,
 }
 
 impl EnemyMotion {
@@ -146,12 +148,19 @@ impl EnemyMotion {
             duck: false,
             grunt: None,
             group: None,
+            calls: None,
         }
     }
 
     /// One of `group`, waiting for a dropship.
     pub fn in_group(mut self, group: Option<u8>) -> Self {
         self.group = group;
+        self
+    }
+
+    /// One of `group` comes in for it when it dies.
+    pub fn calling(mut self, group: Option<u8>) -> Self {
+        self.calls = group;
         self
     }
 
@@ -791,7 +800,9 @@ fn give_up(enemy: &mut EnemyMotion, def: &EnemyDef) {
 
 pub(super) fn respawn(enemy: &mut EnemyMotion) {
     let patrol = std::mem::take(&mut enemy.patrol);
-    *enemy = EnemyMotion::new(enemy.home, enemy.home_yaw, patrol).in_group(enemy.group);
+    *enemy = EnemyMotion::new(enemy.home, enemy.home_yaw, patrol)
+        .in_group(enemy.group)
+        .calling(enemy.calls);
 }
 
 /// The hero it is after, while he lives.

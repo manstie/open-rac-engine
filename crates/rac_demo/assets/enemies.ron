@@ -2107,6 +2107,143 @@
         death_ticks: 30, // it explodes at once (`0x4286F0`) [stand-in]
         respawn_ticks: 900, // the demo's; the game's respawns it at its start if pvar +0x324
         drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
+    ),    sparker_flying: (
+        // Class 0x1B6C (7020), Obani Gemini's: the sparker flying, update 0x3A1278 in its
+        // image, its numbers there (pvars); the rest as the sparker's above.
+        radius: 0.8, // [placeholder: from its model's size]
+        height: 1.6,
+        hitpoints: 1.0, // pvar +0x30, all 64
+        kill_xp: 5, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 48.0, calm_ticks: 0),
+        moves: (walk_speed: 3.0, run_speed: 3.0, accel: 16.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // It looks within 16 u calm and 32 u otherwise, in its level areas (pvars +0x2C0
+            // to +0x2CC) [stand-in: anywhere; all −1 here], 10 u above or below.
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            // Calm, it waits 0–30 frames with prey in sight (pvar +0x2D6).
+            notice_ticks: (0, 30),
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            wander: ( // unused: its own below
+                near: 2.0,
+                far: 6.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 16.0, speed: 5.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 720.0,
+            ),
+            // Its walker (its set-up's walker_set_params, and state 6's): 0.00444 u/frame²,
+            // 0.05 u/frame, turn 0.00698 rad/frame², 0.209 rad/frame; facing within 20°
+            // (+0xA0), arriving 0.5 u.
+            chase: (accel: 16.0, speed: 3.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            // It has no swing.
+            swing: (
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0),
+            taunt_one_in: 0,
+            // Its reaction block (pvar +0x160): state 0xA, sub-mode 3, its hit sequences
+            // (+0x11, +0x12) 0 with no sequences tagged in its model, no launch (+0x1C to
+            // +0x2C stay 0); a flinch gets none (`enemy_react`). Its grades [stand-in: the
+            // dropper's].
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 25.0,
+                fall_gravity: 25.0,
+                drift: 0.0,
+                drift_ease: 1.0,
+            ),
+            // It holds the height it has but for its own easing (`hover` below).
+            flight: Some((hover: None, climb_accel: 0.0, climb_speed: 0.0, origin: 0.0)),
+            sparker: Some((
+                // Unused: flying, it doesn't wander (its state 5 is never entered).
+                // State 3: a point 4–8 u from home at a random bearing, then 2–6 u as it
+                // comes within 0.75 u, for 300–530 frames (pvar +0x2D4).
+                far: (4.0, 8.0),
+                near: (2.0, 6.0),
+                arrive: 0.75,
+                wander_ticks: (300, 530),
+                // Its walker as it wanders: 0.00222 u/frame², 0.0417 u/frame, along its facing
+                // without slowing (`0x430A88`); its turn (`0x4200C8`) 0.00126 rad/frame²,
+                // 0.01745 rad/frame.
+                wander: (accel: 8.0, speed: 2.5, turn_accel_degrees: 260.0, turn_degrees: 60.0, facing_degrees: 180.0, arrive: 0.0),
+                // State 6: within 3 u, facing within 15° (0.2618).
+                reach: 3.0,
+                face_degrees: 15.0,
+                // State 7: sequence 0, 81 frames.
+                charge: 0,
+                charge_ticks: 81,
+                // State 8: sequence 4; its mark at frame 4, its zaps at frame 8.
+                strike: 4,
+                aim_tick: 8,
+                zap_tick: 16,
+                // Its points 3 and 4 at frame 8 of sequence 4 [disc: its model].
+                hands: (
+                    (ahead: 0.88, across: 0.57, height: 1.30),
+                    (ahead: 0.57, across: -0.83, height: 1.39),
+                ),
+                // Half as far again as its mark, at most 2.75 u.
+                stretch: 1.5,
+                most: 2.75,
+                // Class 0x1B6F (update 0x3A4C60): a 0.25 u ball of pvar +0x44 (8) where it
+                // meets something on its first frame, pushing along its line; drawn for 20
+                // frames. The kit's still beam hurts along its line through them, with no
+                // push [stand-in].
+                zap: (speed: 0.0, radius: 0.25, life_ticks: 20, hit: (damage: 8, knockback: 0.0, lift: 0.0)),
+                // State 9: toward a point within 0.5 u of home.
+                back_within: 0.5,
+                // After a hit with no prey, 580–600 frames alert (pvar +0x2D0).
+                alert_ticks: (580, 600),
+                hover: Some((
+                    // Pvar +0x2DC: 0.00833 to 0.0667 u/frame, by 0.000833 u/frame² with its
+                    // prey 1 u or more above or below, less 0.00111 within that.
+                    speed: (0.5, 4.0),
+                    near: 1.0,
+                    quicken: 3.0,
+                    slow: 4.0,
+                    reach_height: 2.0,
+                    strike_fall: 3.0, // 0.05 u/frame
+                    clear: 0.1, // over pvar +0x100, its ground's height [inferred]
+                    strike_clear: 0.2,
+                    back_near: 3.0,
+                    back_ticks: (90, 130),
+                )),
+            )),
+            size: (1.0, 1.0),
+            // 0 still, charging and a hit, 3 flying, 4 striking; the rest unused in its update.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 3,
+                run: 3,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (0, 0),
+                taunt: 0, // unused
+                hit: 0,
+                swing: 0, // unused
+                ticks: [90, 240, 282, 42, 60, 26, 42, 90],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 0, // it explodes at once
+        bursts: true,
+        respawn_ticks: 900,
+        drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
     ),
     trooper: (
         // Class 0x1625 (5669), the Crash Site's trooper, update 0x34FA90, with its top half,
@@ -2931,5 +3068,101 @@
         death_ticks: 93, // sequence 18
         respawn_ticks: 600,
         drops: (bolts: (5, 8), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
+    drone: (
+        // Class 0x16CA (5834), Koros's drone, update 0x35D120 in Koros's image; its numbers
+        // there (pvars and its set-up, 0x35E470). A legless robot floating 0.26 u up, 1.7 u
+        // tall without its antenna.
+        radius: 0.5, // [placeholder: from its model's size]
+        height: 1.7,
+        hitpoints: 10.0, // pvar +0x30
+        kill_xp: 30, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 1.5, run_speed: 6.0, accel: 18.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Pvars +0x2C4 and +0x2CC, in its level areas [stand-in: anywhere], 10 u above or
+            // below.
+            calm_sight: 32.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 0), // pvar +0x2DC, 0 for 95 of the 119
+            give_up_one_in: 1, // at once
+            alerted_ticks: (0, 0), // unused: it stays alert
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 18.0, speed: 6.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 720.0,
+            ),
+            // Its route's: walker_set_params(0.005, 0.1, 0.00698, 0.209), facing within 20°.
+            chase: (accel: 18.0, speed: 6.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.0),
+            swing: ( // unused: it has none
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+                // Its model's own: sequence 8, for either hit; a kill breaks it up at once.
+                hit_launch: Some((across: 7.0, up: 3.0, rise_gravity: 33.0, fall_gravity: 53.0, drift_ease: 6.0)),
+            ),
+            drone: Some((
+                fires_on_way: true, // pvar +0x2F0, 38 of the 119
+                ready: 5,
+                fire: 6,
+                way_blend: 2,
+                fire_blend: 3,
+                ring: (2.0, 2.5),
+                arrived: 0.5,
+                leave_ticks: 240, // [stand-in for 20 frames blocked]
+                // walker_set_params(0.00139, 0.025, 0.00698, 0.209)
+                drift: (accel: 5.0, speed: 1.5, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.0),
+                first_wait: 60,
+                next_wait: 120,
+                muzzle: (ahead: 1.10, across: 0.58, height: 1.12), // point 0 as sequence 6 begins [disc: its model]
+                aim_height: 0.5, // [trace]
+                // Class 0xF7A: 0.25 u/frame, gone at 240 frames, pvar +0x44's damage.
+                shot: (speed: 15.0, radius: 0.15, life_ticks: 240, hit: (damage: 40, knockback: 5.0, lift: 3.0)), // radius, push [placeholder]
+                look_one_in: 100,
+            )),
+            size: (1.0, 1.0),
+            // Class 0x16CA's 12 sequences and their ticks (openrac-tool moby --sequences).
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 5, // on its way with its gun down it plays on what it played
+                run: 5,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (8, 8), // it breaks up at once
+                taunt: 0, // unused
+                hit: 8, // its model's, tagged kind 0
+                swing: 0, // unused
+                ticks: [58, 202, 80, 80, 16, 60, 48, 14, 36, 60, 120, 66],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 0, // it breaks up at once
+        bursts: true,
+        respawn_ticks: 600,
+        drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.2, nanotech: 1), // [placeholder]
     ),
 )

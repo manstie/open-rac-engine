@@ -583,6 +583,7 @@ pub fn spawn_demo(
                 spawn.yaw,
                 spawn.patrol,
                 spawn.group,
+                spawn.calls,
             ),
         ));
         if def.ally {

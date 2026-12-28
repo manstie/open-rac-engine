@@ -371,6 +371,7 @@ fn in_an_app_the_cargo_is_out_of_reach_until_its_dropship_lets_it_out() {
             -FRAC_PI_2,
             vec![Vec3::new(-40.0, 6.0, 0.0), STOP],
             Some(1),
+            None,
         ))
         .id();
     let cargo = app
@@ -382,6 +383,7 @@ fn in_an_app_the_cargo_is_out_of_reach_until_its_dropship_lets_it_out() {
             0.0,
             Vec::new(),
             Some(1),
+            None,
         ))
         .id();
     app.update(); // Starts the clock.
