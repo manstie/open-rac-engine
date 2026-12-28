@@ -74,11 +74,11 @@ pub struct Aimed {
 }
 
 impl Aimed {
-    /// Which way it points on `enemy`.
-    fn way(&self, enemy: &EnemyMotion) -> Vec3 {
+    /// Which way it points on an enemy facing `yaw`.
+    pub(super) fn way(&self, yaw: f32) -> Vec3 {
         let up = self.up_degrees.to_radians();
         // A turn to its right is a lesser yaw.
-        let ahead = facing(enemy.yaw - self.right_degrees.to_radians());
+        let ahead = facing(yaw - self.right_degrees.to_radians());
         ahead * ops::cos(up) + Vec3::Y * ops::sin(up)
     }
 }
@@ -98,22 +98,18 @@ pub struct Swipe {
     pub hand: Point,
 }
 
-impl Bruiser {
-    /// Its swipe's balls `ticks` into it, straight between the places `swipe` gives.
-    fn balls(&self, ticks: u32) -> [Point; 2] {
-        let [first, .., last] = &self.swipe;
-        let to = self.swipe.iter().find(|at| at.ticks >= ticks);
-        let from = self.swipe.iter().rfind(|at| at.ticks <= ticks);
-        let (from, to) = (from.unwrap_or(first), to.unwrap_or(last));
-        let span = to.ticks.saturating_sub(from.ticks).max(1);
-        let share = ticks.saturating_sub(from.ticks).min(span) as f32 / span as f32;
-        let between = |from: &Point, to: &Point| Point {
-            ahead: from.ahead.lerp(to.ahead, share),
-            across: from.across.lerp(to.across, share),
-            height: from.height.lerp(to.height, share),
-        };
-        [between(&from.gun, &to.gun), between(&from.hand, &to.hand)]
-    }
+/// A swipe's balls `ticks` into it, straight between the places `swipe` gives.
+pub(super) fn balls(swipe: &[Swipe], ticks: u32) -> Option<[Point; 2]> {
+    let to = swipe.iter().find(|at| at.ticks >= ticks).or(swipe.last())?;
+    let from = swipe.iter().rfind(|at| at.ticks <= ticks).unwrap_or(to);
+    let span = to.ticks.saturating_sub(from.ticks).max(1);
+    let share = ticks.saturating_sub(from.ticks).min(span) as f32 / span as f32;
+    let between = |from: &Point, to: &Point| Point {
+        ahead: from.ahead.lerp(to.ahead, share),
+        across: from.across.lerp(to.across, share),
+        height: from.height.lerp(to.height, share),
+    };
+    Some([between(&from.gun, &to.gun), between(&from.hand, &to.hand)])
 }
 
 /// The states the bruiser runs its own way; false for the rest, which the grunt's run.
@@ -170,7 +166,7 @@ pub(super) fn act(
                     .iter()
                     .find(|stray| ticks == Some(stray.gun.ticks))
             {
-                let velocity = stray.gun.way(enemy) * bruiser.shot.speed - Vec3::Y * stray.drop;
+                let velocity = stray.gun.way(enemy.yaw) * bruiser.shot.speed - Vec3::Y * stray.drop;
                 let mut def = bruiser.shot;
                 def.hit.damage = bruiser.stray_damage;
                 let from = stray.gun.muzzle.on(enemy, mind.size);
@@ -204,7 +200,7 @@ pub(super) fn act(
             if let Some(ticks) = mind.ticks_in_sequence()
                 && (swing.hit_ticks.0..=swing.hit_ticks.1).contains(&ticks)
             {
-                for ball in bruiser.balls(ticks) {
+                for ball in balls(&bruiser.swipe, ticks).into_iter().flatten() {
                     let ball = ball.on(enemy, mind.size);
                     grunt::strike(enemy, ball, swing.radius, &swing.hit, around, outcome);
                 }
@@ -279,7 +275,7 @@ fn volley_shot(
     if around.world.cast_ray(shoulder, from - shoulder).is_some() {
         return None;
     }
-    let own = gun.way(enemy);
+    let own = gun.way(enemy.yaw);
     let wide = angle_off(enemy.yaw, flat(at - enemy.position)) > bruiser.wide_degrees.to_radians();
     let aimed = if wide {
         own

@@ -87,6 +87,9 @@ pub enum EnemyKind {
     /// UYA's class 5834, Koros's drone: hovering along its route, then drifting and firing
     /// shots that hurt whoever they meet ([`super::drone`]).
     Drone,
+    /// UYA's class 6969: the bruiser's big kin, going from place to place on a jetpack until
+    /// a hit knocks it off, then on foot, firing long bolts ([`super::marauder`]).
+    Marauder,
 }
 
 /// Every archetype's definition.
@@ -124,6 +127,7 @@ pub struct Bestiary {
     pub boss: EnemyDef,
     pub bruiser: EnemyDef,
     pub drone: EnemyDef,
+    pub marauder: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -166,6 +170,7 @@ impl Bestiary {
             EnemyKind::Boss => &self.boss,
             EnemyKind::Bruiser => &self.bruiser,
             EnemyKind::Drone => &self.drone,
+            EnemyKind::Marauder => &self.marauder,
             EnemyKind::Dropper => &self.dropper,
         }
     }

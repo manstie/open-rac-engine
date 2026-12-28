@@ -3165,4 +3165,143 @@
         respawn_ticks: 600,
         drops: (bolts: (2, 4), bolt_value: 5, nanotech_chance: 0.2, nanotech: 1), // [placeholder]
     ),
+    marauder: (
+        // Class 0x1B39 (6969), update 0x3CAC60 in the Command Center's image; its numbers on
+        // Metropolis (level 16), where 16 of its 17 have a jetpack (pvars and its set-up,
+        // 0x3CC7D0).
+        radius: 1.0, // [placeholder: from its model's size]
+        height: 3.2,
+        hitpoints: 36.0, // pvar +0x30
+        kill_xp: 100, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 64.0, calm_ticks: 0),
+        moves: (walk_speed: 3.5, run_speed: 9.0, accel: 18.0, turn_degrees_per_second: 360.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Pvars +0x374 and +0x37C, in its level areas [stand-in: anywhere], 10 u above or
+            // below.
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 0), // pvar +0x3A8, 0 for most
+            give_up_one_in: 1, // at once
+            alerted_ticks: (0, 0), // unused: `alert_ticks`
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.75,
+                ticks: (0, 0),
+                walker: (accel: 28.0, speed: 3.5, turn_accel_degrees: 720.0, turn_degrees: 360.0, facing_degrees: 90.0, arrive: 0.5),
+                body_turn_accel_degrees: 720.0,
+                body_turn_degrees: 360.0,
+            ),
+            // Running (0x3CD8C8), and its turn on foot (its set-up's +0x160: any way within
+            // 90° of its facing).
+            chase: (accel: 18.0, speed: 9.0, turn_accel_degrees: 720.0, turn_degrees: 360.0, facing_degrees: 90.0, arrive: 0.0),
+            // State 0x21: frames 17 to 24 of sequence 13.
+            swing: (
+                range: 0.0, // unused: `close`
+                face_degrees: 0.0,
+                hit_ticks: (35, 47),
+                radius: 1.3,
+                ahead: 0.0, // unused: `swipe`
+                height: 0.0,
+                hit: (damage: 22, knockback: 7.0, lift: 3.0), // pvar +0x45; the push, 1 [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block's thresholds on foot; its model's own launches.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+                hit_launch: Some((across: 11.0, up: 10.0, rise_gravity: 61.0, fall_gravity: 70.0, drift_ease: 0.0)),
+                die_launches: Some((
+                    (across: 28.0, up: 8.0, rise_gravity: 20.0, fall_gravity: 40.0, drift_ease: 49.0),
+                    (across: 28.0, up: 8.0, rise_gravity: 20.0, fall_gravity: 40.0, drift_ease: 49.0),
+                )),
+            ),
+            marauder: Some((
+                jetpack: Some((
+                    off_at: 0.75, // pvar +0x3C4
+                    hover: 24,
+                    bob: 0.3,
+                    bob_degrees: 180.0,
+                    // Pvars +0x3A0 (45, 50 and 55 for most with a way in) and +0x3A4 (15);
+                    // each reaches its speed in a second. It turns at 90°/s² (0x3CD398).
+                    way_in: (accel: 50.0, speed: 50.0, turn_accel_degrees: 90.0, turn_degrees: 360.0, facing_degrees: 180.0, arrive: 0.0),
+                    hop: (accel: 15.0, speed: 15.0, turn_accel_degrees: 90.0, turn_degrees: 360.0, facing_degrees: 180.0, arrive: 0.0),
+                    fire: 26,
+                    fire_blend: 12,
+                    gun: (ticks: 24, muzzle: (ahead: 2.89, across: 0.39, height: 2.36), right_degrees: -0.4, up_degrees: -14.1),
+                    shots: 4,
+                )),
+                places: 3,
+                arrived: 0.5,
+                leave_ticks: 240, // [stand-in: the game's go on]
+                face_degrees: 25.0,
+                close: 3.5,
+                // Its gun's ball is 0.75 u back from its muzzle (point 2), its hand's on
+                // point 3.
+                swipe: (
+                    (ticks: 35, gun: (ahead: -1.63, across: -1.27, height: 3.82), hand: (ahead: -1.89, across: -0.25, height: 2.65)),
+                    (ticks: 38, gun: (ahead: -2.21, across: -0.73, height: 3.88), hand: (ahead: -2.11, across: 0.31, height: 2.63)),
+                    (ticks: 39, gun: (ahead: -2.55, across: 1.91, height: 3.70), hand: (ahead: -1.53, across: 1.96, height: 2.35)),
+                    (ticks: 40, gun: (ahead: -0.39, across: 3.75, height: 2.90), hand: (ahead: 0.14, across: 2.48, height: 1.83)),
+                    (ticks: 41, gun: (ahead: 2.65, across: 2.84, height: 1.94), hand: (ahead: 1.67, across: 1.39, height: 1.44)),
+                    (ticks: 42, gun: (ahead: 3.70, across: 0.00, height: 0.76), hand: (ahead: 1.88, across: -0.38, height: 1.01)),
+                    (ticks: 44, gun: (ahead: 3.39, across: -1.63, height: 0.77), hand: (ahead: 1.63, across: -1.05, height: 1.00)),
+                    (ticks: 47, gun: (ahead: 2.14, across: -3.15, height: 1.24), hand: (ahead: 1.23, across: -1.57, height: 1.17)),
+                ),
+                raise: 9,
+                raise_from: 22, // its fourth keyframe
+                raise_blend: 16,
+                charge: 10,
+                charge_ticks: (35, 42),
+                fire: 11,
+                fire_from: 58,
+                gun: (ticks: 59, muzzle: (ahead: 4.07, across: 0.39, height: 2.53), right_degrees: -2.2, up_degrees: -12.4),
+                shots: 3,
+                lower: 12,
+                lower_ticks: 66,
+                twist_degrees: (60.0, 5.0),
+                twist_spring: (0.03, 0.3),
+                aim_height: 0.5, // [stand-in: the drone's, traced]
+                spread_degrees: 30.0,
+                // Class 0x1BF4 (0x3D5620): 0.75 u a frame for 80 frames, pvar +0x44's damage;
+                // its line's width and push [placeholder].
+                shot: (speed: 45.0, radius: 0.2, life_ticks: 80, hit: (damage: 22, knockback: 5.0, lift: 3.0)),
+                tail_ticks: 10,
+                tail_gap: 2.5,
+                alert_ticks: (300, 374),
+                look_ticks: (1200, 1499),
+                alert_look_ticks: (100, 124),
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1B39's 29 sequences and their ticks: 6 to 8 its cover, 4, 14, 16, 18 to
+            // 23, 25, 27 and 28 unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 2,
+                run: 3,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (17, 17),
+                taunt: 0, // unused
+                hit: 15, // its model's, tagged kind 0
+                swing: 13,
+                ticks: [60, 234, 62, 40, 80, 60, 16, 28, 16, 32, 60, 60, 90, 90, 60, 60, 90, 60, 60, 182, 30, 30, 30, 60, 60, 30, 60, 50, 62],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 63, // sequence 17
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (8, 12), bolt_value: 5, nanotech_chance: 0.5, nanotech: 1), // [placeholder]
+    ),
 )

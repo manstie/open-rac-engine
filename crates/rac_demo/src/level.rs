@@ -1212,6 +1212,21 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
         drone("drone 3", at(-7.0, -155.0), at(-9.0, -146.0), false),
         drone("drone reserve 1", at(4.0, -157.0), at(4.0, -149.0), true),
         drone("drone reserve 2", at(-4.0, -157.0), at(-4.0, -149.0), true),
+        // West of the drones' ground, a marauder hovering over the south edge: seeing a hero it
+        // flies in, then goes between the last three of its patrol's points, its places to
+        // fire from, until its jetpack is shot off and it runs between them.
+        spawn(
+            "marauder",
+            EnemyKind::Marauder,
+            Vec3::new(-55.0, 4.0, -155.0),
+            180.0,
+            vec![
+                Vec3::new(-55.0, 3.0, -150.0),
+                Vec3::new(-61.0, 1.0, -142.0),
+                Vec3::new(-49.0, 1.0, -142.0),
+                Vec3::new(-55.0, 1.0, -148.0),
+            ],
+        ),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.

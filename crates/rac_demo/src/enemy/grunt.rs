@@ -28,6 +28,7 @@ use super::brain::{
     between, facing, flat, wrap, yaw_of,
 };
 use super::def::{EnemyDef, HeroHit, ShotDef};
+use super::marauder::MarauderMind;
 use super::shot::ShotMotion;
 
 /// The grunt's numbers, or its kin's. Speeds are the game's per frame × 60, accelerations
@@ -138,6 +139,10 @@ pub struct Grunt {
     /// states ([`super::drone`]).
     #[serde(default)]
     pub drone: Option<super::drone::Drone>,
+    /// The marauder: on its jetpack and on foot, what it does is the marauder's, not the
+    /// grunt's states ([`super::marauder`]).
+    #[serde(default)]
+    pub marauder: Option<super::marauder::Marauder>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -266,7 +271,12 @@ pub struct Point {
 impl Point {
     /// Where it is on `enemy`, its model scaled by `size`.
     pub(super) fn on(&self, enemy: &EnemyMotion, size: f32) -> Vec3 {
-        let ahead = enemy.facing();
+        self.turned(enemy, size, enemy.yaw)
+    }
+
+    /// The same with its body turned to `yaw` from the waist.
+    pub(super) fn turned(&self, enemy: &EnemyMotion, size: f32, yaw: f32) -> Vec3 {
+        let ahead = facing(yaw);
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         enemy.position + (ahead * self.ahead + right * self.across + Vec3::Y * self.height) * size
     }
@@ -683,6 +693,9 @@ pub struct GruntMind {
     /// The boss's stage, and what it has taken.
     #[serde(default)]
     pub boss: Option<super::boss::BossMind>,
+    /// The marauder's jetpack, places and turn from the waist.
+    #[serde(default)]
+    pub marauder: Option<MarauderMind>,
 }
 
 fn full() -> f32 {
@@ -733,6 +746,7 @@ impl GruntMind {
             rise: None,
             ring: None,
             boss: rules.boss.map(|_| Default::default()),
+            marauder: rules.marauder.as_ref().map(MarauderMind::new),
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship, its cargo and a boss's waves start out of play.
@@ -770,6 +784,8 @@ impl GruntMind {
             super::trooper::start(enemy, mind, rules, rng);
         } else if let Some(ranger) = &rules.ranger {
             super::ranger::start(enemy, mind, rules, ranger, rng);
+        } else if let Some(marauder) = &rules.marauder {
+            super::marauder::start(mind, rules, marauder, rng);
         }
     }
 
@@ -872,6 +888,16 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     };
     if let Some(boss) = &mut mind.boss {
         boss.taken += damage;
+    }
+    // No hit moves a marauder on its jetpack but the one that knocks it off, straight back.
+    if let (Some(rules_of), Some(own)) = (&rules.marauder, &mut mind.marauder)
+        && own.flies
+    {
+        if own.knocked_off(rules_of, damage, most) {
+            mind.push = [0.0; 3];
+            react(enemy, rules, 3);
+        }
+        return;
     }
     // A lesser hit doesn't cut into a reaction still in the air (`enemy_take_hit`).
     if mind.mode == GruntMode::Reacting && mind.flying && grade <= mind.grade {
@@ -1106,6 +1132,10 @@ pub fn step(
         let state = mind.state;
         super::drone::think(enemy, &mut mind, rules, drone, around, rng, &mut outcome);
         state
+    } else if let Some(marauder) = &rules.marauder {
+        let state = mind.state;
+        super::marauder::think(enemy, &mut mind, rules, marauder, around, rng, &mut outcome);
+        state
     } else if let Some(boss) = &rules.boss {
         let state = mind.state;
         super::boss::think(
@@ -1162,6 +1192,7 @@ pub fn step(
     } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
     } else if rules.trooper.is_some_and(|trooper| trooper.jet.is_some())
+        || mind.marauder.is_some_and(|own| own.flies)
         || matches!(
             mind.state,
             GruntState::Leap | GruntState::Perch | GruntState::Drop

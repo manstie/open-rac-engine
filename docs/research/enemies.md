@@ -2536,3 +2536,151 @@ the sparker's stand-ins; its death is one burst.
 ### Not read, or left out
 
 Its group's alert and +0xBC in the kit, its lights (0x3A2550), its sounds, and a trace.
+
+## The Command Center's enemies [code, data, UYA NTSC, 2026-12-28]
+
+- **The image:** `cache/ghidra/ee/uya-command.ee.bin`, the EE memory of
+  `uyantsc-command-play.p2s` (level 22), in the Ghidra project `uya-command`. Addresses are in
+  `re/SCUS-97353/symbols-command.toml`. `enemy_find_target` is at 0x459288.
+- **Its enemies:** Koros's drone (0x16CA), the bruiser (0x16E5), 12 of class 0x1B39 (below)
+  and 2 of 0x1BA0 [not read].
+
+## Class 6969 (0x1B39), the marauder [code, data, UYA NTSC, 2026-12-28; not traced]
+
+The bruiser's big four-eyed kin with a gun for its right arm: 66 on levels 13, 16, 18, 22 and
+26. It goes from one to another of a few places near it, firing long bolts from each. A third
+of them fly on a jetpack until a hit knocks it off, and fight on on foot. The name is ours.
+
+### Numbers [data, all 66]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 38 on level 13, 36 on 16, 70 on 18 and 26, 250 on 22 | health |
+| +0x44, +0x45 | 22, 22, 45, 110 | its bolt's damage, and its swipe's |
+| +0x370, +0x378 | −1, or a level area | where it looks, calm and otherwise |
+| +0x374, +0x37C | 16 u, 32 u | sight calm, and otherwise, within 10 u of its height |
+| +0x380 | −1, or a path (19 have one) | its way in |
+| +0x384 | −1, or a path (10) | its patrol |
+| +0x388 | −1 | a path for sub-mode 2 (none is placed so) |
+| +0x38C | −1; 1 has some | cover to duck behind (states 0x17 to 0x1B) |
+| +0x390, +0x394 | −1, or a level area | its places in the air, and on foot: the area's cuboids, 1 to 4 of them 3 to 8 u apart, mostly the same for both |
+| +0x398, +0x39C | −1, or a group or moby | it waits for these to be gone |
+| +0x3A0 | 10 to 60 (55 for 2, 50 for 2, 10 for 52) | its speed along its way in, u/s |
+| +0x3A4 | 10 for 57, 15 for 7, 20 for 2 | its speed from place to place in the air, u/s |
+| +0x3A8 | 0 for most; 25, 30, 110, 200 | frames from seeing its prey to noticing it |
+| +0x3AB | 1 for 23 | it flies on its jetpack |
+| +0x3AC | 1 for 8 | mirrored |
+| +0x3AE | 1 for 3 | noticing its prey it drops from where it is (state 0x10), a ball of 1.5 u doing 1 under it, and lands (0x11, sequence 25) |
+| +0x3C4 | 0.75 on level 16, 0.9 on others, 0.8 for 2 | its jetpack comes off with its health at this share of its most |
+
+- **Other models:** on level 22 it wears class 0x1F07's; after the first game 0x1BA3's.
+- **Its jetpack**, class 0x1C8E at 1.25 times its size, is held on its point 4.
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 **on its jetpack** | states 1 to 0xF. No hit moves it (its thresholds are twice its health), until its health is down to +0x3C4 of its most: the jetpack flies off (class 0x1EA5) and it is thrown straight back (a grade 3 hit, state 0x10), and is on foot from then on |
+| 1 **on foot** | states 4 to 6 and 0x13 to 0x22. A hit throws it at 0.2 of its most health, and alerts its group |
+| 2 | along the path +0x388, once hurt |
+
+### States on its jetpack
+
+| State | Does | Ends |
+|---|---|---|
+| 1 hover | sequence 24, bobbing 0.3 u, a sine at 180°/s | a target, once +0x3A8 is out: 8, or without a way in, its next place |
+| 2, 3 | along its patrol, and back along its way in, at 10 u/s | as 1 |
+| 8 **way in** | along its path at +0x3A0, gathering that speed in a second, facing its target | at its end: its next place. No target: 9 |
+| 10 **to its next place** | the same at +0x3A4 | within 0.5 u: 0xD, sequence 26 over 12 frames. No target: 9 |
+| 0xD **fire** | still, turning to its target: a bolt at frame 57 of each round of sequence 26 (frames 45 to 73, 60 ticks) | after four rounds: 0xF, sequence 24 over 16 frames |
+| 0xF | hovers through sequence 24 | at its end: its next place, or 9 |
+| 9 lost it | hovers for 300 to 374 frames | a target: as 1. Else calm |
+| 0xB, 0xC, 0xE | charging, as on foot | never entered |
+
+- **Its walker** turns at 90°/s² up to 360°/s, and slides whichever way it faces.
+- **Without places** it fires from where it is, again and again.
+
+### States on foot
+
+| State | Does | Ends |
+|---|---|---|
+| 4 stand | sequence 0; every 1,200 to 1,499 frames sequence 1, looking round | a target, once +0x3A8 is out: 0x13, or without a way in, its next place |
+| 5, 6 | walks its patrol, or back along its way in: sequence 2, 3.5 u/s, 28 u/s² | the same |
+| 0x13 way in | runs its path: sequence 3, 9 u/s, 18 u/s² | at its end: its next place |
+| 0x15 **to its next place** | the same | there: its attack, if it faces its target within 25°, else 0x16. No target: 0x14 |
+| 0x16 **turn** | turns where it is (360°/s, 720°/s²), sequence 2 | within 12.5°: its attack |
+| 0x1C raise | sequence 9 from its fourth key, over 16 frames | at its end: 0x1D |
+| 0x1D charge | sequence 10 for 35 to 42 frames | 0x1E |
+| 0x1E **fire** | sequence 11 from its last key: a bolt at the end of each round, three of them, the first at once | at the end of the fourth: 0x1F |
+| 0x1F lower | sequence 12 | at frame 33: its next place, or 0x14 |
+| 0x21 **swipe** | sequence 13, in place of its gun, with its target within 3.5 u: through frames 17 to 24, balls of 1.3 u at its gun and its hand (point 3), push 1 | at its end: its next place, or 0x14 |
+| 0x14 lost it | looks round (sequence 1), then stands 100 to 124 frames, and again | after 300 to 374 frames: 4 |
+| 0x17 to 0x1B | runs to cover, ducks (sequences 6, 7, 8) for 60 to 74 frames, comes up and attacks | |
+| 0x22 hit | its flight; dead at its end with no health | its next place |
+
+- **Its next place** (`marauder_pick_place`): of its places but the last, the one with the
+  most d² to its target less half its d² to itself: far from its prey, near itself.
+- **From the waist:** through 0x1C to 0x1F it stands still and its body turns to its target,
+  up to 60° to its gun's side and 5° to the other, by a spring (0.03 and 0.3 a frame).
+
+### The bolt (class 0x1BF4)
+
+From its gun's point 2 toward its target's place (+0x130), but no more than 30° off the way
+the gun points, across or up and down. It is a line, not a ball: its head goes 0.75 u a frame
+(45 u/s) and its tail stays at the gun for 10 frames, then follows as fast. It hurts what the
+line meets, and its head stops at the level; its tail then comes up to 2.5 u from it, and it
+lies there until its 80 frames are out, still hurting, thinning over the last 16. On level 16
+it doesn't fire with the level between its gun and 1 u behind that.
+
+### Hits and death
+
+Its model carries its own launches. Without one for grade 3, losing its jetpack plays 15.
+
+| Sequence | Kind | Across, up | Rise, fall | Ease | Frames |
+|---|---|---|---|---|---|
+| 15 | 0 | 11, 10 | 61, 70 | 0 | 6–10 |
+| 17 | 3 | 28, 8 | 20, 40 | 49 | 9–18 |
+
+Dead, it is gone at its flight's end. At the Command Center the fifteenth infected one opens
+something, as the drone's [not read].
+
+### Where its points are [data, UYA NTSC, from Metropolis's core]
+
+Ahead of its origin, to its right and up, in units:
+
+| When | Point 2, its gun's muzzle | The gun points | Point 3, its hand |
+|---|---|---|---|
+| sequence 26, frame 57 (tick 24): firing in the air | 2.89, 0.39, 2.36 | ahead, 14° down | 0.59, 0.58, 2.14 |
+| sequence 11, tick 59: firing on foot | 4.07, 0.39, 2.53 | 2° to its left, 12° down | 1.77, 0.42, 2.16 |
+| sequence 13, frame 17.5: its swipe begins | −1.70, −1.94, 4.15 | behind it, 26° up | −1.89, −0.25, 2.65 |
+| frame 20 | −0.76, 4.37, 3.08 | to its right | 0.14, 2.48, 1.83 |
+| frame 21 | 4.25, 0.34, 0.37 | 32° to its right, 31° down | 1.88, −0.38, 1.01 |
+| frame 23.5: its last ball | 2.63, −3.62, 0.93 | 44° to its left, 25° down | 1.23, −1.57, 1.17 |
+
+- Its swipe comes round from behind over its right side in three ticks (frames 19 to 20.5)
+  and on past its front to its left. The ball at its gun is 0.75 u back along the gun from
+  the muzzle.
+- Sequence 9's fourth key is 22 ticks in, 10 before its end, and sequence 11's last 58, two
+  before its end.
+- Point 0 is its waist, point 4 where its jetpack is held.
+
+### In the kit
+
+`rac_demo/src/enemy/marauder.rs`, on the grunt's hits and walker, with Metropolis's numbers.
+One hovers at the south edge of the demo's level, with one point to come in by and three
+places. Stand-ins:
+- It sees prey within its sight, not its level areas.
+- Its places are its patrol's last points, the same in the air and on foot.
+- It leaves a place it hasn't reached in 240 ticks.
+- Its bolts are drawn as the kit's beams.
+- Its jetpack vanishes from its back as it comes off, in place of flying away.
+
+Left out: its cover, its patrol while calm, the ones that drop in or teleport, what some wait
+for, its group's alert, the mirrored ones, the check before firing on level 16, and its
+jetpack's flames.
+
+### Not read, or not traced
+
+Sub-mode 2, states 0x23 to 0x26 (coming in by a teleport, hidden), its jetpack's flight
+(0x1EA5) and flames, its lean as it flies (up to 20°), and its other joint layers (points 5 to
+8, its antennae). Nothing here is traced.

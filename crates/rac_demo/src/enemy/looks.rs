@@ -54,6 +54,12 @@ pub(crate) struct BladeInHand {
     owner: Entity,
 }
 
+/// A marauder's jetpack on its back, hidden once it is knocked off.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct JetpackLook {
+    owner: Entity,
+}
+
 /// A beam's cylinder, a child of its [`EnemyShot`].
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct BeamLook;
@@ -211,8 +217,11 @@ pub struct EnemyModel {
     /// brain apart from its legs (the Crash Site's trooper's, class 0x1610).
     pub top: Option<(usize, Box<EnemyModel>)>,
     /// What it throws, drawn in flight (Florana's thrower's blade, class 0x175C); it
-    /// holds it as one of `held` too, marked `thrown`.
+    /// holds it as one of `held` too, [`HeldUntil::Thrown`].
     pub thrown: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    /// The joint its brain turns it from at the waist (the marauder's, the joint layer on its
+    /// class's point 0).
+    pub waist: Option<usize>,
 }
 
 /// Another class's model held on one of its joints, in the joint's axes, as the gunner's
@@ -221,8 +230,18 @@ pub struct EnemyModel {
 pub struct HeldModel {
     pub joint: usize,
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
-    /// It is what the enemy throws, gone from its hand while it flies.
-    pub thrown: bool,
+    pub until: HeldUntil,
+}
+
+/// When what an enemy holds is gone from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldUntil {
+    /// It never lets go of it.
+    Kept,
+    /// While it flies: it is what the enemy throws.
+    Thrown,
+    /// Once it is knocked off: the marauder's jetpack.
+    KnockedOff,
 }
 
 /// Another kind's model riding on one of its joints, looping one sequence, as Veldin's
@@ -246,6 +265,8 @@ pub(crate) struct EnemyRig {
     moby: Arc<MobySkeleton>,
     origin: Entity,
     joints: Vec<Entity>,
+    /// The joint its brain turns it from at the waist, if it does.
+    waist: Option<usize>,
     player: SequencePlayer,
     /// The brain's count of sequences started when this last followed it.
     plays: Option<u32>,
@@ -316,10 +337,18 @@ fn spawn_model(
                     ChildOf(joint),
                 ))
                 .id();
-            if held.thrown {
-                commands
-                    .entity(part)
-                    .insert((BladeInHand { owner }, Visibility::default()));
+            match held.until {
+                HeldUntil::Kept => {}
+                HeldUntil::Thrown => {
+                    commands
+                        .entity(part)
+                        .insert((BladeInHand { owner }, Visibility::default()));
+                }
+                HeldUntil::KnockedOff => {
+                    commands
+                        .entity(part)
+                        .insert((JetpackLook { owner }, Visibility::default()));
+                }
             }
         }
     }
@@ -395,6 +424,7 @@ pub(crate) fn dress(
                         moby: top.moby.clone(),
                         origin: top_origin,
                         joints,
+                        waist: None,
                         player: SequencePlayer::new(0),
                         plays: None,
                     },
@@ -404,6 +434,7 @@ pub(crate) fn dress(
                 moby: model.moby.clone(),
                 origin,
                 joints,
+                waist: model.waist,
                 player: SequencePlayer::new(0),
                 plays: None,
             });
@@ -434,6 +465,7 @@ pub(crate) fn dress(
             | EnemyKind::Gunner
             | EnemyKind::Bruiser
             | EnemyKind::Drone
+            | EnemyKind::Marauder
             | EnemyKind::Heavy
             | EnemyKind::Trooper
             | EnemyKind::TrooperFlying
@@ -528,6 +560,25 @@ pub(crate) fn place_blades(
             Visibility::Hidden
         } else {
             Visibility::Inherited
+        });
+    }
+}
+
+/// Hides each marauder's jetpack once it is off, until it comes back with it.
+pub(crate) fn wear_jetpacks(
+    enemies: Query<&EnemyBody>,
+    mut worn: Query<(&JetpackLook, &mut Visibility)>,
+) {
+    for (look, mut visibility) in &mut worn {
+        let on = enemies.get(look.owner).ok().is_some_and(|body| {
+            let mind = body.0.grunt.as_ref();
+            // Before its first tick it is as it starts.
+            mind.is_none_or(|mind| mind.marauder.is_some_and(|own| own.flies))
+        });
+        visibility.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
         });
     }
 }
@@ -706,6 +757,20 @@ pub(crate) fn play_enemy_rigs(
             if let Ok(mut transform) = joints.get_mut(entity) {
                 *transform = rig.moby.local(pose.as_ref(), joint);
             }
+        }
+        let twist = body.0.grunt.as_ref().and_then(|mind| mind.marauder);
+        if let (Some(waist), Some(own)) = (rig.waist, twist)
+            && own.twist != 0.0
+            && let Some(&entity) = rig.joints.get(waist)
+            && let Ok(mut transform) = joints.get_mut(entity)
+        {
+            // About the model's upright through the joint, in its parent's axes.
+            let parent = rig.moby.parents.get(waist).copied().flatten();
+            let within = parent.map_or(Quat::IDENTITY, |parent| {
+                place(&rig.moby, pose.as_ref(), parent).rotation
+            });
+            let turn = Quat::from_rotation_y(own.twist);
+            transform.rotation = within.inverse() * turn * within * transform.rotation;
         }
         if let (Some(mut top), Some(mind)) = (top, body.0.grunt.as_ref().and_then(|m| m.top)) {
             let on = place(&rig.moby, pose.as_ref(), top.on);

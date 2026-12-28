@@ -5,7 +5,8 @@
 //!
 //! A beam (class 6306's, `beamer_beam_update`) is a shot held at the hand it left: its tip
 //! moves on and lies where it meets the world, and it hurts what the line from the hand to
-//! the tip crosses, each once, until its time is out.
+//! the tip crosses, each once, until its time is out. A bolt (class 0x1BF4's, the marauder's)
+//! is a beam that lets go of its hand: its tail follows its tip ([`Tail`]).
 
 use bevy::prelude::*;
 use rac_hero::CollisionWorld;
@@ -32,9 +33,20 @@ pub struct ShotMotion {
     pub anyone: Option<Entity>,
     /// A beam's hand, where its line starts; `position` is its tip.
     pub anchor: Option<Vec3>,
+    /// How a bolt's `anchor` follows its tip; a beam's stays at the hand.
+    pub tail: Option<Tail>,
     /// The heroes (by player bit) and the foe a beam has hurt.
     pub struck: u32,
     pub struck_foe: bool,
+}
+
+/// A bolt's tail: it stays where it left for `wait` ticks, then moves at `velocity` until it
+/// is `gap` from the tip.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tail {
+    pub wait: u32,
+    pub velocity: Vec3,
+    pub gap: f32,
 }
 
 impl ShotMotion {
@@ -49,6 +61,7 @@ impl ShotMotion {
             turned: None,
             anyone: None,
             anchor: None,
+            tail: None,
             struck: 0,
             struck_foe: false,
         }
@@ -59,6 +72,19 @@ impl ShotMotion {
         Self {
             anchor: Some(hand),
             ..Self::new(hand, velocity, def)
+        }
+    }
+
+    /// A bolt from `from` at `velocity`, its tail leaving `wait` ticks after its tip and
+    /// coming no nearer to it than `gap`.
+    pub fn bolt(from: Vec3, velocity: Vec3, def: &ShotDef, wait: u32, gap: f32) -> Self {
+        Self {
+            tail: Some(Tail {
+                wait,
+                velocity,
+                gap,
+            }),
+            ..Self::beam(from, velocity, def)
         }
     }
 
@@ -172,7 +198,18 @@ pub fn step_beam(
             beam.position += motion;
         }
     }
-    let push = flat(knockback(beam.velocity, &beam.hit));
+    // A bolt lying where it stopped still pushes the way it flew.
+    let way = beam.tail.map_or(beam.velocity, |tail| tail.velocity);
+    if let (Some(hand), Some(tail)) = (&mut beam.anchor, &mut beam.tail) {
+        if tail.wait > 0 {
+            tail.wait -= 1;
+        } else {
+            let left = hand.distance(beam.position) - tail.gap;
+            let step = tail.velocity * TICK;
+            *hand += step.clamp_length_max(left.max(0.0));
+        }
+    }
+    let push = flat(knockback(way, &beam.hit));
     if let Some(caster) = beam.turned {
         if !beam.struck_foe
             && let Some(enemy) = enemies.iter().find(|enemy| {
@@ -200,7 +237,7 @@ pub fn step_beam(
             step.hits.push(HeroStrike {
                 player: hero.player,
                 damage: beam.hit.damage,
-                knockback: knockback(beam.velocity, &beam.hit),
+                knockback: knockback(way, &beam.hit),
             });
         }
     }
@@ -396,6 +433,60 @@ mod tests {
         assert!(beam.position.y.abs() < 0.1, "{}", beam.position);
         assert!((beam.position.z - -6.0).abs() < 0.2, "{}", beam.position);
         assert_eq!(beam.velocity, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_bolt_lets_go_of_its_gun_and_lies_where_it_stops() {
+        let wall = BodyPlacement::fixed(
+            Collider::Cuboid {
+                half_extents: Vec3::new(5.0, 5.0, 0.5),
+            },
+            Vec3::new(0.0, 1.0, -20.5),
+            Quat::IDENTITY,
+        );
+        let world = ParryWorld::new(&[wall]);
+        let mut def = shot(Vec3::ZERO).hit_def();
+        def.life_ticks = 80;
+        let from = Vec3::new(0.0, 1.0, 0.0);
+        let mut bolt = ShotMotion::bolt(from, Vec3::NEG_Z * 45.0, &def, 10, 2.5);
+        let mut tick = |heroes: &[HeroView]| {
+            let step = step_beam(&mut bolt, heroes, &SHAPE, &[], &world, None);
+            let tail = bolt.anchor.expect("its tail");
+            (step, tail, bolt.position)
+        };
+        for _ in 0..10 {
+            let (_, tail, _) = tick(&[]);
+            assert_eq!(tail, from, "its tail is still at the gun");
+        }
+        let (_, tail, tip) = tick(&[]);
+        assert!((tip.z - -8.25).abs() < 1e-3, "{tip}");
+        assert!((tail.z - -0.75).abs() < 1e-3, "{tail}");
+        for _ in 11..60 {
+            tick(&[]);
+        }
+        // Its tip at the wall and its tail 2.5 u behind, it hurts a hero who walks into it,
+        // once, pushing him the way it flew.
+        let hero = HeroView {
+            player: 0,
+            position: Vec3::new(0.0, 0.0, -18.5),
+            alive: true,
+            ..default()
+        };
+        let mut hits = Vec::new();
+        let mut over = None;
+        for t in 61..=90 {
+            let (step, tail, tip) = tick(&[hero]);
+            assert!((tip.z - -19.95).abs() < 0.02, "{tip}");
+            assert!((tail.distance(tip) - 2.5).abs() < 1e-3, "{tail}");
+            hits.extend(step.hits);
+            if step.over {
+                over = Some(t);
+                break;
+            }
+        }
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].knockback.z < 0.0, "{:?}", hits[0]);
+        assert_eq!(over, Some(80));
     }
 
     #[test]

@@ -81,8 +81,8 @@ plugins for game mash-ups, with a demo app around it.
    (P3.20). Veldin's are done, its allied rangers among them, Florana's thrower, stinger,
    plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper), the Crash
    Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying),
-   Marcadia's bruiser (0x16E5), Koros's drone (0x16CA) and Obani Gemini's flying sparker
-   (0x1B6C); next the Command Center's 0x1B39 (RE.11).
+   Marcadia's bruiser (0x16E5), Koros's drone (0x16CA), Obani Gemini's flying sparker
+   (0x1B6C) and Metropolis's marauder (0x1B39); next Obani Gemini's 0x1BF6 (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -574,11 +574,18 @@ The reverse-engineering track (RE) runs alongside the kit's work.
   - Done: class 7020 (0x1B6C), the flying sparker (`enemies.md`, "Class 7020"): the Crash
     Site's sparker in the air, hanging still until it sees prey, then coming level with it.
     Not traced.
-  - Next step: class 0x1B39 (66 on levels 13, 16, 18, 22 and 26, health 250, 88 joints and
-    29 sequences; update 0x3CAC60 in the Ghidra project `uya-command`), then 0x1BF6 (18 on
-    level 11; 0x3A81C8 in `uya-gemini`) and 0x1699 (6, health 300; 0x353D78 in `uya-koros`).
-    All three reach `enemy_find_target`. For any other class check that first, as the count
-    alone also finds scenery (0x1BAE, breakable cover).
+  - The Command Center's enemies (`enemies.md`, "The Command Center's enemies"; addresses in
+    `re/SCUS-97353/symbols-command.toml`).
+  - Done: class 6969 (0x1B39), the marauder (`enemies.md`, "Class 6969"), 66 on levels 13,
+    16, 18, 22 and 26: a jetpack until enough hits knock it off, then on foot, going between
+    places and firing long bolts from each. Its places are a level area's cuboids
+    (`gameplay-format.md`, "Level areas"). Not read: its sub-mode 2, its teleports, its
+    jetpack's flight. Not traced.
+  - Next step: class 0x1BF6 (18 on level 11; update 0x3A81C8 in the Ghidra project
+    `uya-gemini`), then 0x1699 (6, health 300; 0x353D78 in `uya-koros`). Smaller and unread:
+    0x1BED (4 on level 11) and 0x1BA0 (2 at the Command Center).
+    The first two reach `enemy_find_target`. For any other class check that first, as the
+    count alone also finds scenery (0x1BAE, breakable cover).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1263,6 +1270,18 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
   - Not done for the flying sparker: its group's alert, its lights, sparks, debris, sounds.
   - Not done for the drone: level areas (stand-in sights), its second path, its group's
     alert, its pieces, the look of coming in, its shot's look, sounds.
+  - Done: class 6969, the marauder (`EnemyKind::Marauder`, `grunt.marauder`,
+    `enemy/marauder.rs`): it flies in on its jetpack and fires four bolts from place to
+    place, no hit moving it until the jetpack comes off at 75% health; then it runs, turns,
+    and fires three, its body turning from the waist, or swipes at what is close. Its bolts
+    are lines that let go of its gun (`ShotMotion::bolt`). One hovers at the demo's south
+    edge. Tests: `rac_demo/tests/marauder.rs`; the disc points test checks its gun, its hand
+    and its keyframes. Seen on Xvfb with it moved near the start, and its jetpack knocked off
+    by hand, for one run: it hovers, fires in the air, loses its jetpack, then runs, fires
+    and kills the hero (22 to his 10 health). Its swipe is tested but wasn't in that run.
+  - Not done for the marauder: level areas (stand-in sights), cover, its calm patrol,
+    dropping in, its group's alert, the mirrored ones, its jetpack's flames and its flight
+    once off, its antennae's sway, the Command Center's model, sounds.
   - Not built: Marcadia's trench rangers (class 6802), eight allies the kit's `RangerCover`
     comes close to.
   - Not done for the trooper: its jetpack's flames, wall-walking, cover points (goal 5), its rush at
@@ -1539,6 +1558,10 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     Seen on Xvfb: a purple and green biped, its eyes on stalks, its gun in its hand.
   - Done: class 7020's model (0x1B6C) from Obani Gemini's core (level 11), the sparker's.
     Seen on Xvfb: a white ball with two clawed arms and a head on a stalk.
+  - Done: class 6969's model (0x1B39) from Metropolis's core (level 16), its jetpack
+    (0x1C8E) held on point 4 until it is knocked off (`HeldUntil`), and its turn from the
+    waist (point 0, `EnemyRig::waist`). Seen on Xvfb: a squat green brute with eyes on
+    stalks, a blue cannon for its right arm and a grey jetpack.
   - Done: class 5834's model (0x16CA) from Koros's core (level 14). Seen on Xvfb: a grey
     legless robot, three-eyed, its gun red, floating over its shadow.
   - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level

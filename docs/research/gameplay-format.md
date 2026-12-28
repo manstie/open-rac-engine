@@ -230,6 +230,31 @@ are 0x60 bytes:
   (levels 1, 2, 3 and 9), so no UYA path camera seen changes the field of view.
 - Moby code uses the paths too (patrols, flights); 0 to 230 per level.
 
+## Level areas [data, UYA NTSC, 2026-12-28]
+
+Named sets of shapes that moby code tests points against or picks places from (the marauder's
+places are an area's cuboids: `enemies.md`, "Class 6969").
+
+- **The header's word at +0x98** is the block's offset. The block:
+
+  | Offset | What |
+  |---|---|
+  | +0x00 | Its size |
+  | +0x04 | The area count |
+  | +0x08 | Five offsets, from the block's start + 4, of each kind of shape's lists |
+  | +0x1C | Two zero words |
+  | +0x24 | One 0x30-byte record per area, then the lists |
+
+- **A record:** a bounding sphere, then at +0x10 five half-word counts, one per kind, and at
+  +0x1C five words, where each kind's list starts in that kind's lists (bytes).
+- **The kinds:** the second is cuboids. The first's few indices fit the paths [inferred], and
+  no area on levels 13, 16 and 22 has any of the other three.
+- **A list** is one word per shape: its index in the gameplay file's shapes ("Shapes").
+- **Checked:** on those levels each list starts where the one before it ended, and every
+  index is below its shapes' count. On level 22 area 31's cuboids are 26 and 55, in the file
+  and in the savestate's memory. The areas the marauders name give 1 to 4 cuboids each, near
+  the marauder that names them.
+
 ## Camera collision grid [code; data]
 
 - **The header's word at +0x88**: the size of the cell lists, three zero words, then

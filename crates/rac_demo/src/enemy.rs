@@ -28,6 +28,7 @@ pub mod gunboat;
 pub mod heavy;
 mod looks;
 pub mod lurker;
+pub mod marauder;
 pub mod picket;
 pub mod plant;
 pub mod ranger;
@@ -57,7 +58,7 @@ use brain::{EnemyMotion, EnemyState, EnemyStrike, EnemyView, HeroShape, HeroView
 use def::{Attack, Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel, RiderModel};
+pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel, HeldUntil, RiderModel};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +125,7 @@ impl Plugin for EnemyPlugin {
                     looks::shrink_bursts,
                     looks::stretch_beams,
                     looks::place_blades,
+                    looks::wear_jetpacks,
                 )
                     .run_if(resource_exists::<EnemyLooks>),
             );
@@ -487,10 +489,20 @@ fn fly_shots(
             }
             // A Refractor's sphere cuts its line and takes its charge.
             let tip = shot.0.position + motion;
-            let cut = arsenals.iter_mut().find_map(|(_, arsenal)| {
-                catch_beam(arsenal, &armory, hand, tip, shot::BEAM_CHARGE)
-            });
-            let step = shot::step_beam(&mut shot.0, &unguarded, &shape, &others, &scene.0, cut);
+            // Only a beamer's: a bolt has let go of its hand.
+            let cut = arsenals
+                .iter_mut()
+                .filter(|_| shot.0.tail.is_none())
+                .find_map(|(_, arsenal)| {
+                    catch_beam(arsenal, &armory, hand, tip, shot::BEAM_CHARGE)
+                });
+            // Nor does the Refractor keep a bolt off him [its update has nothing of it].
+            let hurtable = if shot.0.tail.is_some() {
+                &views
+            } else {
+                &unguarded
+            };
+            let step = shot::step_beam(&mut shot.0, hurtable, &shape, &others, &scene.0, cut);
             **transform = shot_transform(&shot.0);
             for strike in step.hits {
                 hurt.write(HurtHero {

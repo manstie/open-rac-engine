@@ -1,0 +1,158 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in the Command
+# Center's image. Format: re/README.md. Found 2026-12-28 by static analysis in Ghidra (project
+# `uya-command`) of `uyantsc-command-play.p2s` (docs/re-setup.md), for its enemies (PLAN.md
+# RE.11; docs/research/enemies.md, "The Command Center's enemies").
+
+release = "SCUS-97353"
+image = "the Command Center (level 22), warped to from Veldin; uyantsc-command-play.p2s (2026-12-28)"
+notes = """
+The Command Center's level overlay puts its code, and the shared enemy functions with it, at
+other addresses than the other levels', so these hold only in its image.
+"""
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x00459288
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "marauder_update"
+address = 0x003CAC60
+kind = "function"
+confidence = "high"
+note = "Class 0x1B39's update. Its state 0 is marauder_init's."
+
+[[symbol]]
+name = "marauder_set_mode"
+address = 0x003CC798
+kind = "function"
+confidence = "high"
+note = "On its jetpack (sub-mode 0) with pvar +0x3AB, on foot (1) without; then marauder_start."
+
+[[symbol]]
+name = "marauder_init"
+address = 0x003CC7D0
+kind = "function"
+confidence = "high"
+note = "State 0: its reaction block's numbers, health 10 and damage 1 where unset, its jetpack (class 0x1C8E, 1.25 times its size)."
+
+[[symbol]]
+name = "marauder_pre_update"
+address = 0x003CCB00
+kind = "function"
+confidence = "high"
+note = "Each frame: hits, losing its jetpack, its jetpack's place (its point 4) and flames, its target search. 0 once it is dead."
+
+[[symbol]]
+name = "marauder_remove"
+address = 0x003CD2F8
+kind = "function"
+confidence = "medium"
+note = "(moby, killed): frees it, or gives it back to the class that placed it (0x19E1)."
+
+[[symbol]]
+name = "marauder_start"
+address = 0x003CD398
+kind = "function"
+confidence = "high"
+note = "Its first state: 1 or 2 in the air, 4 or 5 on foot, the second of each with a patrol."
+
+[[symbol]]
+name = "marauder_fly_in"
+address = 0x003CD580
+kind = "function"
+confidence = "high"
+note = "State 8, along its way in, or marauder_fly_next without one."
+
+[[symbol]]
+name = "marauder_fly_next"
+address = 0x003CD5C8
+kind = "function"
+confidence = "high"
+note = "State 10, to the next of its places in the air, or 0xD, firing, without any; 0x10, dropping, with pvar +0x3AE."
+
+[[symbol]]
+name = "marauder_run_in"
+address = 0x003CD690
+kind = "function"
+confidence = "high"
+note = "On foot: state 0x13, along its way in, or marauder_run_next without one."
+
+[[symbol]]
+name = "marauder_run_next"
+address = 0x003CD710
+kind = "function"
+confidence = "high"
+note = "On foot: state 0x17, to cover, 0x15, to the next of its places, or 0x16, turning where it is."
+
+[[symbol]]
+name = "marauder_attack"
+address = 0x003CD798
+kind = "function"
+confidence = "high"
+note = "On foot: its swipe (0x21) with its target within 3.5 u, else its gun (0x1C)."
+
+[[symbol]]
+name = "marauder_pick_place"
+address = 0x003CDDE8
+kind = "function"
+confidence = "high"
+note = "(moby, area, 3D): the area's cuboid with the most (distance to its target)² - 0.5 (distance to itself)², never the last it was at while there is another."
+
+[[symbol]]
+name = "marauder_provoked"
+address = 0x003CDF60
+kind = "function"
+confidence = "high"
+note = "Whether it may fight: a target seen, or its group's alert (pvar +0x3E4, once); not until the moby of pvar +0x39C is dead and the group of +0x398 gone."
+
+[[symbol]]
+name = "marauder_twist"
+address = 0x003CDFF8
+kind = "function"
+confidence = "high"
+note = "Turns its body from the waist (the joint layer on its point 0) to its target, 60 degrees one way and 5 the other."
+
+[[symbol]]
+name = "marauder_fire"
+address = 0x003CE0B8
+kind = "function"
+confidence = "high"
+note = "A bolt from its gun (its point 2) at its target, no more than 30 degrees off the gun's way across or up and down."
+
+[[symbol]]
+name = "marauder_swipe"
+address = 0x003CE2E8
+kind = "function"
+confidence = "high"
+note = "Balls of 1.3 u, 0.75 u back along its gun from its point 2 and on its point 3, damage pvar +0x45."
+
+[[symbol]]
+name = "marauder_alert_group"
+address = 0x003CE6F0
+kind = "function"
+confidence = "medium"
+note = "As the grunt's and the bruiser's."
+
+[[symbol]]
+name = "marauder_bolt_update"
+address = 0x003D5620
+kind = "function"
+confidence = "high"
+note = "Class 0x1BF4's update."
+
+[[symbol]]
+name = "marauder_bolt_spawn"
+address = 0x003D5B68
+kind = "function"
+confidence = "high"
+note = "(shooter, from, velocity, damage, flags): a bolt of class 0x1BF4."
+
+[[symbol]]
+name = "marauder_jetpack_off_spawn"
+address = 0x003E7AC8
+kind = "function"
+confidence = "medium"
+note = "(shooter, at, velocity): class 0x1EA5, its jetpack flying off."

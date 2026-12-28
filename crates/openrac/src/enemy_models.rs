@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
+use rac_demo::enemy::HeldUntil;
 use rac_demo::enemy::RiderModel;
 use rac_demo::enemy::def::EnemyKind;
 use rac_demo::{EnemyModel, EnemyModels, HeldModel};
@@ -19,9 +20,9 @@ use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
-/// Florana 2, Marcadia 4, Obani Gemini 11, Koros 14, the Crash Site 17, the Aquatos sewers
-/// 28), and the class whose model it wears (`docs/research/enemies.md`): the beamer, class
-/// 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
+/// Florana 2, Marcadia 4, Obani Gemini 11, Koros 14, Metropolis 16, the Crash Site 17, the
+/// Aquatos sewers 28), and the class whose model it wears (`docs/research/enemies.md`): the
+/// beamer, class 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
 pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Grunt, 1, 0x16BD),
     (EnemyKind::Gunner, 1, 0x16E4),
@@ -51,18 +52,24 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::RangerCover, 1, 0x1AE6),
     (EnemyKind::Bruiser, 4, 0x16E5),
     (EnemyKind::Drone, 14, 0x16CA),
+    (EnemyKind::Marauder, 16, 0x1B39),
 ];
 
-/// What a kind holds: another class's model on one of its model's points, and whether it
-/// throws it (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`; Florana's
-/// thrower's blade, 0x175C on its point 0, `thrower_init`, and its boss's, 0x1743;
-/// Marcadia's bruiser's gun, 0x194E on its point 0, `bruiser_init`).
-const HELD: &[(EnemyKind, usize, u32, bool)] = &[
-    (EnemyKind::Gunner, 1, 0x1AA2, false),
-    (EnemyKind::Thrower, 0, 0x175C, true),
-    (EnemyKind::Boss, 0, 0x1743, true),
-    (EnemyKind::Bruiser, 0, 0x194E, false),
+/// What a kind holds: another class's model on one of its model's points, how many times its
+/// size, and until when (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`;
+/// Florana's thrower's blade, 0x175C on its point 0, `thrower_init`, and its boss's, 0x1743;
+/// Marcadia's bruiser's gun, 0x194E on its point 0, `bruiser_init`; the marauder's jetpack,
+/// 0x1C8E on its point 4, `marauder_init`).
+const HELD: &[(EnemyKind, usize, u32, f32, HeldUntil)] = &[
+    (EnemyKind::Gunner, 1, 0x1AA2, 1.0, HeldUntil::Kept),
+    (EnemyKind::Thrower, 0, 0x175C, 1.0, HeldUntil::Thrown),
+    (EnemyKind::Boss, 0, 0x1743, 1.0, HeldUntil::Thrown),
+    (EnemyKind::Bruiser, 0, 0x194E, 1.0, HeldUntil::Kept),
+    (EnemyKind::Marauder, 4, 0x1C8E, 1.25, HeldUntil::KnockedOff),
 ];
+
+/// Which of a kind's points its brain turns it from at the waist (`marauder_twist`).
+const WAISTS: &[(EnemyKind, usize)] = &[(EnemyKind::Marauder, 0)];
 
 /// Who rides a kind, on which of its model's points, looping which sequence: Veldin's
 /// active gunboat carries a gunner on its point 1 (pvar +0x2E0) and the four grunts of its
@@ -97,14 +104,15 @@ pub struct DiscEnemy {
     pub riders: Vec<RiderModel>,
     /// Its top half and the joint it is on.
     pub top: Option<(usize, Box<DiscEnemy>)>,
+    /// The joint its brain turns it from at the waist.
+    pub waist: Option<usize>,
 }
 
 /// A class's model held on a joint of the enemy's, at rest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscHeld {
     pub joint: usize,
-    /// The enemy throws it.
-    pub thrown: bool,
+    pub until: HeldUntil,
     pub surfaces: Vec<Surface>,
     pub paints: Vec<ImportPaint>,
 }
@@ -159,19 +167,23 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
     );
     let (surfaces, paints) = builder.finish();
     let mut held = Vec::new();
-    for &(_, point, class, thrown) in HELD.iter().filter(|(of, ..)| *of == kind) {
+    for &(_, point, class, size, until) in HELD.iter().filter(|(of, ..)| *of == kind) {
         // A class without the point holds nothing there.
         let Some(joint) = moby.points.get(point).copied().flatten() else {
             continue;
         };
-        let (surfaces, paints) = read_class(core, class, 1.0)?;
+        let (surfaces, paints) = read_class(core, class, size)?;
         held.push(DiscHeld {
             joint,
-            thrown,
+            until,
             surfaces,
             paints,
         });
     }
+    let waist = WAISTS
+        .iter()
+        .find(|(of, _)| *of == kind)
+        .and_then(|&(_, point)| moby.points.get(point).copied().flatten());
     // A class without the point carries nothing there.
     let riders = RIDERS
         .iter()
@@ -192,6 +204,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         held,
         riders,
         top: None,
+        waist,
         skeleton: DiscSkeleton {
             parents: moby.joints.iter().map(|joint| joint.parent).collect(),
             binds: binds(&moby),
@@ -259,7 +272,7 @@ fn build(
         .into_iter()
         .map(|held| HeldModel {
             joint: held.joint,
-            thrown: held.thrown,
+            until: held.until,
             parts: held
                 .surfaces
                 .iter()
@@ -273,7 +286,7 @@ fn build(
         .collect::<Vec<HeldModel>>();
     let thrown = held
         .iter()
-        .filter(|held| held.thrown)
+        .filter(|held| held.until == HeldUntil::Thrown)
         .flat_map(|held| held.parts.iter().cloned())
         .collect();
     let skeleton = enemy.skeleton;
@@ -289,6 +302,7 @@ fn build(
         riders: enemy.riders,
         top,
         thrown,
+        waist: enemy.waist,
     }
 }
 
@@ -752,5 +766,44 @@ mod tests {
             point(&drone.muzzle),
             0.05,
         );
+
+        // Metropolis's marauder: its gun's muzzle, point 2, as a bolt leaves it in the air
+        // and on foot; its gun's ball, 0.75 u back from there, and its hand, point 3,
+        // through its swipe; and the ticks of the keyframes its gun comes up and fires from.
+        let metropolis = Core::read_uya(&mut disc, 16).expect("Metropolis");
+        let marauder = rules(EnemyKind::Marauder).marauder.expect("a marauder");
+        let jetpack = marauder.jetpack.expect("its jetpack");
+        for (sequence, kit) in [(jetpack.fire, &jetpack.gun), (marauder.fire, &marauder.gun)] {
+            let at = through(&metropolis, &mut assets, 0x1B39, 2, sequence)[kit.ticks as usize].1;
+            let what = format!("the marauder's muzzle in {sequence}");
+            check(&what, at.translation, point(&kit.muzzle), 0.05);
+            let way = ahead_right_up(at.forward().as_vec3());
+            let (right, up) = (kit.right_degrees.to_radians(), kit.up_degrees.to_radians());
+            let kit = Vec3::new(right.cos() * up.cos(), right.sin() * up.cos(), up.sin());
+            let off = way.angle_between(kit).to_degrees();
+            assert!(off < 1.5, "{what} points {off}° off");
+        }
+        let swing = rules(EnemyKind::Marauder).sequences.swing;
+        let gun = through(&metropolis, &mut assets, 0x1B39, 2, swing);
+        let hand = through(&metropolis, &mut assets, 0x1B39, 3, swing);
+        for kit in &marauder.swipe {
+            let (gun, hand) = (gun[kit.ticks as usize].1, hand[kit.ticks as usize].1);
+            let ball = gun.translation - gun.forward() * 0.75;
+            check("the marauder's gun's ball", ball, point(&kit.gun), 0.05);
+            check(
+                "the marauder's hand",
+                hand.translation,
+                point(&kit.hand),
+                0.05,
+            );
+        }
+        let clips = part_clips(&metropolis.moby_class(0x1B39).expect("the marauder"));
+        let reaches = |sequence, key: usize| -> f32 {
+            let keyframes = &clips[&sequence].keyframes;
+            let last = keyframes.len() - 1;
+            keyframes[..key.min(last)].iter().map(|key| key.ticks).sum()
+        };
+        assert_eq!(reaches(marauder.raise, 3), marauder.raise_from as f32);
+        assert_eq!(reaches(marauder.fire, 12), marauder.fire_from as f32);
     }
 }
