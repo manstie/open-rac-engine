@@ -17,6 +17,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use super::brain::{AttackPhase, EnemyMotion, EnemyState, phases};
 use super::def::{Attack, Bestiary, EnemyDef, EnemyKind};
+use super::shot::LobStage;
 use super::trooper::{TopHold, TopMind};
 use super::{BURST_TICKS, Enemy, EnemyBody, EnemyShot, ShotBurst};
 
@@ -37,6 +38,13 @@ pub struct EnemyLooks {
     /// A beam: a cylinder of radius and height 1 from its base, stretched along it.
     beam: Handle<Mesh>,
     beam_look: Handle<StandardMaterial>,
+    /// An arcer's arc, blue as its sparks (0x208040, 0x204080).
+    arc_look: Handle<StandardMaterial>,
+    /// A strider's missile, nose up, and the ring where it comes down, orange as the game's
+    /// (0xF05020) [placeholders for its class's model and its mark's texture].
+    missile: Handle<Mesh>,
+    mark: Handle<Mesh>,
+    mark_look: Handle<StandardMaterial>,
     /// A thrower's blade in flight, without its class's model: a flat disc.
     blade: Handle<Mesh>,
     blade_look: Handle<StandardMaterial>,
@@ -63,6 +71,20 @@ pub(crate) struct JetpackLook {
 /// A beam's cylinder, a child of its [`EnemyShot`].
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct BeamLook;
+
+/// A missile's parts, children of its [`EnemyShot`].
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LobLook {
+    Missile,
+    /// Its mark on the ground.
+    Mark,
+}
+
+/// How big a missile's mark is, how much bigger it starts, and how long it takes to close
+/// (0x360000's quads; its first half is blue there).
+const MARK_RADIUS: f32 = 0.8;
+const MARK_OPEN: f32 = 1.5;
+const MARK_CLOSES: f32 = 30.0;
 
 #[derive(Debug, Clone)]
 struct PartLook {
@@ -111,6 +133,11 @@ impl EnemyLooks {
         // The Veldin variant's green (0x208020, 0x20DD40) [placeholder: its draw, 0x3A8998,
         // isn't read].
         let beam_look = glowing(Color::srgb(0.25, 1.0, 0.4), LinearRgba::rgb(1.0, 6.0, 1.6));
+        let arc_look = glowing(Color::srgb(0.3, 0.55, 1.0), LinearRgba::rgb(0.8, 2.0, 8.0));
+        let mark_look = glowing(
+            Color::srgb(0.94, 0.31, 0.13),
+            LinearRgba::rgb(6.0, 1.4, 0.4),
+        );
 
         // Forward is −z; a cone or cylinder along +y turned this way points forward.
         let forward = Quat::from_rotation_x(-FRAC_PI_2);
@@ -199,6 +226,10 @@ impl EnemyLooks {
                     .translated_by(Vec3::Y * 0.5),
             ),
             beam_look,
+            arc_look,
+            missile: meshes.add(Capsule3d::new(0.12, 0.6)),
+            mark: meshes.add(Torus::new(0.88, 1.0)),
+            mark_look,
             blade: meshes.add(Cylinder::new(0.35, 0.05)),
             blade_look: gunmetal,
         }
@@ -222,6 +253,18 @@ pub struct EnemyModel {
     /// The joint its brain turns it from at the waist (the marauder's, the joint layer on its
     /// class's point 0).
     pub waist: Option<usize>,
+    /// The arms its brain aims, right and left, for a top half that has them (the strider's
+    /// turret).
+    pub arms: Vec<ArmModel>,
+}
+
+/// An arm aimed from its shoulder.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ArmModel {
+    pub shoulder: usize,
+    /// The gun's joint, and which way its barrel points in that joint's axes.
+    pub gun: usize,
+    pub barrel: Vec3,
 }
 
 /// Another class's model held on one of its joints, in the joint's axes, as the gunner's
@@ -277,7 +320,14 @@ pub(crate) struct EnemyRig {
 pub(crate) struct TopRig {
     on: usize,
     rig: EnemyRig,
+    arms: Vec<ArmModel>,
+    /// How far its arms are turned, as its brain last had them, and how much of that shows.
+    turned: [[f32; 2]; 2],
+    aimed: f32,
 }
+
+/// How much of its arms' aim comes or goes in a tick, as they are raised and lowered.
+const ARM_STEP: f32 = 0.1;
 
 /// How far a top half's look turns in a tick between leaning with its legs and standing
 /// level, radians [the game eases its up axis 0.1 a frame, `0x352978`].
@@ -420,6 +470,9 @@ pub(crate) fn dress(
                 let (top_origin, joints) = spawn_model(&mut commands, top, origin, owner);
                 commands.entity(owner).insert(TopRig {
                     on: *on,
+                    arms: top.arms.clone(),
+                    turned: default(),
+                    aimed: 0.0,
                     rig: EnemyRig {
                         moby: top.moby.clone(),
                         origin: top_origin,
@@ -466,6 +519,8 @@ pub(crate) fn dress(
             | EnemyKind::Bruiser
             | EnemyKind::Drone
             | EnemyKind::Marauder
+            | EnemyKind::Arcer
+            | EnemyKind::Strider
             | EnemyKind::Heavy
             | EnemyKind::Trooper
             | EnemyKind::TrooperFlying
@@ -496,14 +551,35 @@ pub(crate) fn dress(
     }
     for (entity, shot) in &shots {
         if shot.0.anchor.is_some() {
+            let look = if shot.0.bar.is_some() {
+                &looks.arc_look
+            } else {
+                &looks.beam_look
+            };
             commands.entity(entity).insert(Visibility::default());
             commands.spawn((
                 BeamLook,
                 Mesh3d(looks.beam.clone()),
-                MeshMaterial3d(looks.beam_look.clone()),
+                MeshMaterial3d(look.clone()),
                 Transform::from_scale(Vec3::ZERO),
                 ChildOf(entity),
             ));
+            continue;
+        }
+        if shot.0.lob.is_some() {
+            commands.entity(entity).insert(Visibility::default());
+            for (look, mesh, material) in [
+                (LobLook::Missile, &looks.missile, &looks.blade_look),
+                (LobLook::Mark, &looks.mark, &looks.mark_look),
+            ] {
+                commands.spawn((
+                    look,
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_scale(Vec3::ZERO),
+                    ChildOf(entity),
+                ));
+            }
             continue;
         }
         commands.entity(entity).insert((
@@ -692,6 +768,50 @@ pub(crate) fn stretch_beams(
     }
 }
 
+/// Shows each missile shrinking as it goes up and growing as it falls, and its mark on the
+/// ground closing in from when it is out of sight.
+pub(crate) fn show_lobs(
+    shots: Query<(&EnemyShot, &Transform), Without<LobLook>>,
+    mut parts: Query<(&ChildOf, &LobLook, &mut Transform)>,
+) {
+    for (parent, look, mut transform) in &mut parts {
+        let Ok((shot, at)) = shots.get(parent.parent()) else {
+            continue;
+        };
+        let Some(lob) = &shot.0.lob else {
+            continue;
+        };
+        let left = shot.0.ticks_left as f32;
+        *transform = match look {
+            LobLook::Missile => {
+                let size = match lob.stage {
+                    LobStage::Up => left / lob.rules.up_ticks.max(1) as f32,
+                    LobStage::Gone | LobStage::Marked => 0.0,
+                    // 0.06 a frame up to twice its class's size.
+                    LobStage::Down => ((lob.rules.fall_ticks as f32 - left) * 0.03).min(1.0),
+                };
+                let way = shot.0.velocity.try_normalize().unwrap_or(Vec3::Y);
+                Transform::from_rotation(Quat::from_rotation_arc(Vec3::Y, way))
+                    .with_scale(Vec3::splat(size))
+            }
+            LobLook::Mark => {
+                let (closing, still) = lob.rules.mark_ticks;
+                let size = match lob.stage {
+                    LobStage::Up | LobStage::Gone => 0.0,
+                    LobStage::Marked => {
+                        let gone = ((closing + still) as f32 - left) / MARK_CLOSES;
+                        MARK_OPEN + (1.0 - MARK_OPEN) * gone.min(1.0)
+                    }
+                    LobStage::Down => 1.0,
+                };
+                // Its shot is over it, on its way down.
+                Transform::from_translation(lob.mark - at.translation)
+                    .with_scale(Vec3::new(1.0, 0.3, 1.0) * size * MARK_RADIUS)
+            }
+        };
+    }
+}
+
 /// Plays each enemy's class sequences as its brain does, a tick, and sizes it as its brain
 /// drew it, a flyer's origin raised off the bottom of its body.
 pub(crate) fn play_enemy_rigs(
@@ -761,20 +881,16 @@ pub(crate) fn play_enemy_rigs(
         let twist = body.0.grunt.as_ref().and_then(|mind| mind.marauder);
         if let (Some(waist), Some(own)) = (rig.waist, twist)
             && own.twist != 0.0
-            && let Some(&entity) = rig.joints.get(waist)
-            && let Ok(mut transform) = joints.get_mut(entity)
         {
-            // About the model's upright through the joint, in its parent's axes.
-            let parent = rig.moby.parents.get(waist).copied().flatten();
-            let within = parent.map_or(Quat::IDENTITY, |parent| {
-                place(&rig.moby, pose.as_ref(), parent).rotation
-            });
+            // About the model's upright through the joint.
             let turn = Quat::from_rotation_y(own.twist);
-            transform.rotation = within.inverse() * turn * within * transform.rotation;
+            turn_joint(rig, pose.as_ref(), waist, turn, &mut joints);
         }
         if let (Some(mut top), Some(mind)) = (top, body.0.grunt.as_ref().and_then(|m| m.top)) {
             let on = place(&rig.moby, pose.as_ref(), top.on);
-            play_top(&mut top.rig, &mind, on, &mut joints);
+            let own = body.0.grunt.as_ref().and_then(|mind| mind.strider);
+            let arms = own.and_then(|own| own.arms);
+            play_top(&mut top, &mind, on, arms, &mut joints);
         }
         if let Ok(mut transform) = joints.get_mut(rig.origin) {
             transform.scale = Vec3::splat(size);
@@ -795,9 +911,38 @@ fn place(moby: &MobySkeleton, pose: Option<&Sample>, joint: usize) -> Transform 
     at
 }
 
+/// Turns `joint`, and what hangs from it, by `turn` in its model's axes from `pose`.
+fn turn_joint(
+    rig: &EnemyRig,
+    pose: Option<&Sample>,
+    joint: usize,
+    turn: Quat,
+    joints: &mut Query<&mut Transform>,
+) {
+    let Some(mut transform) = rig
+        .joints
+        .get(joint)
+        .and_then(|&entity| joints.get_mut(entity).ok())
+    else {
+        return;
+    };
+    let parent = rig.moby.parents.get(joint).copied().flatten();
+    let within = parent.map_or(Quat::IDENTITY, |parent| {
+        place(&rig.moby, pose, parent).rotation
+    });
+    transform.rotation = within.inverse() * turn * within * transform.rotation;
+}
+
 /// A top half's tick: its own sequence, on its legs' joint at `on`, leaning with that or
-/// level, turned as its brain turns it.
-fn play_top(rig: &mut EnemyRig, mind: &TopMind, on: Transform, joints: &mut Query<&mut Transform>) {
+/// level, turned as its brain turns it, and its `arms` too.
+fn play_top(
+    top: &mut TopRig,
+    mind: &TopMind,
+    on: Transform,
+    arms: Option<[[f32; 2]; 2]>,
+    joints: &mut Query<&mut Transform>,
+) {
+    let rig = &mut top.rig;
     let clips = &rig.moby.clips;
     if rig.plays != Some(mind.plays) {
         let blend = if rig.plays.is_some() {
@@ -805,7 +950,9 @@ fn play_top(rig: &mut EnemyRig, mind: &TopMind, on: Transform, joints: &mut Quer
         } else {
             0.0
         };
-        rig.player.play(clips, mind.sequence, blend);
+        // Where it started it, as its legs'.
+        let from = mind.ticks - u32::from(mind.blend_left == 0).min(mind.ticks);
+        rig.player.play_at(clips, mind.sequence, from as f32, blend);
         rig.plays = Some(mind.plays);
     }
     rig.player.set_speed(mind.rate);
@@ -814,6 +961,17 @@ fn play_top(rig: &mut EnemyRig, mind: &TopMind, on: Transform, joints: &mut Quer
     for (joint, &entity) in rig.joints.iter().enumerate() {
         if let Ok(mut transform) = joints.get_mut(entity) {
             *transform = rig.moby.local(pose.as_ref(), joint);
+        }
+    }
+    top.turned = arms.unwrap_or(top.turned);
+    let shown = if arms.is_some() { 1.0 } else { 0.0 };
+    top.aimed += (shown - top.aimed).clamp(-ARM_STEP, ARM_STEP);
+    if top.aimed > 0.0 {
+        for (arm, [across, up]) in top.arms.iter().zip(top.turned) {
+            let gun = place(&rig.moby, pose.as_ref(), arm.gun).rotation * arm.barrel;
+            let way = Quat::from_rotation_y(across) * Quat::from_rotation_x(up) * Vec3::NEG_Z;
+            let turn = Quat::IDENTITY.slerp(Quat::from_rotation_arc(gun, way), top.aimed);
+            turn_joint(rig, pose.as_ref(), arm.shoulder, turn, joints);
         }
     }
     if let Ok(mut transform) = joints.get_mut(rig.origin) {

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use rac_demo::enemy::HeldUntil;
 use rac_demo::enemy::RiderModel;
 use rac_demo::enemy::def::EnemyKind;
-use rac_demo::{EnemyModel, EnemyModels, HeldModel};
+use rac_demo::{ArmModel, EnemyModel, EnemyModels, HeldModel};
 use rac_formats::level::Core;
 use rac_formats::moby::PacketKind;
 use rac_rig::{MobySkeleton, Surface};
@@ -53,6 +53,8 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Bruiser, 4, 0x16E5),
     (EnemyKind::Drone, 14, 0x16CA),
     (EnemyKind::Marauder, 16, 0x1B39),
+    (EnemyKind::Arcer, 11, 0x1BF6),
+    (EnemyKind::Strider, 14, 0x1699),
 ];
 
 /// What a kind holds: another class's model on one of its model's points, how many times its
@@ -84,13 +86,21 @@ const RIDERS: &[(EnemyKind, usize, EnemyKind, u8)] = &[
 ];
 
 /// Whose top half is a class of its own, and on which of its model's points: the Crash
-/// Site's trooper's, set up by `0x353560` and placed by `0x352978`, and the rangers'
-/// (`ranger_pre_update`).
+/// Site's trooper's, set up by `0x353560` and placed by `0x352978`, the rangers'
+/// (`ranger_pre_update`), and the strider's turret (`strider_place_turret`).
 const TOPS: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Trooper, 0, 0x1610),
     (EnemyKind::TrooperFlying, 0, 0x1610),
     (EnemyKind::Ranger, 0, 0x19C1),
     (EnemyKind::RangerCover, 0, 0x19C1),
+    (EnemyKind::Strider, 0, 0x169B),
+];
+
+/// The arms a kind's top half aims, right and left: which of its points its shoulder and its
+/// gun are, and the way the barrel points in the gun's axes (`strider_aim_arm`).
+const ARMS: &[(EnemyKind, usize, usize, Vec3)] = &[
+    (EnemyKind::Strider, 5, 7, Vec3::X),
+    (EnemyKind::Strider, 6, 8, Vec3::NEG_X),
 ];
 
 /// An enemy's model read from the disc, waiting for its materials.
@@ -106,6 +116,8 @@ pub struct DiscEnemy {
     pub top: Option<(usize, Box<DiscEnemy>)>,
     /// The joint its brain turns it from at the waist.
     pub waist: Option<usize>,
+    /// A top half's arms.
+    pub arms: Vec<ArmModel>,
 }
 
 /// A class's model held on a joint of the enemy's, at rest.
@@ -136,7 +148,20 @@ fn read_whole(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
     if let Some(&(_, point, top)) = TOPS.iter().find(|(of, ..)| *of == kind) {
         let joint = core.moby_class(class)?.points.get(point).copied().flatten();
         if let Some(joint) = joint {
-            enemy.top = Some((joint, Box::new(read_enemy(core, kind, top)?)));
+            let points = &core.moby_class(top)?.points;
+            let mut half = read_enemy(core, kind, top)?;
+            half.arms = ARMS
+                .iter()
+                .filter(|(of, ..)| *of == kind)
+                .filter_map(|&(_, shoulder, gun, barrel)| {
+                    Some(ArmModel {
+                        shoulder: points.get(shoulder).copied().flatten()?,
+                        gun: points.get(gun).copied().flatten()?,
+                        barrel,
+                    })
+                })
+                .collect();
+            enemy.top = Some((joint, Box::new(half)));
         }
     }
     Ok(enemy)
@@ -205,6 +230,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         riders,
         top: None,
         waist,
+        arms: Vec::new(),
         skeleton: DiscSkeleton {
             parents: moby.joints.iter().map(|joint| joint.parent).collect(),
             binds: binds(&moby),
@@ -303,6 +329,7 @@ fn build(
         top,
         thrown,
         waist: enemy.waist,
+        arms: enemy.arms,
     }
 }
 
@@ -755,6 +782,16 @@ mod tests {
             let what = format!("the flying sparker's hand {on}");
             check(&what, at.translation, point(hand), 0.05);
         }
+        // Its arcer: its muzzle, point 0, as its arc leaves it, at frame 3 of sequence 24.
+        let arcer = rules(EnemyKind::Arcer).arcer.expect("an arcer");
+        let at = &through(&gemini, &mut assets, 0x1BF6, 0, arcer.fire)[arcer.fire_ticks as usize];
+        assert_eq!(at.0, 3.0, "the frame its arc leaves on");
+        check(
+            "the arcer's muzzle",
+            at.1.translation,
+            point(&arcer.muzzle),
+            0.05,
+        );
 
         // Koros's drone: its muzzle, point 0, as it fires, as sequence 6 begins.
         let koros = Core::read_uya(&mut disc, 14).expect("Koros");
@@ -766,6 +803,31 @@ mod tests {
             point(&drone.muzzle),
             0.05,
         );
+
+        // Its strider: its turret on its legs' point 0, each gun's muzzle off points 7 and 8
+        // as it fires (0x3542E8), and its tubes off points 0 and 1 as they send its missiles
+        // up (`strider_launch_missile`).
+        let strider = rules(EnemyKind::Strider).strider.expect("a strider");
+        let mut turret = |point, sequence| -> Vec<Transform> {
+            let legs = through(&koros, &mut assets, 0x1699, 0, sequence);
+            let turret = through(&koros, &mut assets, 0x169B, point, sequence);
+            legs.iter()
+                .zip(turret)
+                .map(|(on, at)| on.1 * at.1)
+                .collect()
+        };
+        for (arm, on, barrel) in [(0, 7, 0.25), (1, 8, -0.25)] {
+            let at = turret(on, strider.fire)[strider.gun_ticks[arm] as usize];
+            let muzzle = at.translation + at.rotation * Vec3::new(barrel, 0.3875, -0.15);
+            let what = format!("the strider's muzzle {arm}");
+            check(&what, muzzle, point(&strider.muzzles[arm]), 0.05);
+        }
+        for (tube, outward) in [(0, 0.175), (1, -0.175)] {
+            let at = turret(tube, strider.launch)[0].translation;
+            let leaves = at + Vec3::new(outward, 0.15, 0.0);
+            let what = format!("the strider's tube {tube}");
+            check(&what, leaves, point(&strider.tubes[tube]), 0.05);
+        }
 
         // Metropolis's marauder: its gun's muzzle, point 2, as a bolt leaves it in the air
         // and on foot; its gun's ball, 0.75 u back from there, and its hand, point 3,

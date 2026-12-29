@@ -82,7 +82,8 @@ plugins for game mash-ups, with a demo app around it.
    plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper), the Crash
    Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying),
    Marcadia's bruiser (0x16E5), Koros's drone (0x16CA), Obani Gemini's flying sparker
-   (0x1B6C) and Metropolis's marauder (0x1B39); next Obani Gemini's 0x1BF6 (RE.11).
+   (0x1B6C) and arcer (0x1BF6), Metropolis's marauder (0x1B39) and Koros's strider
+   (0x1699); next Obani Gemini's 0x1BED (RE.11).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -581,11 +582,20 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     places and firing long bolts from each. Its places are a level area's cuboids
     (`gameplay-format.md`, "Level areas"). Not read: its sub-mode 2, its teleports, its
     jetpack's flight. Not traced.
-  - Next step: class 0x1BF6 (18 on level 11; update 0x3A81C8 in the Ghidra project
-    `uya-gemini`), then 0x1699 (6, health 300; 0x353D78 in `uya-koros`). Smaller and unread:
-    0x1BED (4 on level 11) and 0x1BA0 (2 at the Command Center).
-    The first two reach `enemy_find_target`. For any other class check that first, as the
-    count alone also finds scenery (0x1BAE, breakable cover).
+  - Done: class 7158 (0x1BF6), Obani Gemini's arcer (`enemies.md`, "Class 7158"), 18 on
+    level 11: standing, patrolling or wandering, then between its places, charging and
+    sending an arc along the ground. Not traced.
+  - Done: class 5785 (0x1699), Koros's strider (`enemies.md`, "Class 5785"), 5 on Koros
+    and 1 on level 6: legs under a turret, going to spots near its path, firing two guns in
+    bursts or sending up missiles that come down on marks round its prey. Not read: its
+    jets' look, its lights and smoke. Not traced.
+  - The strider's muzzles came out wrong twice: `moby_joint_matrix` and
+    `moby_point_position` take a class's point numbers, not its joints', and a model's
+    `.glb` (`openrac-tool moby --glb`) faces +z, so its right is −x. The disc points test
+    caught the second; give every class measured from a `.glb` a check there.
+  - Next step: two small unread ones: 0x1BED (4 on level 11; 0x3A75F8 in `uya-gemini`) and
+    0x1BA0 (2 at the Command Center). For any other class check that it looks for prey
+    first, as the count alone also finds scenery (0x1BAE, breakable cover).
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1279,6 +1289,31 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     and its keyframes. Seen on Xvfb with it moved near the start, and its jetpack knocked off
     by hand, for one run: it hovers, fires in the air, loses its jetpack, then runs, fires
     and kills the hero (22 to his 10 health). Its swipe is tested but wasn't in that run.
+  - Done: class 7158, Obani Gemini's arcer (`EnemyKind::Arcer`, `grunt.arcer`,
+    `enemy/arcer.rs`): it stands, patrols or wanders, walks up to its prey or between its
+    places, charges for a second and sends an arc along the ground, a bar that widens as it
+    goes (`ShotMotion::bar`). Two stand at the demo's south end. Tests:
+    `rac_demo/tests/arcer.rs`; the disc points test checks its muzzle. Seen on Xvfb with
+    both moved near the start for one run: they run between their places, charge and send
+    blue arcs that widen, pass the hero and kill them (12 to their 10 health).
+  - Done: class 5785, Koros's strider (`EnemyKind::Strider`, `grunt.strider`,
+    `enemy/strider.rs`): in two halves as the trooper is, it goes to spots near its path,
+    walking backward where it must, its turret firing its two guns on the way and there; or
+    sends up eight missiles, a new kind of shot that goes out of sight and comes down on a
+    mark (`shot::Lob`). A big hit makes it flinch and send up twice as many. One stands in
+    the demo's south-east corner. Tests: `rac_demo/tests/strider.rs`; the disc points test
+    checks its muzzles and tubes. Seen on Xvfb with two moved near the start and noticing
+    from farther for two runs: one walks and fires, its turret and arms turned to the hero,
+    and kills them (50 to their 10 health); the other's missiles go up, mark the ground
+    round them and come down. A missile's hit, its flinch, its missiles after that and its
+    death are tested but weren't seen.
+  - Not done for the strider: level areas (stand-in sights), its path's gaps and its jets,
+    the one hidden until its group's alert, the camera's part in picking its spots, its
+    muzzles following its arms, its missiles' and marks' own looks, its lights and smoke,
+    sounds.
+  - Not done for the arcer: level areas (stand-in sights), coming out once a group is gone,
+    its group's alert, whether its arc hurts other enemies or meets a holo shield, its
+    arc's jagged look, sparks, sounds.
   - Not done for the marauder: level areas (stand-in sights), cover, its calm patrol,
     dropping in, its group's alert, the mirrored ones, its jetpack's flames and its flight
     once off, its antennae's sway, the Command Center's model, sounds.
@@ -1562,6 +1597,12 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     (0x1C8E) held on point 4 until it is knocked off (`HeldUntil`), and its turn from the
     waist (point 0, `EnemyRig::waist`). Seen on Xvfb: a squat green brute with eyes on
     stalks, a blue cannon for its right arm and a grey jetpack.
+  - Done: class 7158's model (0x1BF6) from Obani Gemini's core (level 11). Seen on Xvfb: a
+    grey and red biped, hunched, its gun held in both hands.
+  - Done: class 5785's models from Koros's core (level 14), its legs (0x1699) and its turret
+    (0x169B) on their point 0, both at twice their class's scale; the turret's arms turn
+    from its points 5 and 6 to where it aims (`ARMS`, `EnemyModel::arms`). Seen on Xvfb: a
+    red two-legged robot, two rocket pods on its shoulders and a gun for each hand.
   - Done: class 5834's model (0x16CA) from Koros's core (level 14). Seen on Xvfb: a grey
     legless robot, three-eyed, its gun red, floating over its shadow.
   - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level

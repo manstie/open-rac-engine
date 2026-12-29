@@ -143,6 +143,14 @@ pub struct Grunt {
     /// grunt's states ([`super::marauder`]).
     #[serde(default)]
     pub marauder: Option<super::marauder::Marauder>,
+    /// The arcer: charging and firing, what it does is the arcer's, not the grunt's states
+    /// ([`super::arcer`]).
+    #[serde(default)]
+    pub arcer: Option<super::arcer::Arcer>,
+    /// The strider: walking to its spots and firing, what it does is the strider's, not the
+    /// grunt's states ([`super::strider`]).
+    #[serde(default)]
+    pub strider: Option<super::strider::Strider>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -602,6 +610,11 @@ pub enum GruntState {
     Leap,
     Perch,
     Drop,
+    /// The strider's 0x17 to 0x19, its tubes opening; 0x1A, sending up its missiles; 0x1B
+    /// and 0x1C, closing them again.
+    Brace,
+    Launch,
+    Settle,
 }
 
 /// What it has noticed (its +0x95).
@@ -696,6 +709,13 @@ pub struct GruntMind {
     /// The marauder's jetpack, places and turn from the waist.
     #[serde(default)]
     pub marauder: Option<MarauderMind>,
+    /// The arcer or the strider goes back along its patrol, from its last point to its
+    /// first.
+    #[serde(default)]
+    pub back: bool,
+    /// The strider's errand, spot and guns.
+    #[serde(default)]
+    pub strider: Option<super::strider::StriderMind>,
 }
 
 fn full() -> f32 {
@@ -747,6 +767,8 @@ impl GruntMind {
             ring: None,
             boss: rules.boss.map(|_| Default::default()),
             marauder: rules.marauder.as_ref().map(MarauderMind::new),
+            back: false,
+            strider: None,
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship, its cargo and a boss's waves start out of play.
@@ -786,6 +808,10 @@ impl GruntMind {
             super::ranger::start(enemy, mind, rules, ranger, rng);
         } else if let Some(marauder) = &rules.marauder {
             super::marauder::start(mind, rules, marauder, rng);
+        } else if let Some(arcer) = &rules.arcer {
+            super::arcer::start(enemy, mind, rules, arcer, rng);
+        } else if let Some(strider) = &rules.strider {
+            super::strider::start(enemy, mind, rules, strider);
         }
     }
 
@@ -822,7 +848,10 @@ impl GruntMind {
             | GruntState::Lower
             | GruntState::Sweep
             | GruntState::Burst
-            | GruntState::Throw => EnemyState::Attack,
+            | GruntState::Throw
+            | GruntState::Brace
+            | GruntState::Launch
+            | GruntState::Settle => EnemyState::Attack,
             GruntState::React => EnemyState::Hurt,
             GruntState::Dead => EnemyState::Dead,
         }
@@ -899,6 +928,14 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
         }
         return;
     }
+    // A strider stands through every hit, and flinches at the bigger ones.
+    if let Some(strider) = &rules.strider {
+        if let Some(mut mind) = enemy.grunt.take() {
+            super::strider::struck(enemy, &mut mind, rules, strider, grade);
+            enemy.grunt = Some(mind);
+        }
+        return;
+    }
     // A lesser hit doesn't cut into a reaction still in the air (`enemy_take_hit`).
     if mind.mode == GruntMode::Reacting && mind.flying && grade <= mind.grade {
         return;
@@ -938,6 +975,13 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
 /// Its health ran out: the death's sequence and flight, from the last hit's push.
 pub fn killed(enemy: &mut EnemyMotion, rules: &Grunt) {
     if enemy.grunt.is_none() {
+        return;
+    }
+    if rules.strider.is_some() {
+        if let Some(mut mind) = enemy.grunt.take() {
+            super::strider::killed(enemy, &mut mind);
+            enemy.grunt = Some(mind);
+        }
         return;
     }
     react(enemy, rules, 4);
@@ -1135,6 +1179,14 @@ pub fn step(
     } else if let Some(marauder) = &rules.marauder {
         let state = mind.state;
         super::marauder::think(enemy, &mut mind, rules, marauder, around, rng, &mut outcome);
+        state
+    } else if let Some(arcer) = &rules.arcer {
+        let state = mind.state;
+        super::arcer::think(enemy, &mut mind, rules, arcer, around, rng, &mut outcome);
+        state
+    } else if let Some(strider) = &rules.strider {
+        let state = mind.state;
+        super::strider::think(enemy, &mut mind, rules, strider, around, rng, &mut outcome);
         state
     } else if let Some(boss) = &rules.boss {
         let state = mind.state;
@@ -1780,7 +1832,10 @@ fn act(
         | GruntState::Retreat
         | GruntState::Leap
         | GruntState::Perch
-        | GruntState::Drop => {}
+        | GruntState::Drop
+        | GruntState::Brace
+        | GruntState::Launch
+        | GruntState::Settle => {}
     }
 }
 

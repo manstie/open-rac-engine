@@ -3304,4 +3304,271 @@
         respawn_ticks: 900, // the demo's
         drops: (bolts: (8, 12), bolt_value: 5, nanotech_chance: 0.5, nanotech: 1), // [placeholder]
     ),
+    arcer: (
+        // Class 0x1BF6 (7158), update 0x3A81C8 in Obani Gemini's image; its numbers there
+        // (level 11), the same for all 18 (pvars and its set-up, 0x3A9580).
+        radius: 0.5, // [placeholder: from its model's size]
+        height: 2.2,
+        hitpoints: 15.0, // pvar +0x30
+        kill_xp: 40, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 64.0, calm_ticks: 0),
+        moves: (walk_speed: 2.0, run_speed: 6.0, accel: 16.0, turn_degrees_per_second: 900.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Pvars +0x2C4 and +0x2CC, in its level areas [stand-in: anywhere], 10 u above or
+            // below.
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 30), // pvar +0x2D6, drawn once
+            give_up_one_in: 1, // at once
+            alerted_ticks: (0, 0), // unused: `alert_ticks`
+            hit_alert_ticks: (0, 0), // unused
+            // States 9 and 10 (0x3A9168); its patrol turns as it chases in the game.
+            wander: (
+                near: 6.0,
+                far: 9.0,
+                arrived: 2.0,
+                ticks: (400, 530),
+                walker: (accel: 8.0, speed: 2.0, turn_accel_degrees: 1440.0, turn_degrees: 480.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 480.0,
+            ),
+            // States 4, 7 and 8.
+            chase: (accel: 16.0, speed: 6.0, turn_accel_degrees: 1600.0, turn_degrees: 900.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: ( // unused
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block's thresholds; its model's own launches.
+            react: (
+                small: 0.2,
+                big: 0.75,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 25.0,
+                fall_gravity: 35.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+                hit_launch: Some((across: 10.0, up: 1.0, rise_gravity: 20.0, fall_gravity: 30.0, drift_ease: 3.0)),
+                die_launches: Some((
+                    (across: 10.0, up: 8.0, rise_gravity: 40.0, fall_gravity: 40.0, drift_ease: 9.0),
+                    (across: 10.0, up: 8.0, rise_gravity: 40.0, fall_gravity: 40.0, drift_ease: 9.0),
+                )),
+            ),
+            arcer: Some((
+                places: 2, // 1 to 3 in the game
+                wanders: false, // as 11 of the 18
+                near: 8.0,
+                face_degrees: 25.0,
+                arrived: 1.0,
+                place_degrees: 10.0,
+                leave_ticks: 240, // [stand-in: the game's go on]
+                apart: 2.0,
+                charge: 23,
+                charge_blend: 10,
+                charge_ticks: 60,
+                fire: 24,
+                fire_blend: 10,
+                fire_ticks: 6, // frame 3
+                muzzle: (ahead: 0.69, across: 0.03, height: 1.29),
+                over: 0.75,
+                seek: 3.0,
+                // Class 0x1C55 (0x3AD020): its line's width [placeholder]; pushed straight up.
+                shot: (speed: 17.0, radius: 0.15, life_ticks: 200, hit: (damage: 12, knockback: 0.0, lift: 3.0)),
+                bar: (widens: 2.0, most: 1.5),
+                alert_ticks: (580, 600),
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1BF6's 25 sequences and their ticks: 4 to 13, 15 to 17, 19, 21 and 22
+            // unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 2,
+                run: 3,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (18, 20),
+                taunt: 0, // unused
+                hit: 14, // its model's, tagged kind 0
+                swing: 0, // unused
+                ticks: [62, 182, 60, 42, 22, 180, 22, 62, 14, 60, 30, 62, 60, 62, 62, 80, 80, 60, 60, 60, 62, 120, 120, 32, 42],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 65, // the longer of sequences 18 and 20
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (4, 7), bolt_value: 5, nanotech_chance: 0.3, nanotech: 1), // [placeholder]
+    ),
+    strider: (
+        // Class 0x1699 (5785), update 0x353D78 in Koros's image; its numbers there (level 14),
+        // the most common of its five's (pvars and its set-up, 0x353E20).
+        radius: 1.5, // [placeholder: from its model's size]
+        height: 6.1,
+        hitpoints: 300.0, // pvar +0x30
+        kill_xp: 250, // [placeholder: the class's XP isn't read]
+        senses: (sight: 100.0, sight_degrees: 180.0, hearing: 0.0, lose: 100.0, leash: 100.0, calm_ticks: 0),
+        moves: (walk_speed: 5.0, run_speed: 10.0, accel: 15.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Twice pvar +0x31C, 15 u above or below; calm, it notices nearer (`strider`).
+            calm_sight: 100.0,
+            sight: 100.0,
+            sight_height: 15.0,
+            search_every: 8,
+            notice_ticks: (0, 0), // unused, as what follows but its walkers and hits
+            give_up_one_in: 1,
+            alerted_ticks: (0, 0),
+            hit_alert_ticks: (0, 0),
+            wander: (
+                near: 0.0,
+                far: 0.0,
+                arrived: 0.5,
+                ticks: (0, 0),
+                walker: (accel: 14.0, speed: 5.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 720.0,
+            ),
+            // State 4 with its guns down.
+            chase: (accel: 15.0, speed: 10.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+            swing: ( // unused
+                range: 0.0,
+                face_degrees: 0.0,
+                hit_ticks: (0, 0),
+                radius: 0.0,
+                ahead: 0.0,
+                height: 0.0,
+                hit: (damage: 0, knockback: 0.0, lift: 0.0),
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block's thresholds (+0x1B8, +0x1BC); no hit throws it.
+            react: (
+                small: 0.1,
+                big: 0.2,
+                across: 0.0,
+                up: 0.0,
+                rise_gravity: 30.0,
+                fall_gravity: 30.0,
+                drift: 0.0,
+                drift_ease: 0.0,
+            ),
+            strider: Some((
+                notice: 20.0,
+                wary: 40.0,
+                patrols: false, // as three of the five
+                side: 7.0,
+                gun_range: (8.0, 30.0),
+                missile_range: (20.0, 50.0),
+                missile_chance: 0.2,
+                missiles_beyond: 40.0,
+                missile_wait: 300,
+                decide_ticks: 30,
+                give_up: 15,
+                crowd: 7.0,
+                crowd_ticks: 150,
+                guard: (accel: 14.0, speed: 5.0, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 20.0, arrive: 0.5),
+                forward: 20,
+                backward: 21,
+                turret_accel_degrees: 1440.0,
+                turret_degrees: 360.0,
+                aimed_degrees: 5.0,
+                notices: 1,
+                calms: 4,
+                look: 3,
+                fight: 2,
+                raise: 9,
+                raised: 10,
+                fire: 11,
+                lower: 12,
+                aim_ticks: 30,
+                pairs: (4, 6),
+                fire_from: 12, // its seventh keyframe
+                fire_blend: 10,
+                gun_ticks: (16, 0), // its right gun's frame 9 and its left's 1
+                muzzles: (
+                    (ahead: 0.585, across: 1.045, height: 2.095),
+                    (ahead: 0.62, across: -1.085, height: 2.065),
+                ),
+                after_ticks: 20,
+                pause_ticks: (90, 120),
+                short: 5.0,
+                past: 5.0,
+                least: 0.5,
+                aim_height: 0.5, // so the kit's ball meets the kit hero's body [stand-in]
+                aside: 0.75,
+                arm_degrees: (60.0, 45.0, 28.0),
+                // Class 0x1738 (0x35E978): its burst's 0.5 u, on a ball of its own; pushes
+                // [placeholders].
+                shot: (speed: 35.0, radius: 0.5, life_ticks: 240, hit: (damage: 50, knockback: 6.0, lift: 4.0)),
+                open: 13,
+                ready: 14,
+                launch: 15,
+                close: 16,
+                ready_ticks: 30,
+                missiles: 8,
+                missile_every: 20,
+                fury_missiles: (8, 10), // pairs
+                fury_every: 12,
+                fury_rate: 1.5,
+                tubes: (
+                    (ahead: -1.1, across: 0.615, height: 2.705),
+                    (ahead: -1.1, across: -0.815, height: 2.65),
+                ),
+                tube_degrees: 11.3, // 0.2 across for 1 up
+                // Class 0x1747 (0x35F320); pushes [placeholders].
+                missile: (
+                    speed: 30.0,
+                    up_ticks: 100,
+                    gone_ticks: 10,
+                    around: 1.75,
+                    short_of_wall: 0.8,
+                    tries: 8,
+                    clear_of_sender: 2.0,
+                    sky: 64.0,
+                    mark_ticks: (60, 5),
+                    height: 24.0,
+                    fall_speed: 30.0,
+                    fall_ticks: 240,
+                    radius: 0.2,
+                    blast: 1.5,
+                    hit: (damage: 75, knockback: 7.0, lift: 6.0),
+                ),
+                feet: (
+                    (ahead: -0.015, across: 0.335, height: 0.2),
+                    (ahead: -0.01, across: -0.295, height: 0.2),
+                ),
+                foot_radius: 0.8,
+                foot_hit: (damage: 5, knockback: 6.0, lift: 4.0),
+                stuck_ticks: 45,
+            )),
+            size: (2.0, 2.0), // its set-up doubles its class's
+            // Class 0x1699's 22 sequences and their ticks; 6 to 8 are its jets', unused.
+            sequences: (
+                stand: 0,
+                idle: (0, 0),
+                walk: 20,
+                run: 5,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (19, 19),
+                taunt: 0, // unused
+                hit: 18,
+                swing: 0, // unused
+                ticks: [4, 78, 98, 328, 58, 80, 38, 58, 18, 38, 58, 18, 28, 58, 58, 28, 58, 118, 78, 158, 98, 98],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 158, // sequence 19
+        bursts: true,
+        respawn_ticks: 1800, // the demo's
+        drops: (bolts: (15, 20), bolt_value: 10, nanotech_chance: 1.0, nanotech: 2), // [placeholder]
+    ),
 )

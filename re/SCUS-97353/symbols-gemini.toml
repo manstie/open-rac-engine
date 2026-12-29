@@ -142,3 +142,108 @@ address = 0x003A3218
 kind = "function"
 confidence = "high"
 note = "Update of class 0x1B6F: hurts on its first frame, then is drawn for 20."
+
+[[symbol]]
+name = "arcer_update"
+address = 0x003A81C8
+kind = "function"
+confidence = "high"
+note = "Class 0x1BF6's update: its sub-modes, then its states."
+
+[[symbol]]
+name = "arcer_pre_update"
+address = 0x003A93A8
+kind = "function"
+confidence = "high"
+note = "Its set-up in state 0, its hits, its health and its target search; 1 to remove it."
+
+[[symbol]]
+name = "arcer_init"
+address = 0x003A9580
+kind = "function"
+confidence = "high"
+note = "State 0: set on the ground, its reaction block's numbers, health 10 where unset, then its patrol, its wander or standing."
+
+[[symbol]]
+name = "arcer_die"
+address = 0x003A9898
+kind = "function"
+confidence = "high"
+note = "moby_killed with (0, 3)."
+
+[[symbol]]
+name = "arcer_post_update"
+address = 0x003A98B8
+kind = "function"
+confidence = "high"
+note = "Its timers +0x2D0 and +0x2D4, and its frames in the state (+0x96)."
+
+[[symbol]]
+name = "arcer_alert_group"
+address = 0x003A9970
+kind = "function"
+confidence = "high"
+note = "Sets pvar +0x2D8 on every one of its class in its moby group."
+
+[[symbol]]
+name = "arcer_arc_spawn"
+address = 0x003ACE38
+kind = "function"
+confidence = "high"
+note = "(from, owner, velocity): class 0x1C55, 0.75 u over the ground, for 200 frames (0x1DE190)."
+
+[[symbol]]
+name = "arcer_arc_update"
+address = 0x003AD020
+kind = "function"
+confidence = "high"
+note = "Class 0x1C55's update: on by its velocity, hurting what the line between its ends meets, its half width growing 1/30 u a frame to 1.5 u."
+
+[[symbol]]
+name = "arcer_arc_sparks"
+address = 0x003AD290
+kind = "function"
+confidence = "medium"
+note = "Sparks at the arc's two ends."
+
+[[symbol]]
+name = "arcer_arc_shape"
+address = 0x003AD8F0
+kind = "function"
+confidence = "medium"
+note = "Draws a new jagged line of 32 points and its four branches."
+
+[[symbol]]
+name = "damage_line"
+address = 0x0041B840
+kind = "function"
+confidence = "medium"
+note = "(damage, push across, moby, from, to, flags, ...): hurts what the line meets; its push is that much along the moby's facing and 1 up."
+
+[[symbol]]
+name = "walker_go"
+address = 0x0042FC18
+kind = "function"
+confidence = "medium"
+note = "(moby, goal, way to face): runs a walker a frame."
+
+[[symbol]]
+name = "walker_go_to"
+address = 0x0042FBE8
+kind = "function"
+confidence = "high"
+note = "walker_go toward a point, facing it."
+
+[[symbol]]
+name = "walker_set_path"
+address = 0x0042F0D8
+kind = "function"
+confidence = "high"
+note = "(moby, path, last point, first point)."
+
+[[symbol]]
+name = "walker_follow_path"
+address = 0x0042FDC8
+kind = "function"
+confidence = "high"
+note = "Along a path, on to the next point within 0.5 u; 1 at its last."

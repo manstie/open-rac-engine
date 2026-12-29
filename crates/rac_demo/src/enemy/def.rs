@@ -90,6 +90,12 @@ pub enum EnemyKind {
     /// UYA's class 6969: the bruiser's big kin, going from place to place on a jetpack until
     /// a hit knocks it off, then on foot, firing long bolts ([`super::marauder`]).
     Marauder,
+    /// UYA's class 7158, Obani Gemini's: charging, then sending an electric arc along the
+    /// ground, a bar that widens as it goes ([`super::arcer`]).
+    Arcer,
+    /// UYA's class 5785, Koros's: a war machine on two legs, its turret firing two guns in
+    /// bursts or sending up missiles that come down round its prey ([`super::strider`]).
+    Strider,
 }
 
 /// Every archetype's definition.
@@ -128,6 +134,8 @@ pub struct Bestiary {
     pub bruiser: EnemyDef,
     pub drone: EnemyDef,
     pub marauder: EnemyDef,
+    pub arcer: EnemyDef,
+    pub strider: EnemyDef,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -171,6 +179,8 @@ impl Bestiary {
             EnemyKind::Bruiser => &self.bruiser,
             EnemyKind::Drone => &self.drone,
             EnemyKind::Marauder => &self.marauder,
+            EnemyKind::Arcer => &self.arcer,
+            EnemyKind::Strider => &self.strider,
             EnemyKind::Dropper => &self.dropper,
         }
     }

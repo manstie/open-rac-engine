@@ -88,11 +88,172 @@ confidence = "high"
 note = "Spawns it."
 
 [[symbol]]
-name = "class_1699_update"
+name = "strider_update"
 address = 0x00353D78
 kind = "function"
+confidence = "high"
+note = "Update of class 0x1699, the strider: its set-up, pre-update, sub-mode and state, then its turret, its body's hits and its jets."
+
+[[symbol]]
+name = "strider_machine"
+address = 0x001DD6E0
+kind = "data"
+confidence = "high"
+note = "Its state machine: sub-mode handlers at 0x1DD6B8 (8), state handlers at 0x2B4EE0 (32)."
+
+[[symbol]]
+name = "strider_init"
+address = 0x00353E20
+kind = "function"
+confidence = "high"
+note = "Its set-up on its first frame; spawns its turret (class 0x169B, pvar +0x260)."
+
+[[symbol]]
+name = "strider_place_turret"
+address = 0x00354250
+kind = "function"
+confidence = "high"
+note = "Puts the turret on the legs' point 0, turned by pvar +0x370."
+
+[[symbol]]
+name = "strider_aim"
+address = 0x00354668
+kind = "function"
+confidence = "high"
+note = "(moby, pvars, place): turns the turret and both arms to it; whether it is within 5 degrees."
+
+[[symbol]]
+name = "strider_aim_arm"
+address = 0x003544C0
+kind = "function"
+confidence = "high"
+note = "(moby, pvars, place, arm): one arm's joint layer."
+
+[[symbol]]
+name = "strider_missiles_allowed"
+address = 0x00354BA0
+kind = "function"
+confidence = "high"
+note = "(distance, moby, pvars, near and far too): its cool-down, its chance and open sky over its prey."
+
+[[symbol]]
+name = "strider_pre_update"
+address = 0x003553A0
+kind = "function"
+confidence = "high"
+note = "Each frame before its states: hits, health, and the search for prey."
+
+[[symbol]]
+name = "strider_blow_up"
+address = 0x00355868
+kind = "function"
+confidence = "high"
+note = "Its last: moby_killed, the explosion and both parts' pieces."
+
+[[symbol]]
+name = "strider_fire_gun"
+address = 0x00355B68
+kind = "function"
+confidence = "high"
+note = "(moby, pvars, arm): a shot (class 0x1738)."
+
+[[symbol]]
+name = "strider_burst_frame"
+address = 0x00355C58
+kind = "function"
+confidence = "high"
+note = "A burst's shots, on frames 9 and 1 of the turret's sequence."
+
+[[symbol]]
+name = "strider_launch_missile"
+address = 0x00355DA0
+kind = "function"
+confidence = "high"
+note = "(moby, pvars, tube): a missile (class 0x1747)."
+
+[[symbol]]
+name = "strider_step_hurts"
+address = 0x00356008
+kind = "function"
+confidence = "high"
+note = "Balls ahead of its feet, hurting while it walks."
+
+[[symbol]]
+name = "strider_pick_spot"
+address = 0x003579C0
+kind = "function"
 confidence = "medium"
-note = "Update of class 0x1699; not read."
+note = "(range record, out): a random spot near its path within near and far of its prey."
+
+[[symbol]]
+name = "strider_go_for_guns"
+address = 0x00358A48
+kind = "function"
+confidence = "high"
+note = "Picks a spot for its guns, the best of five, and sets out."
+
+[[symbol]]
+name = "strider_go_for_missiles"
+address = 0x00358D60
+kind = "function"
+confidence = "high"
+note = "The same for its missiles."
+
+[[symbol]]
+name = "strider_decide"
+address = 0x00359020
+kind = "function"
+confidence = "high"
+note = "Its sub-mode 5: guns or missiles, every 30 frames with nothing under way."
+
+[[symbol]]
+name = "strider_walk"
+address = 0x0035A3D0
+kind = "function"
+confidence = "high"
+note = "Its state 4, along its path."
+
+[[symbol]]
+name = "strider_shot_update"
+address = 0x0035E978
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1738."
+
+[[symbol]]
+name = "strider_shot_spawn"
+address = 0x0035EC80
+kind = "function"
+confidence = "high"
+note = "Spawns it."
+
+[[symbol]]
+name = "strider_missile_update"
+address = 0x0035F320
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1747: up, out of sight, marking, and down."
+
+[[symbol]]
+name = "strider_missile_spawn"
+address = 0x0035F980
+kind = "function"
+confidence = "high"
+note = "Spawns it."
+
+[[symbol]]
+name = "strider_missile_mark"
+address = 0x0035FAD0
+kind = "function"
+confidence = "high"
+note = "(missile, pvars): picks where it comes down."
+
+[[symbol]]
+name = "strider_missile_mark_draw"
+address = 0x00360000
+kind = "function"
+confidence = "medium"
+note = "Draws its mark on the ground."
 
 [[symbol]]
 name = "drone_wake_reserve"

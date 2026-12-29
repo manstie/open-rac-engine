@@ -15,6 +15,7 @@
 //!   on each other ([`FoeHits`]) land at the start of the next tick, and an enemy killed so
 //!   drops what it would for a hero, without his XP.
 
+pub mod arcer;
 pub mod boss;
 pub mod brain;
 pub mod bruiser;
@@ -35,6 +36,7 @@ pub mod ranger;
 pub mod shot;
 pub mod sparker;
 pub mod stinger;
+pub mod strider;
 pub mod thrower;
 pub mod trooper;
 
@@ -58,7 +60,7 @@ use brain::{EnemyMotion, EnemyState, EnemyStrike, EnemyView, HeroShape, HeroView
 use def::{Attack, Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::{EnemyLooks, EnemyModel, EnemyModels, HeldModel, HeldUntil, RiderModel};
+pub use looks::{ArmModel, EnemyLooks, EnemyModel, EnemyModels, HeldModel, HeldUntil, RiderModel};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +126,7 @@ impl Plugin for EnemyPlugin {
                     looks::pose_enemies,
                     looks::shrink_bursts,
                     looks::stretch_beams,
+                    looks::show_lobs,
                     looks::place_blades,
                     looks::wear_jetpacks,
                 )
@@ -477,6 +480,42 @@ fn fly_shots(
         .copied()
         .collect();
     for (entity, _, shot, transform) in &mut shots {
+        // Nothing stops an arc: a holo shield neither [not read].
+        if shot.0.bar.is_some() {
+            let step = shot::step_bar(&mut shot.0, &views, &shape, &others);
+            **transform = shot_transform(&shot.0);
+            for strike in step.hits {
+                hurt.write(HurtHero {
+                    player: strike.player,
+                    damage: strike.damage,
+                    knockback: strike.knockback,
+                });
+            }
+            foe_hits.0.extend(step.foe_hits);
+            if step.over {
+                commands.entity(*entity).retire();
+            }
+            continue;
+        }
+        if shot.0.lob.is_some() {
+            let step = shot::step_lob(&mut shot.0, &views, &shape, &others, &scene.0);
+            **transform = shot_transform(&shot.0);
+            for strike in step.hits {
+                hurt.write(HurtHero {
+                    player: strike.player,
+                    damage: strike.damage,
+                    knockback: strike.knockback,
+                });
+            }
+            foe_hits.0.extend(step.foe_hits);
+            if step.burst {
+                burst(&mut commands, shot.0.position);
+            }
+            if step.over {
+                commands.entity(*entity).retire();
+            }
+            continue;
+        }
         let motion = shot.0.velocity * brain::TICK;
         let blocked = arsenals
             .iter_mut()

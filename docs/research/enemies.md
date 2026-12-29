@@ -2362,7 +2362,7 @@ to fire, and can come down on jets. The name is ours. `trench_ranger_update` is 
   | Class | Count | Update | What it is |
   |---|---|---|---|
   | 5834 (0x16CA) | 97 | 0x35D120 | a legless hovering robot with a gun: the drone, below |
-  | 5785 (0x1699) | 5 | 0x353D78 | health 300, a pair of legs of 20 joints and 22 sequences [not read] |
+  | 5785 (0x1699) | 5 | 0x353D78 | health 300, two legs under a turret: the strider, below |
   | 5669 (0x1625) | 49 | 0x34D4D8 | the Crash Site's trooper, above |
   | 6476 (0x194C) | 4 | 0x3ACA68 | the dropship's pilot, above |
 
@@ -2479,6 +2479,180 @@ warped there.
 Its second path (states 7 and 8), its group's alert, its pieces, and the shot's look. A
 reserve coming in, a hit's flight and losing its prey are read but not traced.
 
+## Class 5785 (0x1699), the strider [code, data, UYA NTSC, 2026-12-29; not traced]
+
+A war machine on two legs, 6.1 u tall, five on Koros and one on level 6, with 300 health. It
+keeps to a path, walks to a spot near it, and there fires its two guns in bursts or sends up
+missiles that come down round its prey. The name is ours. It is two mobys: its legs (0x1699)
+and its turret (0x169B), which its legs' update places on their point 0 each frame
+(`strider_place_turret`) and which plays the same sequences. Addresses are in
+`re/SCUS-97353/symbols-koros.toml`.
+
+### Numbers [data, all 6]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 300 | health |
+| +0x44, +0x45 | 50, 75 | damage of its guns' shots and of its missiles (2 and 5 where 0) |
+| +0x264 | −1, or a level area's cuboid | where it notices prey, calm |
+| +0x268 | 20 (three), 10, 5, 0 | or this near across the ground; at least (+0x314 + +0x31C) ÷ 2 (40 u) once it has lost its prey |
+| +0x26C | 1 for one | hidden until its group's alert calls it (0x35BC18) |
+| +0x270 | 1 for one | it has no path and never leaves its place |
+| +0x27C | 1 for two | calm, it patrols its path |
+| +0x300 | a path; −1 for the one without | its path |
+| +0x304 | 7 (three), 9, 5, 3 | how far off its path its spots may be |
+| +0x308 | 0 (four), 0.4 (two) | it won't cross its path's gaps with more than this share of its health; 1 once the hero is in cuboid +0x30C |
+| +0x310, +0x314 | 8, 16 or 0; 30, 32, 35 or 50 | near and far of its guns' spots from its prey |
+| +0x318, +0x31C | 20 or 24; 50 | near and far of its missiles' spots; it looks for prey within twice +0x31C, within 15 u of its height |
+| +0x328 | 0.2 (three), 0.4, 0 (two) | the chance of missiles when both would do; where 0, middling hits don't make it flinch, and no flinch ends in missiles |
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | sequence 0. Prey in +0x264 or within +0x268, or a hit: 1, sequence 1 |
+| 1 noticing | at the sequence's end: fighting, sequence 2 |
+| 2 calming | sequence 4; at its end calm |
+| 3 | walking in to a set place along its path (+0x338), then fighting [not placed on any] |
+| 4 patrol | to its path's end at 5 u/s, sequence 3 there (328 ticks), and back; prey as in 0 |
+| 5 **fighting** | with nothing under way (states 1, 0x16, 0x1D) it decides, every 30 frames (below). Without prey, or with its prey farther than +0x31C + +0x304 from its path, for 15 of those: 2 |
+| 6, 7 | hidden, and coming out |
+
+**Deciding** (`strider_decide`, 0x359020). Missiles need 300 frames since the last, a target
+20–50 u off (+0x318, +0x31C), open sky for 64 u over it, and, nearer than 40 u, the chance
++0x328. Then:
+- **farther than +0x31C:** missiles, if its path comes no nearer than +0x314 + +0x304 to its
+  prey or they are allowed (at any distance); else its guns.
+- **otherwise:** missiles if allowed, else its guns.
+
+**Its spot** (`strider_pick_spot`, 0x3579C0, from 0x358A48 for its guns and 0x358D60 for its
+missiles): a random point of the part of its path within near and far of its prey, up to
++0x304 to the side. Five are tried and the best taken, or the first over 750:
+
+| For | Points |
+|---|---|
+| nothing between 5 u over the spot's ground and its prey (guns only) | 300 |
+| in the camera's view: the cosine *c* off its middle, × 1.5 past 0.5, else squared | 250 × that |
+| its own distance from its prey, from near to far (+0x310, +0x314) | 0 to 100 |
+| more than 5 u (guns) or 16 u (missiles) from where it is | 150 |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 3 | decides its next step along its path: a gap ahead, 5; for its guns, 0xB if they are down; for its missiles, 0xC if they are up; else 4 | |
+| 4 **walk** | toward the point 5 u on along its path, from 20 u to 10 u of path short of its spot easing over to the spot itself. Guns down: sequence 5, 10 u/s, 15 u/s². Guns up: 5 u/s, 14 u/s², sequence 0x14, or backward in 0x15 when its way is more than 102° off its prey's (0x14 again within 84°). It turns at 1,440°/s² up to 720°/s | within 0.5 u: 3, then 0xF. Stuck for 45 frames: over the obstacle on its jets, 8 |
+| 5, 6, 7 | off the ground on its jets (sequence 6), over the gap at its height along its path (sequence 7, 10 u/s, 10 u/s²), and down (sequence 8) | 3 |
+| 8, 9, 0xA | the same over what it is stuck on, 2 u up | 3 |
+| 0xB, 0x11 | guns up: sequence 9, turning its turret to its prey | 3, or 0x12 |
+| 0xC | guns down: sequence 0xC | 3 |
+| 0xF | at its spot | for its guns 0x12; for its missiles 0x17, or 0x12 with its prey within 15 u (¾ of +0x318) |
+| 0x12 **aim** | sequence 0xA, its turret turning to its prey at 1,440°/s² up to 360°/s | within 5°, 30 frames on, and 90 to 120 since its last burst: 0x13 |
+| 0x13 **burst** | below | after its shots: 0x14 |
+| 0x14, 0x16 | 20 frames, then until it next decides | |
+| 0x17 | sequence 0xD (58 ticks). With its prey within 15 u at first: 0x12 | 0x19 |
+| 0x18 | the same at 1.5 times the speed, after a flinch | 0x1A |
+| 0x19 | 30 frames | 0x1A |
+| 0x1A **missiles** | sequence 0xF: 8, one every 20 frames; after 0x18 16 to 20, one every 12 | 0x1B |
+| 0x1B, 0x1C | 30 frames, then sequence 0x10 (58 ticks) | 0x1D, and no more missiles for 300 frames |
+| 0xD, 0x1E **flinch** | sequence 0x12 (78 ticks), standing | with +0x328 over 0: 0x18; else 1 |
+| 0xE | a flinch on its jets: sequence 7 again | 3 |
+| 0x1F **death** | sequence 0x13 (158 ticks), the screen shaking at frames 21 and 53; on its jets, at once | an explosion of 2.5 u and pieces of both parts |
+
+- **On the move** to its guns' spot it fires bursts too, its turret alone playing sequence
+  0xB, 90 to 120 frames after the last.
+- **Prey staying near** (within +0x310 ÷ 2, or 7 u where that is less, or +0x310 itself
+  where that is under 7, so never where it is 0) for 150 frames while it aims or fires: it
+  finds another spot, half the time for its missiles if they are allowed.
+
+### Its guns (class 0x1738, spawn 0x35EC80, update 0x35E978)
+
+- **A burst** is 4 to 6 pairs: in sequence 0xB, entered at its seventh keyframe over 10
+  frames, its right gun fires at frame 9 and its left at frame 1, two ticks after, and the
+  sequence comes round every 18 ticks.
+- **Walked over its prey:** it aims at a point on the line from it through its prey, from 5 u
+  short of it at the burst's start to 5 u beyond at its end. Within 5.5 u it starts nearer,
+  0.5 u beyond its own place.
+- Each arm turns on its own (`strider_aim_arm`) to 0.75 u to its own side of that point, up
+  to 60° up and down, 45° outward and 28° inward. Its shot goes along its barrel.
+- **Its shot:** 35 u/s, 240 frames, a 0.05 u ball; it bursts for 0.5 u on whatever it meets,
+  hurting for +0x44 and pushing away from the strider.
+
+### Its missiles (class 0x1747, spawn 0x35F980, update 0x35F320)
+
+1. Up from its tubes in turn, 11° forward of straight up, at 30 u/s for 100 frames, shrinking
+   to nothing.
+2. 10 frames out of sight. Then it picks where to land (`strider_missile_mark`): every fourth
+   on its prey's own place, the others 1.75 u from it any way, 0.8 u short of a wall, eight
+   tries, and never within 2 u of the strider or under a roof. With nowhere, it is gone.
+3. A mark on the ground there, closing in for 60 frames, then 5 more.
+4. Down from 24 u over the mark at 30 u/s, bursting for 1.5 u on what it meets, for +0x45.
+
+So its prey has 113 frames to leave a place it was marked at.
+
+### Its body hurts
+
+- **Walking** (sequences 5, 0x14 and 0x15), a 0.8 u ball 0.4 u ahead of each foot (points 1
+  and 2): 5, pushing along its way.
+- **On its jets:** 2 u of ground under it, when that is within 5 u: 5, pushing outward; and
+  within 3 u as it leaves the ground and lands: 1. Either breaks crates.
+
+### Hits
+
+Its set-up sets the reaction's thresholds to 0.1 and 0.2 of its most health (pvars +0x1B8,
++0x1BC). A hit of 0.2 (60) or more makes it flinch; one of 0.1 (30) does only where +0x328 is
+over 0. It isn't thrown or turned by either, and nothing makes it flinch during a flinch or
+the missiles after it.
+
+### Where its points are [data, UYA NTSC, from Koros's image]
+
+Its set-up doubles both parts' class scales (0.2963 and 0.1980). At that size, from its feet
+(ahead, to its right, up):
+
+| Point | Where |
+|---|---|
+| its turret (legs' point 0) | standing 1.86 up, fighting 2.85, guns up 3.14 |
+| its right gun's muzzle, sequence 0xB frame 9 | 1.17, 2.09, 4.19 |
+| its left gun's, frame 1 | 1.24, −2.17, 4.13 |
+| where its missiles leave (turret's points 0 and 1, 0.35 u outward and 0.3 up), sequence 0xF | −2.2, 1.23, 5.41 and −2.2, −1.63, 5.3 |
+| its feet walking (legs' points 1 and 2), the middle of their round in sequence 5 | −0.43, 0.67 and −0.42, −0.59, from 0.14 to 2.5 up |
+
+A gun's muzzle is 0.5 u along its barrel, 0.775 u above and 0.3 u ahead of its point (7 right, 8
+left) in that joint's axes, which its arms' aim turns: at rest the barrels point outward. The
+turret's point 4 is where it looks from.
+
+### In the kit
+
+`rac_demo/src/enemy/strider.rs`, on the grunt's hits and walkers, its turret a top half
+(`TopMind`) and its missiles a shot of their own kind (`Lob`). One stands in the demo's
+south-east corner, its patrol's points its path, with the numbers most of Koros's five share.
+Stand-ins:
+- It notices prey within its distance, not in its level area, and looks for it within 100 u of
+  its home, not of itself.
+- Its spots are picked whatever the camera sees, and one too near its prey or too far, once
+  moved to the side, is put back on its path.
+- Stuck for 45 ticks, it takes where it is for its spot, where the game's goes over on its
+  jets.
+- Its guns' muzzles stay where its firing sequence has them, its arms' turn left out, and it
+  aims 0.5 u over its prey's feet.
+- Its shots are 0.5 u balls, their burst's size, and hurt only whoever they meet.
+- On the move it starts a burst only with its turret on its prey [the game's own check isn't
+  read].
+- Its feet hurt where they are halfway through a stride.
+- A missile is a plain capsule, and its mark a ring closing over half a second. The game's mark
+  is a quad 0.8 u either way: blue, two of them closing from 1.2 and 0.4 u in the first 30
+  frames, then orange.
+
+Left out: its path's gaps, its jets and what they hurt, the one hidden until its group's
+alert, walking in to a set place, its lights and smoke, the screen's shake as it falls, and
+its sounds. At the kit hero's 10 health, one shot (50) or missile (75) kills him.
+
+### Not read, or not traced
+
+The jets' look, its lights and smoke, its group's alert's own trigger, and whether its shots
+hurt other enemies (`coll_line`'s flags let them meet mobys [inferred]). Nothing here is
+traced.
+
 ## Obani Gemini's enemies [code, data, UYA NTSC, 2026-12-28]
 
 - **The image:** `cache/ghidra/ee/uya-gemini.ee.bin`, the EE memory of
@@ -2486,7 +2660,7 @@ reserve coming in, a hit's flight and losing its prey are read but not traced.
   `re/SCUS-97353/symbols-gemini.toml`. `enemy_find_target` is at 0x42B880.
 - **Its ground is round:** a height is the distance from an asteroid's middle (0x426048),
   and up is away from it (0x425C88). On a flat level the same code works in z.
-- **Its enemies:** 64 of class 0x1B6C (below), 18 of 0x1BF6 and 4 of 0x1BED [not read], and
+- **Its enemies:** 64 of class 0x1B6C and 18 of 0x1BF6 (below), 4 of 0x1BED [not read], and
   3 of the Crash Site's heavy (0x1C08).
 
 ## Class 7020 (0x1B6C), the flying sparker [code, data, UYA NTSC, 2026-12-28; not traced]
@@ -2536,6 +2710,105 @@ the sparker's stand-ins; its death is one burst.
 ### Not read, or left out
 
 Its group's alert and +0xBC in the kit, its lights (0x3A2550), its sounds, and a trace.
+
+## Class 7158 (0x1BF6), the arcer [code, data, UYA NTSC, 2026-12-29; not traced]
+
+A lean biped in a spiked helmet, 2.27 u tall, only on Obani Gemini (18). It walks up, or goes
+from one to another of a few places, charges for a second and sends an electric arc along the
+ground, a bar across its way that widens as it goes. The name is ours. Its functions: update
+0x3A81C8, pre-update 0x3A93A8, set-up 0x3A9580, post-update 0x3A98B8, death 0x3A9898, group
+alert 0x3A9970; its arc's spawn 0x3ACE38 and update 0x3AD020.
+
+### Numbers [data, all 18]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 15 | health |
+| +0x44 | 12 | its arc's damage |
+| +0x2C0, +0x2C8 | −1 for 3 and 8, or a level area | where it looks, calm and otherwise |
+| +0x2C4, +0x2CC | 16 u, 32 u | sight calm, and otherwise, within 10 u of its height |
+| +0x2DC | −1 for 4, or a level area | its places: the area's 1 to 3 cuboids, 0.5 to 12 u from where it starts |
+| +0x2E0 | −1 | a path to come in by (none has one) |
+| +0x2E4 | −1; 11 and 16 for one each | a group: once all of it is gone, it comes out without seeing anyone |
+| +0x2E8 | −1; 4 have one | its patrol, a path |
+| +0x2EC | 1 for 11 | without a patrol it stands; 0, it wanders |
+| +0x320 | −1 | an area to wander within |
+
+### Sub-modes (+0x95)
+
+| Sub-mode | Rules |
+|---|---|
+| 0 calm | a target, or its group +0x2E4 gone, once 0–30 frames (+0x2D6, drawn once) are out: fighting, sequence 3, its path (8), else its places (7), else 4. One of its group hit (+0x2D8): alert, for 480–600 frames |
+| 1 alert | state 3. A target: fighting. Its time (+0x2D0) out: calm, state 2 |
+| 2 fighting | without a target, after the first frame: alert for 580–600 frames |
+| 3 reacting | no health: dead. Else fighting, or alert for 580–600 frames |
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 2, 3 | no rules: it stands, in the sequence it was in (0 as placed) | |
+| 9 patrol | sequence 2 along its path, 2 u/s, 8 u/s², turning as in 4, on to the next point within 0.5 u of each | at the end: 1 |
+| 10 wander | sequence 2, the same speeds, turning at 1,440°/s² up to 480°/s, toward a point 5–8 u from home, then others 6–9 u from it, a new one within 2 u | after 400–530 frames: 1 |
+| 1 look round | sequence 1, still | at its end: 9, back the way it came, or 10 |
+| 4 **approach** | sequence 3 toward its target, 6 u/s, 16 u/s², turning at 1,600°/s² up to 900°/s | within 8 u across, facing it within 25°: 5, sequence 0x17 over 10 frames |
+| 7 **to a place** | the same toward one of its places: over the list, one farther from its target than the last picked (or any, while that one is within 2 u of itself), and more than 2 u from itself | within 1 u: turns to its target; within 10°: 5, over 10–15 frames |
+| 8 | the same along its path +0x2E0 | at its end: 4, or 7 with places |
+| 5 **charge** | stands turning to its target, sparks growing at point 0 | from 60 frames, with nothing between its gun (0.5 u back from point 0's joint) and its target: 6, sequence 0x18 over 10 frames |
+| 6 **fire** | at frame 3 its arc leaves its point 0 | at its end: 4, or 7 with places |
+
+- **Without places it doesn't back off:** it charges again as soon as it is within 8 u.
+- **In the savestate** the ones with a path are in state 9, those with +0x2EC in 2 and the
+  others in 10, up to 3 u from where they were placed [checked in memory].
+
+### The arc (class 0x1C55)
+
+- **Its way** is from the muzzle to its target's place (+0x220), flattened to the ground, at
+  17 u/s. It starts 0.75 u over the ground under the muzzle (sought 3 u up and down) and goes
+  straight on for 200 frames, 57 u, through whatever is in its way.
+- **Its bar** lies flat across its way. Each end is 0 from its middle at first and 1/30 u
+  farther each frame, up to 1.5 u: 3 u wide after 45 frames.
+- **It hurts** what the line from end to end meets, every frame, for its owner's +0x44 (1
+  once its owner is gone), with a push straight up only (`damage_info_fill`'s, scaled by 0
+  across). The hero's own time between hits keeps it to one.
+- **Its look:** a jagged line of 32 points redrawn every 3–5 frames, with four short
+  branches, and sparks at both ends. Twelve can be drawn at once.
+
+### Hits and death
+
+Thrown at 0.2 of its most health and more, by its model's launches. It dies at its flight's
+end (`moby_killed`).
+
+| Sequence | Kind | Across, up | Rise, fall | Ease | Frames |
+|---|---|---|---|---|---|
+| 14 | 0 | 10, 1 | 20, 30 | 3 | 6–13 |
+| 18 | 3 | 10, 8 | 40, 40 | 9 | 7–13 |
+| 20 | 3 | 10, 8 | 40, 40 | 9 | 7–13 |
+
+### Where its points are [data, UYA NTSC, from Obani Gemini's core]
+
+At frame 3 of sequence 0x18 (tick 6) its muzzle, point 0, is 0.69 u ahead of its origin, 0.03
+to its right and 1.29 up. Point 1 is on joint 12 [not read].
+
+### In the kit
+
+`rac_demo/src/enemy/arcer.rs`, on the grunt's hits and walkers; its arc is a shot with a
+`Bar`. Two stand east of the drones at the demo's south end, one of them patrolling, each
+with two places. Stand-ins:
+- It sees prey within its sight, not its level areas.
+- Its places are its patrol's last points, and it gives up on one after 240 ticks.
+- Its line of fire is taken from where its arc leaves, not from its gun as it charges.
+- Alert, it stands in sequence 0, where the game's goes on in the one it was in.
+- It wanders 6–9 u from the first, and turns on its patrol as it does wandering.
+- Its arc passes a holo shield, and is drawn as a straight blue beam.
+
+Left out: coming out once a group is gone, its group's alert, its sparks and its sounds. At
+the kit hero's 10 health, its arc (12) kills him.
+
+### Not read, or not traced
+
+What its reaction block's +0x30 and +0x34 do (0.5 and 0.1, both 1.25 once dead), and whether
+its arc hurts other enemies. Nothing here is traced.
 
 ## The Command Center's enemies [code, data, UYA NTSC, 2026-12-28]
 

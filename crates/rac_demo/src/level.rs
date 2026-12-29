@@ -1227,6 +1227,42 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
                 Vec3::new(-55.0, 1.0, -148.0),
             ],
         ),
+        // Between the drones and the flying sparkers, two of Obani Gemini's arcers: one
+        // standing with two places to fight from, the last two points of its patrol, and one
+        // walking to and fro along the two before its own.
+        spawn(
+            "arcer 1",
+            EnemyKind::Arcer,
+            at(24.0, -152.0),
+            180.0,
+            vec![at(21.0, -146.0), at(28.0, -149.0)],
+        ),
+        spawn(
+            "arcer 2",
+            EnemyKind::Arcer,
+            at(34.0, -154.0),
+            180.0,
+            vec![
+                at(32.0, -154.0),
+                at(38.0, -152.0),
+                at(32.0, -147.0),
+                at(37.0, -146.0),
+            ],
+        ),
+        // In the south-east corner, Koros's strider, standing until a hero comes near, then
+        // going up and down its path, its patrol's points, and firing.
+        spawn(
+            "strider",
+            EnemyKind::Strider,
+            at(62.0, -152.0),
+            180.0,
+            vec![
+                at(50.0, -154.0),
+                at(62.0, -152.0),
+                at(72.0, -144.0),
+                at(74.0, -132.0),
+            ],
+        ),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.

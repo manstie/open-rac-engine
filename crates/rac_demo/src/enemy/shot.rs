@@ -6,13 +6,17 @@
 //! A beam (class 6306's, `beamer_beam_update`) is a shot held at the hand it left: its tip
 //! moves on and lies where it meets the world, and it hurts what the line from the hand to
 //! the tip crosses, each once, until its time is out. A bolt (class 0x1BF4's, the marauder's)
-//! is a beam that lets go of its hand: its tail follows its tip ([`Tail`]).
+//! is a beam that lets go of its hand: its tail follows its tip ([`Tail`]). An arc (class
+//! 0x1C55's, the arcer's) is a line across its way, from one end to the other, that widens
+//! as it goes ([`Bar`]), through whatever is in its way. A missile (class 0x1747's, the
+//! strider's) goes up out of sight and comes down on a mark beside its prey ([`Lob`]).
 
 use bevy::prelude::*;
 use rac_hero::CollisionWorld;
+use serde::{Deserialize, Serialize};
 
 use super::brain::{
-    EnemyStrike, EnemyView, HeroShape, HeroStrike, HeroView, TICK, flat, knockback,
+    EnemyStrike, EnemyView, HeroShape, HeroStrike, HeroView, TICK, facing, flat, knockback,
 };
 use super::def::{HeroHit, ShotDef};
 
@@ -31,10 +35,14 @@ pub struct ShotMotion {
     /// Fired by this enemy, hurting whoever it meets but that one, heroes and enemies alike
     /// (the drone's).
     pub anyone: Option<Entity>,
-    /// A beam's hand, where its line starts; `position` is its tip.
+    /// A beam's hand, where its line starts; `position` is its tip. An arc's two ends.
     pub anchor: Option<Vec3>,
     /// How a bolt's `anchor` follows its tip; a beam's stays at the hand.
     pub tail: Option<Tail>,
+    /// How an arc widens, its ends across its way.
+    pub bar: Option<Bar>,
+    /// Where a missile is on its way up and down again.
+    pub lob: Option<Lobbed>,
     /// The heroes (by player bit) and the foe a beam has hurt.
     pub struck: u32,
     pub struck_foe: bool,
@@ -47,6 +55,134 @@ pub struct Tail {
     pub wait: u32,
     pub velocity: Vec3,
     pub gap: f32,
+}
+
+/// How an arc widens: each end moves this fast from its middle, u/s, up to `most` u.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Bar {
+    pub widens: f32,
+    pub most: f32,
+}
+
+/// A missile's numbers: up out of sight, then down on a mark. Speeds in u/s.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Lob {
+    /// Up at this speed for this long, then out of sight.
+    pub speed: f32,
+    pub up_ticks: u32,
+    pub gone_ticks: u32,
+    /// Its mark is this far from its prey, any way round, and this far short of a wall
+    /// between; it tries this many places.
+    pub around: f32,
+    pub short_of_wall: f32,
+    pub tries: u32,
+    /// Never this near whoever sent it, nor with anything this far over its prey.
+    pub clear_of_sender: f32,
+    pub sky: f32,
+    /// The mark closes in over the first of these and stays for the second, then the missile
+    /// falls to it from this high, for at most this long.
+    pub mark_ticks: (u32, u32),
+    pub height: f32,
+    pub fall_speed: f32,
+    pub fall_ticks: u32,
+    /// Its body, and the ball its burst hurts in, pushing away from whoever sent it.
+    pub radius: f32,
+    pub blast: f32,
+    pub hit: HeroHit,
+}
+
+/// What a missile is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LobStage {
+    Up,
+    Gone,
+    Marked,
+    Down,
+}
+
+/// Where a missile is: the shot's `ticks_left` are its stage's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lobbed {
+    pub rules: Lob,
+    pub stage: LobStage,
+    /// Whoever sent it, and where from.
+    pub by: Entity,
+    pub from: Vec3,
+    /// Its prey, a hero by player or an enemy, and where that was as it left.
+    pub prey: LobPrey,
+    pub last_seen: Vec3,
+    /// It marks its prey's own place, if it may.
+    pub exact: bool,
+    /// The way round its prey it tries first, radians.
+    pub turn: f32,
+    /// Where it comes down, once marked.
+    pub mark: Vec3,
+}
+
+/// Who a missile is meant for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LobPrey {
+    pub player: Option<usize>,
+    pub foe: Option<Entity>,
+}
+
+impl Lob {
+    /// Whether nothing is over `at` as high as its missiles need.
+    pub fn open_sky(&self, at: Vec3, world: &dyn CollisionWorld) -> bool {
+        world
+            .cast_ray(at + Vec3::Y * 0.5, Vec3::Y * self.sky)
+            .is_none()
+    }
+}
+
+impl Lobbed {
+    /// Where its prey is now, or was last.
+    fn prey(&self, heroes: &[HeroView], enemies: &[EnemyView]) -> Vec3 {
+        let LobPrey { player, foe } = self.prey;
+        let foe = foe.and_then(|foe| {
+            let foe = enemies.iter().find(|enemy| enemy.entity == foe)?;
+            foe.alive.then_some(foe.position)
+        });
+        let hero = || {
+            let hero = heroes.iter().find(|hero| Some(hero.player) == player)?;
+            hero.alive.then_some(hero.position)
+        };
+        foe.or_else(hero).unwrap_or(self.last_seen)
+    }
+
+    /// Where it comes down (`strider_missile_mark`): on its prey's own place, or round it,
+    /// under open sky and clear of whoever sent it; nowhere if none of its tries is.
+    fn find_mark(&self, prey: Vec3, world: &dyn CollisionWorld) -> Option<Vec3> {
+        /// How high it looks from, over a step or a kerb.
+        const KNEE: f32 = 0.5;
+        /// Each try is this far round from the one before: three eighths of a turn goes
+        /// through all eight.
+        const ROUND: f32 = std::f32::consts::TAU * 3.0 / 8.0;
+        let rules = &self.rules;
+        let lands = |at: Vec3| {
+            let clear = flat(at - self.from).length() >= rules.clear_of_sender;
+            if !clear || !rules.open_sky(at, world) {
+                return None;
+            }
+            let down = Vec3::NEG_Y * rules.height;
+            let ground = world.cast_ray(at + Vec3::Y * KNEE, down)?;
+            Some(at + Vec3::Y * KNEE + down * ground.fraction)
+        };
+        if self.exact
+            && let Some(mark) = lands(prey)
+        {
+            return Some(mark);
+        }
+        (0..rules.tries).find_map(|attempt| {
+            let way = facing(self.turn + ROUND * attempt as f32);
+            let far = world
+                .cast_ray(prey + Vec3::Y * KNEE, way * rules.around)
+                .map_or(rules.around, |wall| {
+                    (wall.fraction * rules.around - rules.short_of_wall).max(0.0)
+                });
+            lands(prey + way * far)
+        })
+    }
 }
 
 impl ShotMotion {
@@ -62,6 +198,8 @@ impl ShotMotion {
             anyone: None,
             anchor: None,
             tail: None,
+            bar: None,
+            lob: None,
             struck: 0,
             struck_foe: false,
         }
@@ -88,6 +226,50 @@ impl ShotMotion {
         }
     }
 
+    /// An arc from `from` along the ground at `velocity`, no wider than a point yet.
+    pub fn bar(from: Vec3, velocity: Vec3, def: &ShotDef, bar: Bar) -> Self {
+        Self {
+            bar: Some(bar),
+            ..Self::beam(from, velocity, def)
+        }
+    }
+
+    /// A missile from `from` along `way`, sent by `by` after `prey`, last seen at
+    /// `last_seen`: marking that one's own place if `exact`, or `turn` round it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lob(
+        from: Vec3,
+        way: Vec3,
+        rules: &Lob,
+        by: Entity,
+        prey: LobPrey,
+        last_seen: Vec3,
+        exact: bool,
+        turn: f32,
+    ) -> Self {
+        let def = ShotDef {
+            speed: rules.speed,
+            radius: rules.radius,
+            life_ticks: rules.up_ticks,
+            hit: rules.hit,
+            gravity: 0.0,
+        };
+        Self {
+            lob: Some(Lobbed {
+                rules: *rules,
+                stage: LobStage::Up,
+                by,
+                from,
+                prey,
+                last_seen,
+                exact,
+                turn,
+                mark: last_seen,
+            }),
+            ..Self::new(from, way * rules.speed, &def)
+        }
+    }
+
     /// The point of the shot nearest `to`: a beam's along its line, a ball's its middle.
     pub fn nearest(&self, to: Vec3) -> Vec3 {
         let Some(hand) = self.anchor else {
@@ -109,6 +291,8 @@ pub struct BeamStep {
     pub foe_hits: Vec<EnemyStrike>,
     /// Its time is out.
     pub over: bool,
+    /// It burst where it now is (a missile).
+    pub burst: bool,
 }
 
 /// How a shot ended.
@@ -209,6 +393,144 @@ pub fn step_beam(
             *hand += step.clamp_length_max(left.max(0.0));
         }
     }
+    hurt_along(beam, way, heroes, hero_shape, enemies, &mut step);
+    beam.ticks_left = beam.ticks_left.saturating_sub(1);
+    step.over = beam.ticks_left == 0;
+    step
+}
+
+/// One tick of an arc: on, through anything solid, hurting what its line crosses as a beam's
+/// does, then wider.
+pub fn step_bar(
+    arc: &mut ShotMotion,
+    heroes: &[HeroView],
+    hero_shape: &HeroShape,
+    enemies: &[EnemyView],
+) -> BeamStep {
+    let mut step = BeamStep::default();
+    let (Some(end), Some(bar)) = (arc.anchor, arc.bar) else {
+        step.over = true;
+        return step;
+    };
+    let motion = arc.velocity * TICK;
+    arc.anchor = Some(end + motion);
+    arc.position += motion;
+    let velocity = arc.velocity;
+    hurt_along(arc, velocity, heroes, hero_shape, enemies, &mut step);
+    let middle = (end + motion).midpoint(arc.position);
+    let half = (end + motion).distance(arc.position) / 2.0;
+    let way = flat(arc.velocity).normalize_or_zero();
+    let across = Vec3::new(-way.z, 0.0, way.x) * (half + bar.widens * TICK).min(bar.most);
+    arc.anchor = Some(middle - across);
+    arc.position = middle + across;
+    arc.ticks_left = arc.ticks_left.saturating_sub(1);
+    step.over = arc.ticks_left == 0;
+    step
+}
+
+/// One tick of a missile: up, out of sight, over its mark and down on it, bursting on the
+/// first thing it meets. It falls straight down, past a holo shield, which stands upright.
+pub fn step_lob(
+    shot: &mut ShotMotion,
+    heroes: &[HeroView],
+    hero_shape: &HeroShape,
+    enemies: &[EnemyView],
+    world: &dyn CollisionWorld,
+) -> BeamStep {
+    let mut step = BeamStep::default();
+    let Some(mut lob) = shot.lob else {
+        step.over = true;
+        return step;
+    };
+    let rules = lob.rules;
+    let motion = shot.velocity * TICK;
+    shot.ticks_left = shot.ticks_left.saturating_sub(1);
+    let ends = shot.ticks_left == 0;
+    match lob.stage {
+        LobStage::Up => {
+            shot.position += motion;
+            if ends {
+                lob.stage = LobStage::Gone;
+                shot.velocity = Vec3::ZERO;
+                shot.ticks_left = rules.gone_ticks;
+            }
+        }
+        LobStage::Gone if ends => {
+            let prey = lob.prey(heroes, enemies);
+            match lob.find_mark(prey, world) {
+                Some(mark) => {
+                    lob.stage = LobStage::Marked;
+                    lob.mark = mark;
+                    shot.position = mark + Vec3::Y * rules.height;
+                    shot.ticks_left = rules.mark_ticks.0 + rules.mark_ticks.1;
+                }
+                None => step.over = true,
+            }
+        }
+        LobStage::Marked if ends => {
+            lob.stage = LobStage::Down;
+            shot.velocity = Vec3::NEG_Y * rules.fall_speed;
+            shot.ticks_left = rules.fall_ticks;
+        }
+        LobStage::Gone | LobStage::Marked => {}
+        LobStage::Down => {
+            let ground = world.cast_ray(shot.position, motion);
+            shot.position += motion * ground.map_or(1.0, |hit| hit.fraction);
+            let turned = shot.turned;
+            let foes = || {
+                enemies
+                    .iter()
+                    .filter(move |enemy| enemy.alive && turned.is_some_and(|by| by != enemy.entity))
+            };
+            let prey = || {
+                heroes
+                    .iter()
+                    .filter(move |hero| hero.alive && turned.is_none())
+            };
+            let at = shot.position;
+            let met = foes().any(|enemy| enemy.distance(at) <= rules.radius)
+                || prey().any(|hero| hero_shape.distance(hero.position, at) <= rules.radius);
+            if ground.is_some() || met {
+                step.burst = true;
+                step.over = true;
+                let push = knockback(flat(at - lob.from), &rules.hit);
+                for hero in prey() {
+                    if hero_shape.distance(hero.position, at) <= rules.blast {
+                        step.hits.push(HeroStrike {
+                            player: hero.player,
+                            damage: rules.hit.damage,
+                            knockback: push,
+                        });
+                    }
+                }
+                for enemy in foes() {
+                    if enemy.distance(at) <= rules.blast {
+                        step.foe_hits.push(EnemyStrike {
+                            target: enemy.entity,
+                            by: lob.by,
+                            damage: rules.hit.damage as f32,
+                            push: flat(push),
+                        });
+                    }
+                }
+            }
+            step.over |= ends;
+        }
+    }
+    shot.lob = Some(lob);
+    step
+}
+
+/// Hurts each hero a shot's line crosses once, or, fired at another enemy, the first enemy
+/// but its caster, pushing them along `way`.
+fn hurt_along(
+    beam: &mut ShotMotion,
+    way: Vec3,
+    heroes: &[HeroView],
+    hero_shape: &HeroShape,
+    enemies: &[EnemyView],
+    step: &mut BeamStep,
+) {
     let push = flat(knockback(way, &beam.hit));
     if let Some(caster) = beam.turned {
         if !beam.struck_foe
@@ -241,9 +563,6 @@ pub fn step_beam(
             });
         }
     }
-    beam.ticks_left = beam.ticks_left.saturating_sub(1);
-    step.over = beam.ticks_left == 0;
-    step
 }
 
 /// The ball a beam's tip is tested as against the world.
