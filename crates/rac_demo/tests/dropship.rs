@@ -73,7 +73,7 @@ impl Scene {
         let ship = EnemyMotion::new(HOME, -FRAC_PI_2, vec![Vec3::new(-40.0, 6.0, 0.0), STOP])
             .in_group(Some(1));
         let mut bodies = vec![ship];
-        let mut defs = vec![bestiary.dropship.clone()];
+        let mut defs = vec![bestiary.get(EnemyKind::Dropship).clone()];
         for kind in cargo {
             bodies.push(EnemyMotion::new(STOP.with_y(0.0), 0.0, Vec::new()).in_group(Some(1)));
             defs.push(bestiary.get(*kind).clone());

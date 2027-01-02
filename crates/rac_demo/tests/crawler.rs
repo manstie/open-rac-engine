@@ -40,11 +40,11 @@ fn crawler(def: EnemyDef) -> (EnemyDef, Grunt) {
 }
 
 fn small() -> (EnemyDef, Grunt) {
-    crawler(Bestiary::default().crawler_small)
+    crawler(*Bestiary::default().crawler_small)
 }
 
 fn big() -> (EnemyDef, Grunt) {
-    crawler(Bestiary::default().crawler_big)
+    crawler(*Bestiary::default().crawler_big)
 }
 
 /// It on the floor at the origin facing −z.
@@ -197,6 +197,9 @@ fn tumbling_into_another_enemy_it_bursts_there_and_hurts_it() {
         group: None,
         crowds: true,
         volleying: None,
+        squad: None,
+        alarmed: false,
+        has_turn: false,
     }];
     brain::struck(&mut enemy, &def, 0, 1.0, Vec3::new(-8.0, 2.0, 0.0));
     brain::killed(&mut enemy, &def);

@@ -41,11 +41,11 @@ fn rules(def: EnemyDef) -> (EnemyDef, Grunt) {
 }
 
 fn lurker() -> (EnemyDef, Grunt) {
-    rules(Bestiary::default().lurker)
+    rules(*Bestiary::default().lurker)
 }
 
 fn dropper() -> (EnemyDef, Grunt) {
-    rules(Bestiary::default().dropper)
+    rules(*Bestiary::default().dropper)
 }
 
 /// The lurker at the origin, its route 16 u along −z.

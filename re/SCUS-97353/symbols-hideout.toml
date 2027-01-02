@@ -1,0 +1,291 @@
+# Ratchet & Clank: Up Your Arsenal (NTSC-U, SCUS-97353): named addresses in Qwark's
+# Hideout's image. Format: re/README.md. Found 2027-01-02 by static analysis in Ghidra
+# (project `uya-hideout`) of `uyantsc-hideout-play.p2s` (docs/re-setup.md), for its enemies
+# (PLAN.md RE.11; docs/research/enemies.md, "Qwark's Hideout's enemies").
+
+release = "SCUS-97353"
+image = "Qwark's Hideout (level 19), warped to from Veldin; uyantsc-hideout-play.p2s (2027-01-02)"
+notes = """
+Qwark's Hideout's level overlay puts its code, and the shared enemy functions with it, at
+other addresses than the other levels', so these hold only in its image.
+"""
+
+[[symbol]]
+name = "hover_guard_turn_ready"
+address = 0x003ADE18
+kind = "function"
+confidence = "high"
+note = "Whether its group's turn to fire is its own and its cool-down is over."
+
+[[symbol]]
+name = "hover_guard_take_turn"
+address = 0x003ADE38
+kind = "function"
+confidence = "high"
+note = "Takes the turn to fire for its group (+0xBC of each)."
+
+[[symbol]]
+name = "hover_guard_end_turn"
+address = 0x003ADE98
+kind = "function"
+confidence = "high"
+note = "Gives the turn up."
+
+[[symbol]]
+name = "hover_guard_voice"
+address = 0x003ADEF0
+kind = "function"
+confidence = "medium"
+note = "Its voice lines."
+
+[[symbol]]
+name = "hover_guard_update"
+address = 0x003AE060
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1AB8: its sub-modes, then its states."
+
+[[symbol]]
+name = "hover_guard_init"
+address = 0x003AFAE0
+kind = "function"
+confidence = "high"
+note = "Its set-up, on its first frame; spawns class 0x1D62 under it."
+
+[[symbol]]
+name = "hover_guard_post_update"
+address = 0x003AFE10
+kind = "function"
+confidence = "high"
+note = "Each frame after its state: its height, its cool-down and its looks."
+
+[[symbol]]
+name = "hover_guard_pre_update"
+address = 0x003B0198
+kind = "function"
+confidence = "high"
+note = "Each frame before its state: its hits, its health, its pieces and its target."
+
+[[symbol]]
+name = "hover_guard_pick_way"
+address = 0x003B0508
+kind = "function"
+confidence = "high"
+note = "Where state 0xC sends it: its way in, its path, its places, its own or its prey."
+
+[[symbol]]
+name = "hover_guard_line_clear"
+address = 0x003B0608
+kind = "function"
+confidence = "high"
+note = "(height, moby): whether the line to its prey from that height is clear."
+
+[[symbol]]
+name = "hover_guard_break_glass"
+address = 0x003B06E8
+kind = "function"
+confidence = "medium"
+note = "Breaks class 0x1CB7 within 3 u ahead of it."
+
+[[symbol]]
+name = "hover_guard_fire"
+address = 0x003B08B0
+kind = "function"
+confidence = "high"
+note = "A burst's shots, on frames 4 (point 3) and 12 (point 2) of sequence 9."
+
+[[symbol]]
+name = "hover_guard_blow_up"
+address = 0x003B0AB8
+kind = "function"
+confidence = "high"
+note = "Explodes at its point 4 and is gone."
+
+[[symbol]]
+name = "hover_guard_own_kind_clear"
+address = 0x003B0BF0
+kind = "function"
+confidence = "high"
+note = "Whether none of its own class is within 3 u ahead of it."
+
+[[symbol]]
+name = "hover_guard_drop_piece"
+address = 0x003B0CD8
+kind = "function"
+confidence = "high"
+note = "(moby, piece): takes the bangle off and throws it."
+
+[[symbol]]
+name = "hover_guard_lose_piece"
+address = 0x003B0F00
+kind = "function"
+confidence = "high"
+note = "Takes one of its pieces at random, 3 with 2."
+
+[[symbol]]
+name = "hover_guard_pieces_by_health"
+address = 0x003B0FB8
+kind = "function"
+confidence = "high"
+note = "A piece for each 13.33% of its health lost."
+
+[[symbol]]
+name = "hover_guard_become_torso"
+address = 0x003B1070
+kind = "function"
+confidence = "high"
+note = "Killed: blows up into a torso with a tenth of its health."
+
+[[symbol]]
+name = "hover_guard_glow"
+address = 0x003B1218
+kind = "function"
+confidence = "medium"
+note = "Draws its glow."
+
+[[symbol]]
+name = "gnome_update"
+address = 0x003BEBB0
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1C13: its sub-modes, then its states."
+
+[[symbol]]
+name = "gnome_pre_update"
+address = 0x003C0090
+kind = "function"
+confidence = "high"
+note = "Each frame before its state: its hits and its target."
+
+[[symbol]]
+name = "gnome_init"
+address = 0x003C0500
+kind = "function"
+confidence = "high"
+note = "Its set-up; gone at once if the hero is within 9 u."
+
+[[symbol]]
+name = "gnome_walk"
+address = 0x003C07A0
+kind = "function"
+confidence = "high"
+note = "(moby, gait, goal): its walker at a gait's speed times its rate."
+
+[[symbol]]
+name = "gnome_blades"
+address = 0x003C0920
+kind = "function"
+confidence = "high"
+note = "(moby, point, point): a ball midway between them, as wide as they are apart."
+
+[[symbol]]
+name = "gnome_post_update"
+address = 0x003C0AA8
+kind = "function"
+confidence = "high"
+note = "Each frame after its state."
+
+[[symbol]]
+name = "gnome_remove"
+address = 0x003C0B48
+kind = "function"
+confidence = "medium"
+note = "Removes it, or puts it back to come through its spawner."
+
+[[symbol]]
+name = "gnome_die"
+address = 0x003C0B98
+kind = "function"
+confidence = "high"
+note = "moby_killed, then the removal above."
+
+[[symbol]]
+name = "gnome_alert_group"
+address = 0x003C0C10
+kind = "function"
+confidence = "high"
+note = "Alerts its class in its group: the buried come up, the calm turn alert."
+
+[[symbol]]
+name = "hover_guard_shot_update"
+address = 0x003D0420
+kind = "function"
+confidence = "high"
+note = "Update of class 0x1DE0: straight on, hurting what it meets, for its time."
+
+[[symbol]]
+name = "hover_guard_shot_spawn"
+address = 0x003D04E8
+kind = "function"
+confidence = "high"
+note = "Spawns it."
+
+[[symbol]]
+name = "moby_killed"
+address = 0x00435090
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_anim_blend"
+address = 0x00435A38
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "moby_set_state"
+address = 0x00435D78
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "ball_damage_pushed"
+address = 0x00437480
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_take_hit"
+address = 0x00443548
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_react"
+address = 0x00443C70
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_react_update"
+address = 0x00444CA8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "enemy_find_target"
+address = 0x00447C40
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_face"
+address = 0x0044C7D8
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."
+
+[[symbol]]
+name = "walker_set_params"
+address = 0x0044C840
+kind = "function"
+confidence = "medium"
+note = "Veldin's, matched by its code."

@@ -219,7 +219,13 @@ fn face(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker, at: Vec3
 
 /// Toward `to` whichever way it faces (its walker's flag 0x10), stopping there or going on
 /// past it.
-fn slide(enemy: &mut EnemyMotion, mind: &mut GruntMind, walker: &Walker, to: Vec3, stops: bool) {
+pub(super) fn slide(
+    enemy: &mut EnemyMotion,
+    mind: &mut GruntMind,
+    walker: &Walker,
+    to: Vec3,
+    stops: bool,
+) {
     let way = flat(to - enemy.position);
     if way.length() < 1e-4 {
         return;

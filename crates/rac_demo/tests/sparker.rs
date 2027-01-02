@@ -32,7 +32,7 @@ fn ground() -> ParryWorld {
 }
 
 fn sparker() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().sparker;
+    let def = *Bestiary::default().sparker;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };
@@ -325,7 +325,7 @@ fn two_runs_from_the_same_seed_are_the_same() {
 }
 
 fn flying() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().sparker_flying;
+    let def = *Bestiary::default().sparker_flying;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };

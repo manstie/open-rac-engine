@@ -55,6 +55,33 @@ per-second values beside them where the kit will want them.
   | 6776 (0x1A78), 7303 (0x1C87) | 10, 6 | 0x3B7330 | flocks of shootable flyers on looped paths, harmless (below) |
   | 500, 501, 511 | 131, 14, 41 | 0x33A5C0 | crates (`crate_update`) |
 
+## What is left to read [data, UYA NTSC, 2027-01-02]
+
+An enemy's pvars start with the offsets of its blocks: the health's at +0x0, the target's at
++0xC, the effects' at +0x10, the walker's at +0x1C. So the classes that could be enemies can
+be listed from every level's gameplay file without an image of it: those with a health and a
+target offset there. Every class read so far is among them. Some of the rest will be allies
+(the rangers are on the list) or things that only look for prey (0x1BED). Not read yet, by
+count, leaving out the multiplayer levels' (40 and up) and the comics' (30 to 34):
+
+| Class | Count by level |
+|---|---|
+| 0x1A85, 0x19D2 | 123 and 24 on 7 (Annihilation Nation) |
+| 0x1BF5, 0x1C4B | 75 and 8 on 12, 18, 26 and 29 (Blackwater City, Aridia, the ranger missions) |
+| 0x1619 | 42 on 6, 17 on 10 |
+| 0x1ADB, 0x1B36, 0x1A9B, 0x19BD, 0x1769, 0x195E, 0x19BE | 34, 25, 14, 10, 9, 8 and 4 on 7 |
+| 0x19C6, 0x1969, 0x1968, 0x1967 | 24, 20, 15 and 11 on 8 |
+| 0x1E02, 0x1DFF | 22 and 6 on 20 |
+| 0x197A, 0x197B, 0x197C | 21 each on 3 (Starship Phoenix) |
+| 0x162B | 13 on 5, 5 on 10 |
+| 0x1C18 | 12 on 21 |
+| 0x1BC7, 0x1BE3, 0x1B6A | 11, 11 and 8 on 23 |
+| 0x1A4E | 2 on 22, 8 on 27 |
+| 0x19CB | 3 on 19, 4 on 27 |
+| 0x1BD3 | 1 each on 10, 19 and 27 |
+| 0x161E | 1 each on 7 and 16 |
+| one or two on one level | 0x1A13 (5); 0x19D3, 0x1A18, 0x1A1C, 0x1A1F (7); 0x1963 (8); 0x19DF (9); 0x1A0A (16); 0x1B28 (19); 0x199A, 0x1AFD, 0x1D9A (20); 0x1BC5 (21); 0x1AA0, 0x1BD9 (23); 0x1A26, 0x1373, 0x160E, 0x1663, 0x1B5B, 0x1B97 (24); 0x1CCF (27) |
+
 ## The shared enemy code [code, UYA NTSC, 2026-11-30]
 
 Every enemy read so far is built from the same engine functions:
@@ -2660,8 +2687,14 @@ traced.
   `re/SCUS-97353/symbols-gemini.toml`. `enemy_find_target` is at 0x42B880.
 - **Its ground is round:** a height is the distance from an asteroid's middle (0x426048),
   and up is away from it (0x425C88). On a flat level the same code works in z.
-- **Its enemies:** 64 of class 0x1B6C and 18 of 0x1BF6 (below), 4 of 0x1BED [not read], and
-  3 of the Crash Site's heavy (0x1C08).
+- **Its enemies:** 64 of class 0x1B6C and 18 of 0x1BF6 (below), and 3 of the Crash Site's
+  heavy (0x1C08).
+- **Class 7149 (0x1BED, update 0x3A75F8) isn't one**, though it looks for prey (2027-01-02):
+  4 three-legged satellites of 100 health round the asteroid. Each has a path of eight points
+  round it, and its code works out a step along the path but never takes it, so it hangs
+  where it is placed, its feet to the asteroid's middle. It turns 2° a frame until it is hit,
+  then opens, and from then on waits 4 s and turns for 1 s by turns. It has no attack. At no
+  health it bursts into its pieces with an explosion for show. Not in the kit.
 
 ## Class 7020 (0x1B6C), the flying sparker [code, data, UYA NTSC, 2026-12-28; not traced]
 
@@ -2815,8 +2848,9 @@ its arc hurts other enemies. Nothing here is traced.
 - **The image:** `cache/ghidra/ee/uya-command.ee.bin`, the EE memory of
   `uyantsc-command-play.p2s` (level 22), in the Ghidra project `uya-command`. Addresses are in
   `re/SCUS-97353/symbols-command.toml`. `enemy_find_target` is at 0x459288.
-- **Its enemies:** Koros's drone (0x16CA), the bruiser (0x16E5), 12 of class 0x1B39 (below)
-  and 2 of 0x1BA0 [not read].
+- **Its enemies:** Koros's drone (0x16CA), the bruiser (0x16E5), 12 of class 0x1B39 (below),
+  2 of 0x1BA0, which is the grunt (its update, 0x3CFF20, is `grunt_update`) in another model,
+  and 2 of 0x1A4E [not read].
 
 ## Class 6969 (0x1B39), the marauder [code, data, UYA NTSC, 2026-12-28; not traced]
 
@@ -2957,3 +2991,248 @@ jetpack's flames.
 Sub-mode 2, states 0x23 to 0x26 (coming in by a teleport, hidden), its jetpack's flight
 (0x1EA5) and flames, its lean as it flies (up to 20°), and its other joint layers (points 5 to
 8, its antennae). Nothing here is traced.
+
+## Qwark's Hideout's enemies [code, data, UYA NTSC, 2027-01-02]
+
+- **The image:** `cache/ghidra/ee/uya-hideout.ee.bin`, the EE memory of
+  `uyantsc-hideout-play.p2s` (level 19), in the Ghidra project `uya-hideout`. Addresses are
+  in `re/SCUS-97353/symbols-hideout.toml`. `enemy_find_target` is at 0x447C40.
+- **Its enemies:** 60 of class 0x1C13 and 45 of 0x1AB8 (below).
+- **Its moby table** is at the pointer 0x1E7E48.
+
+## Class 7187 (0x1C13), the gnome [code, data, UYA NTSC, 2027-01-02; not traced]
+
+A garden gnome about 1 u tall, in a propeller hat, a clipper blade on each hand, only on
+Qwark's Hideout (60). Many lie buried and pop up all together. They run at their prey, cut
+twice, hop back and round to its front, and dance once the hero is dead. Any hit kills one.
+The name is ours. Its functions: update 0x3BEBB0, pre-update 0x3C0090, set-up 0x3C0500, its
+walk 0x3C07A0, its blades 0x3C0920, post-update 0x3C0AA8, removal 0x3C0B48, death 0x3C0B98,
+group alert 0x3C0C10.
+
+### Numbers [data, all 60]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 1 | health |
+| +0x44 | 25 | its blades' damage |
+| +0x410 | −1; 4 have one | a moby it goes for, instead of looking for prey |
+| +0x420, +0x428 | −1, or a level area | where it looks, calm or buried, and otherwise |
+| +0x424 | 8 u (50), 4 (6), 32 (4) | sight calm or buried, within 3 u of its height |
+| +0x42C | 16 u (52), 8 (4), 32 (4) | sight otherwise |
+| +0x430 | −1; 2 have one | its patrol, a path |
+| +0x434 | 1 for 2 | it walks while calm (its patrol, or round home), rather than idling |
+| +0x43C | 8 u, one 3 | how far round home |
+| +0x440 | 1 for 23 | it starts buried |
+| +0x444 | 1 | it comes back through a spawner, out of play until then |
+
+- A new sighting needs a clear line from 0.5 u over its origin to 0.5 u over its prey.
+- **Gone at the start** if the hero is within 9 u as it is set up.
+- **Its gaits** (0x1DE840 to 0x1DE8BC): walking 0.75 u/s, 7.5 u/s²; chasing 1.5 u/s,
+  10 u/s², both times its run's rate, 1.5 (so 2.25 u/s and 15 u/s²). It turns at 720°/s² up
+  to 360°/s, times the rate. Its body's radius is 0.2 u, and it arrives within 0.25 u.
+- Mirrored one time in three.
+
+### Sub-modes (+0x95)
+
+1 gone, 2 buried, 4 calm, 5 alert (600 frames, then calm), 6 fighting, 7 dying. Seeing prey
+in any but 7: fighting, state 9, and its whole group is alerted: the buried come up (state 4),
+the calm turn alert (state 8).
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 1 | out of play | its spawner |
+| 2 buried | not drawn, sequence 2 | seeing prey, or its group alerted: 4 |
+| 3 | waits 30–90 frames | 4 |
+| 4 **comes up** | sequence 3, rising 0.1333 × (1 − frame/10)² u a frame to frame 10; sequence 4, falling at 5 u/s² to where it was placed; sequence 5 | frame 28 of 5: 9 |
+| 5 | thrown in by its spawner [not read] | |
+| 6 idle | sequence 0 for 180–360 frames, then 1, over again | |
+| 7 walk | sequence 9 for 360–480 frames, from point to point round home or along its path, then 1 | at its end: again |
+| 8 alert | sequence 1, then 0 for 60–180 frames, over again | |
+| 9 **chase** | sequence 10 to a point 0.75 u short of its prey | within 0.25 u of it: 10. Against another gnome: 0xB, 0xC or 0xD at random |
+| 10 **cuts** | sequence 0 for 10 frames, then 12 (over 6): its left blade from frame 9. If that didn't hit the hero, sequence 13 (no blend): its right from frame 20. It doesn't turn | the end of 12 if it hit, else frame 40 of 13: prey within 2 u, 0xB; else 9 |
+| 0xB **hops back** | sequence 14 (over 6): off at frame 6, 4.5 u/s back and 4.5 up; lands at 20 | frame 28: prey beyond 2 u, 9; else 0xC or 0xD, whichever goes round toward its prey's front |
+| 0xC, 0xD **hop aside** | left in sequence 8, right in 7: off at frame 6, 4.5 u/s aside and 4.5 up; lands at 23 | frame 42: 9. With no room 1 u to that side: 9 at once |
+| 0xE | sequence 11 to frame 36 | never entered |
+| 0xF **dances** | the hero dead: sequence 15, facing him, the killer at once and the others after 15–60 frames | frame 70: calm |
+
+- Its hops fall at 19.6 u/s² (2 × 9.8).
+- **Its blades** are balls midway between two points, as wide as the points are apart: 3 and 4
+  for the first cut, 1 and 2 for the second.
+
+### Hits and death
+
+Reaction block: small 0.1, big 1, but any hit kills. Its model has no launches of its own, so
+it flies by the block: 15 u/s across, 1.25 up, rise 15, fall 25, ease 2; sequence 17 two
+times in three, 18 one.
+
+### Where its points are [data, UYA NTSC, from Qwark's Hideout's core]
+
+Its blades' balls, 0.47 u in radius, in u from its origin (ahead, right, up):
+
+| Cut | Frame | Ball |
+|---|---|---|
+| first (sequence 12) | 9 | −0.38, 0.18, 0.71 |
+| | 11 | 0.59, 0.29, 0.64 |
+| | 13 | 0.59, −0.38, 0.23 |
+| | 15, 17 | 0.40, −0.51, 0.21 |
+| second (13) | 20 | −0.34, −0.06, 0.66 |
+| | 24 | −0.01, −0.51, 0.52 |
+| | 26 | 0.41, −0.42, 0.38 |
+| | 28 to 40 | 0.44–0.65, 0.41–0.64, 0.16–0.22 |
+
+Point 0 is on joint 10, 1 on 35, 2 on 62, 3 on 50 and 4 on 63.
+
+### In the kit
+
+`rac_demo/src/enemy/gnome.rs`, on the grunt's hits and walkers. Six lie buried west of the
+drones at the demo's south end. Stand-ins:
+- It sees prey within its sight, not its level areas, and its line to it isn't checked.
+- Its squad comes up on seeing one of it fight, rather than by a call; a squad is those with
+  the same `calls` in the level's spawns.
+- It dances for any hero dead within its sight.
+
+Left out: those that come back through a spawner, the ones that go for a given moby, the
+mirrored ones, the earth they throw up and their sounds. At the kit hero's 10 health, one cut
+(25) kills them.
+
+### Not read, or not traced
+
+Its spawner and being thrown in (states 1 and 5). Nothing here is traced.
+
+## Class 6840 (0x1AB8), the hover guard [code, data, UYA NTSC, 2027-01-02; not traced]
+
+A robot in Captain Qwark's likeness hovering on a jet, a gun for each hand, only on his Hideout
+(45). It goes to a place, aims, and when its group's turn comes round to it fires six shots; up
+close it swipes. It loses pieces as it is hurt, and about a third of those killed go on as a
+torso that drags itself along on its arms. The name is ours. Its functions: update 0x3AE060,
+pre-update 0x3B0198, set-up 0x3AFAE0, post-update 0x3AFE10, where to go 0x3B0508, the line at a
+height 0x3B0608, fire 0x3B08B0, blowing up 0x3B0AB8, its own kind in the way 0x3B0BF0, a piece
+off 0x3B0CD8, pieces by health 0x3B0FB8, becoming a torso 0x3B1070; the group's turn 0x3ADE18
+(its own and cooled down), 0x3ADE38 (take) and 0x3ADE98 (give up).
+
+### Numbers [data, all 45]
+
+| Pvar | Value | What |
+|---|---|---|
+| +0x30 | 108 | health |
+| +0x44, +0x45 | 40, 40 | damage: its shots', its swipe's |
+| +0x350, +0x358 | −1, or a level area | where it looks, calm and otherwise |
+| +0x354 | 16 u | sight calm, within 10 u of its height |
+| +0x35C | 48 u (32), 64 (10), 32 (3) | sight otherwise |
+| +0x360 | −1; 8 have one | a path to go to an end of |
+| +0x364 | −1; 28 have one | its way in, a path flown once |
+| +0x368 | −1; 2 have one | a cuboid to go to |
+| +0x36C | −1; 4 have one | an area whose cuboids are its places |
+| +0x374 | 1 for 43 | it keeps its place, rather than chasing |
+| +0x37C, +0x388 | −1; 18 have one; 10–180 frames | it waits for that moby to die (or become a torso), then that long |
+| +0x384 | 180 | frames between its bursts |
+| +0x3A0 | 0; 120 for 4 | frames it waits once alerted |
+| +0x3A4 | 30 | percent of those killed that become a torso |
+| +0x3A8 | 1 for 5 | it starts underground |
+| +0x3AA | 1 for 10 | it starts asleep |
+| +0x3AC | 1 for 2 | it goes back and forth on its path, firing only on its turn |
+
+Its walker: 15 u/s², 7.5 u/s, turning at 1,440°/s² up to 720°/s, moving once it faces its way
+within 95°. Fighting, it always turns to its prey, up to 1,440°/s.
+
+### Sub-modes (+0x95)
+
+0 calm, 1 alert, 2 fighting, 3 reacting (state 0x1D), 4 waiting for another's death, 5 a
+torso. Seeing prey, or being alerted, wakes its whole group.
+
+### States (+0x20)
+
+| State | Does | Ends |
+|---|---|---|
+| 1 idle | sequence 0, one time in 300 sequence 1 | |
+| 2 | waits for its moby +0x37C | |
+| 4 asleep | sequence 2; after 480 frames now and then sequence 1 | |
+| 5 underground | 4 u down | |
+| 6 alert | sequence 1 | after 1,200 frames: 1 or 4 |
+| 8 wakes | sequence 3 at 0.75 | 0xC |
+| 9 **pops up** | its height −4 + 18.3t² u for 27 frames | 10 |
+| 10, 0xB | 15t − 25t² u over its place (sequence 4), then lands (5) | 0xC |
+| 0xC **where to** | its way in (0xD); then its path, to the farther end (0xE), or back and forth (0xF, 0x10); its area's cuboid farthest from its prey and not the last (0x12); its cuboid, or its own place (0x11); else 0x13 | |
+| 0xD to 0x12 | there, turning to its prey | within 1 u: 0x14 |
+| 0x13 **chase** | at its prey, round what is in the way | within 4 u: 0x19 |
+| 0x14 **aims** | sequence 8 (over 10), or 6, its body raised, when the line 0.5 u up isn't clear | its turn, cooled down, at the sequence's end: takes the turn, 0x17; from 6 first 0x16 |
+| 0x16 | sequence 8 at 10 times its speed | 0x17 |
+| 0x17 **fires** | sequence 9 at twice its speed, three times, a shot at frame 4 from its right gun and at 12 from its left; then sequence 8 | 0x1A. One of its own kind in the way: stops |
+| 0x1A | sequence 10; its cool-down starts | 0x18 |
+| 0x18 | gives up the turn | back to the state it came from |
+| 0x19 **swipes** | sequence 7, hurting through frames 13–15 | as 0x18 |
+| 0x1B **laughs** | sequence 11, after a shot of its own hit the hero | as 0x18 |
+| 0x1D | a hit's reaction | 0xC |
+
+- **Turns to fire** (+0xBC of each of the group): one of a group at a time. It gives the turn
+  up when it is done, hurt, dead or a torso.
+- **Prey within 4 u** across and 1.5 u of its height plus 1 takes it from any of these to
+  0x13.
+- **Its swipe** is a ball of 1.4 u at 0.6 of the way out to its point 3, 0.3 u up, pushing at
+  2.4.
+- It breaks class 0x1CB7 in its way (0x3B06E8), and spawns a class 0x1D62 under itself whose
+  update does nothing.
+
+### The shot (class 0x1DE0, spawn 0x3D04E8, update 0x3D0420)
+
+15 u/s in a straight line for 400 frames, from 0.3 u toward its prey and 0.1 u along the
+muzzle's axis. It goes at its prey's place (+0x220), or its feet when those are more than 5 u
+below the robot. One in four is aimed 0.8–1.2 u off in x and in y, either way.
+
+### Hits, pieces and death
+
+- **Reactions:** small 0.3, big 2. Its model's launches: sequence 12 kind 0 (none), 13 kind 1
+  (up 2, rise 27, fall 58, ease 7, frames 7–15), 14 kind 3 (none).
+- **Pieces:** its body is bangles (moby +0x7C), whole 0x1EFF: bits 0–7 and 9–12. Each 13.33%
+  of its health lost takes one of 1, 2 (and 3 with it), 4, 5, 6 and 7 at random; losing 1
+  shows 8, what was under it.
+- **Killed,** it explodes at its point 4; or, 31 times in 100, becomes a torso, once.
+- **The torso** (head, chest and bare arms): mask 0x701 (bits 0, 8, 9 and 10), a tenth of its
+  health, body radius 1.5, walker 30 u/s², 1.5 u/s, turning at about 20°/s² up to 288°/s.
+
+| State | Does | Ends |
+|---|---|---|
+| 0x1E | falls (sequence 14) | 0x1F |
+| 0x1F | sequence 15 at twice its speed | prey in sight: 0x20 |
+| 0x20 | sequence 16 at its prey | within 2.8 u across and 1.5 of height, the line 0.2 u up clear: 0x21 |
+| 0x21 **swipes** with its left hand | sequence 17, hurting through frames 9–13: a ball of 0.8 u at 0.7 of the way out to point 2, 40 damage, pushing at 2.4 | 0x1F |
+
+### Where its points are [data, UYA NTSC, from Qwark's Hideout's core]
+
+In u from its origin (ahead, right, up):
+
+| Point (joint) | When | Where |
+|---|---|---|
+| 3 (23), right gun | frame 4 of sequence 9 | 1.62, 1.20, 1.85 |
+| 2 (18), left gun | frame 12 of 9 | 1.38, −1.34, 1.92 |
+| 3 | 13, 14 and 15 of 7 | −2.06, 0.44, 2.42; 4.30, 1.33, 0.84; 2.59, −2.29, 1.62 |
+| 2 | 9, 11 and 13 of 17 | 4.33, −1.65, 0.79; 3.30, 1.53, 0.59; 2.57, 1.78, 0.63 |
+| 4 (9), its middle | at rest | 0.25, 0, 1.96 |
+
+The others: 0 on joint 0, 1 on 24, 5 on 13, 6 to 10 on 25 to 29, 11 on 5, 12 on 8 and 13
+on 20.
+
+### In the kit
+
+`rac_demo/src/enemy/guard.rs`, on the grunt's hits and walker. Three are between the bruisers
+and the arcers at the demo's south end, all of one squad, two with a way in, and a fourth
+waits to come in for one that dies. Its bangles are parts of its model the kit shows by its
+mask (`EnemyModel::pieces`). Stand-ins:
+- It sees prey within its sight, not its level areas, and 32 u off when roused, not 48.
+- Its squad is alerted by seeing one of it fight, hit or killed, rather than by a call.
+- Its places (for a kind with some) are its patrol's last points, the rest its way in.
+- It goes straight, not round what is in its way.
+- What waits for one to die comes in alert, without a wait of its own (+0x388).
+- A torso's second death pays its XP again [not read whether the game's does].
+- Killed by a gun that swallows, sucks in or freezes it, or as a duck, it never becomes a
+  torso.
+
+Left out: the two that go back and forth on a path, its laugh, class 0x1CB7's breaking, its
+lean, its pieces' flight as they come off, its explosion's look, its glow and its voice. At the
+kit hero's 10 health, one shot (40) kills them.
+
+### Not read, or not traced
+
+Its voice lines (0x3ADEF0) and the glow it draws (0x3B1218). Nothing here is traced.

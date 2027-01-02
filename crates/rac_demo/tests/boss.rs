@@ -30,7 +30,7 @@ const MINION: Entity = Entity::from_raw_u32(2).unwrap();
 const PERCH: Vec3 = Vec3::new(10.0, 0.0, 0.0);
 
 fn boss() -> (EnemyDef, Grunt, Boss) {
-    let def = Bestiary::default().boss;
+    let def = *Bestiary::default().boss;
     let Attack::Grunt(rules) = def.attack else {
         panic!("he follows his class's rules");
     };
@@ -53,7 +53,7 @@ impl Fight {
     fn new(seed: u64) -> Self {
         let mut fight = Self {
             def: boss().0,
-            grunt: Bestiary::default().grunt,
+            grunt: *Bestiary::default().grunt,
             enemy: EnemyMotion::new(Vec3::ZERO, 0.0, vec![PERCH]).in_group(Some(1)),
             minion: false,
             world: ParryWorld::new(&[BodyPlacement::fixed(

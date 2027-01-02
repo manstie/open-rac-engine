@@ -24,7 +24,9 @@ pub mod def;
 pub mod drone;
 pub mod dropship;
 pub mod flock;
+pub mod gnome;
 pub mod grunt;
+pub mod guard;
 pub mod gunboat;
 pub mod heavy;
 mod looks;
@@ -60,7 +62,9 @@ use brain::{EnemyMotion, EnemyState, EnemyStrike, EnemyView, HeroShape, HeroView
 use def::{Attack, Bestiary, EnemyDef, EnemyKind};
 use shot::{ShotEnd, ShotMotion};
 
-pub use looks::{ArmModel, EnemyLooks, EnemyModel, EnemyModels, HeldModel, HeldUntil, RiderModel};
+pub use looks::{
+    ArmModel, EnemyLooks, EnemyModel, EnemyModels, HeldModel, HeldUntil, ModelPart, RiderModel,
+};
 
 /// An enemy of a kind; what it is doing is in its [`EnemyBody`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +133,7 @@ impl Plugin for EnemyPlugin {
                     looks::show_lobs,
                     looks::place_blades,
                     looks::wear_jetpacks,
+                    looks::show_pieces,
                 )
                     .run_if(resource_exists::<EnemyLooks>),
             );
@@ -138,7 +143,8 @@ impl Plugin for EnemyPlugin {
 /// What a new enemy needs, standing at `home` facing `yaw`, to walk round `patrol`. In a
 /// `group` it waits out of play for a dropship (a dropship's group is its cargo) or a boss
 /// (whose group is its first wave, and the next number its second), or for one that `calls`
-/// it to die; it, and a dropship, are out of reach from their first tick.
+/// it to die; it, and a dropship, are out of reach from their first tick. Those that `calls`
+/// the same group are a squad.
 pub fn enemy_bundle(
     kind: EnemyKind,
     def: &EnemyDef,
@@ -273,16 +279,23 @@ fn run_enemies(
             fallen.push((i, None));
         }
     }
-    // Frozen, it pays its XP to the gun and no bolts (0x304A18).
+    // Frozen, it pays its XP to the gun and no bolts (0x304A18). Those, the swallowed and the
+    // sucked in don't go on as a torso.
     let mut frozen = Vec::new();
+    let mut taken = Vec::new();
     for afflict in afflicted.read() {
         let Some(&i) = order.get(&afflict.target) else {
             continue;
         };
         let def = bestiary.get(enemies[i].2.kind);
         brain::afflict(&mut enemies[i].3.0, def, afflict.affliction);
-        if afflict.affliction == Affliction::Frozen {
-            frozen.push(i);
+        match afflict.affliction {
+            Affliction::Frozen => {
+                frozen.push(i);
+                taken.push(i);
+            }
+            Affliction::Swallowed { .. } | Affliction::Sucked => taken.push(i),
+            Affliction::Infected { .. } | Affliction::Duck => {}
         }
         // A duck is no longer an enemy for the guns that take only enemies.
         if afflict.affliction == Affliction::Duck {
@@ -295,17 +308,32 @@ fn run_enemies(
     }));
     let mut reliefs = Vec::new();
     for (i, killer) in fallen {
-        let (entity, _, enemy, body, ..) = &mut enemies[i];
-        if !brain::killed(&mut body.0, bestiary.get(enemy.kind)) {
+        let (entity, _, enemy, body, hitpoints, ..) = &mut enemies[i];
+        let def = bestiary.get(enemy.kind);
+        if !taken.contains(&i)
+            && let Some(torso) = brain::goes_on(&mut body.0, def)
+        {
+            // One comes in for it now, not as the torso dies.
+            reliefs.extend(body.0.calls);
+            hitpoints.current = def.hitpoints * torso.health;
+            let height = torso.middle;
+            let radius = def.radius + 0.1;
+            commands
+                .entity(*entity)
+                .insert((Hurtbox { radius, height }, AimTarget { height }));
             continue;
         }
-        reliefs.extend(body.0.calls);
+        if !brain::killed(&mut body.0, def) {
+            continue;
+        }
+        if !brain::went_on(&body.0) {
+            reliefs.extend(body.0.calls);
+        }
         // Out of reach of the wrench, guns and lock-on until it comes back.
         commands.entity(*entity).remove::<(Hurtbox, AimTarget)>();
         if frozen.contains(&i) {
             continue;
         }
-        let def = bestiary.get(enemy.kind);
         let at = body.0.position + Vec3::Y * (def.height / 2.0);
         // A hero's kill pays his doubling (`moby_killed`).
         let doubled = doublers

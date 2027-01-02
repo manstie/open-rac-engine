@@ -41,7 +41,7 @@ fn ground(wall: bool) -> ParryWorld {
 }
 
 fn thrower() -> (EnemyDef, Grunt, Throw) {
-    let def = Bestiary::default().thrower;
+    let def = *Bestiary::default().thrower;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };

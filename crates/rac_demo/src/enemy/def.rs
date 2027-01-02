@@ -96,46 +96,55 @@ pub enum EnemyKind {
     /// UYA's class 5785, Koros's: a war machine on two legs, its turret firing two guns in
     /// bursts or sending up missiles that come down round its prey ([`super::strider`]).
     Strider,
+    /// UYA's class 7187, Qwark's Hideout's: a garden gnome, springing out of the ground with
+    /// its whole group and cutting with its two blades ([`super::gnome`]).
+    Gnome,
+    /// UYA's class 6840, Qwark's Hideout's: a robot Captain Qwark on a jet that takes turns with its
+    /// group to fire, and may go on as a torso once killed ([`super::guard`]).
+    Guard,
 }
 
-/// Every archetype's definition.
+/// Every archetype's definition, each on the heap: by value they take more of the stack as
+/// they are read than Windows gives a main thread (1 MiB).
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bestiary {
     /// How fast an enemy off the ground falls, u/s².
     pub gravity: f32,
-    pub charger: EnemyDef,
-    pub shooter: EnemyDef,
-    pub grunt: EnemyDef,
-    pub gunner: EnemyDef,
-    pub beamer: EnemyDef,
-    pub flyer: EnemyDef,
-    pub gunboat: EnemyDef,
-    pub picket: EnemyDef,
-    pub dropship: EnemyDef,
-    pub pod: EnemyDef,
-    pub fighter: EnemyDef,
-    pub thrower: EnemyDef,
-    pub stinger: EnemyDef,
-    pub plant: EnemyDef,
-    pub crawler_small: EnemyDef,
-    pub crawler_mid: EnemyDef,
-    pub crawler_big: EnemyDef,
-    pub lurker: EnemyDef,
-    pub dropper: EnemyDef,
-    pub heavy: EnemyDef,
-    pub heavy_rooted: EnemyDef,
-    pub sparker: EnemyDef,
-    pub sparker_flying: EnemyDef,
-    pub trooper: EnemyDef,
-    pub trooper_flying: EnemyDef,
-    pub ranger: EnemyDef,
-    pub ranger_cover: EnemyDef,
-    pub boss: EnemyDef,
-    pub bruiser: EnemyDef,
-    pub drone: EnemyDef,
-    pub marauder: EnemyDef,
-    pub arcer: EnemyDef,
-    pub strider: EnemyDef,
+    pub charger: Box<EnemyDef>,
+    pub shooter: Box<EnemyDef>,
+    pub grunt: Box<EnemyDef>,
+    pub gunner: Box<EnemyDef>,
+    pub beamer: Box<EnemyDef>,
+    pub flyer: Box<EnemyDef>,
+    pub gunboat: Box<EnemyDef>,
+    pub picket: Box<EnemyDef>,
+    pub dropship: Box<EnemyDef>,
+    pub pod: Box<EnemyDef>,
+    pub fighter: Box<EnemyDef>,
+    pub thrower: Box<EnemyDef>,
+    pub stinger: Box<EnemyDef>,
+    pub plant: Box<EnemyDef>,
+    pub crawler_small: Box<EnemyDef>,
+    pub crawler_mid: Box<EnemyDef>,
+    pub crawler_big: Box<EnemyDef>,
+    pub lurker: Box<EnemyDef>,
+    pub dropper: Box<EnemyDef>,
+    pub heavy: Box<EnemyDef>,
+    pub heavy_rooted: Box<EnemyDef>,
+    pub sparker: Box<EnemyDef>,
+    pub sparker_flying: Box<EnemyDef>,
+    pub trooper: Box<EnemyDef>,
+    pub trooper_flying: Box<EnemyDef>,
+    pub ranger: Box<EnemyDef>,
+    pub ranger_cover: Box<EnemyDef>,
+    pub boss: Box<EnemyDef>,
+    pub bruiser: Box<EnemyDef>,
+    pub drone: Box<EnemyDef>,
+    pub marauder: Box<EnemyDef>,
+    pub arcer: Box<EnemyDef>,
+    pub strider: Box<EnemyDef>,
+    pub gnome: Box<EnemyDef>,
+    pub guard: Box<EnemyDef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -181,6 +190,8 @@ impl Bestiary {
             EnemyKind::Marauder => &self.marauder,
             EnemyKind::Arcer => &self.arcer,
             EnemyKind::Strider => &self.strider,
+            EnemyKind::Gnome => &self.gnome,
+            EnemyKind::Guard => &self.guard,
             EnemyKind::Dropper => &self.dropper,
         }
     }
@@ -239,6 +250,14 @@ impl EnemyDef {
     pub fn bruiser(&self) -> Option<&super::bruiser::Bruiser> {
         match &self.attack {
             Attack::Grunt(grunt) => grunt.bruiser.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Its numbers as a hover guard, if it is one.
+    pub fn guard(&self) -> Option<&super::guard::Guard> {
+        match &self.attack {
+            Attack::Grunt(grunt) => grunt.guard.as_ref(),
             _ => None,
         }
     }
@@ -409,6 +428,14 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_bundled_enemies_parse_on_a_small_stack() {
+        let parse = || Bestiary::from_ron(ENEMIES_RON).map(Box::new);
+        let small = std::thread::Builder::new().stack_size(512 * 1024);
+        let parsed = small.spawn(parse).expect("a thread").join();
+        assert!(parsed.expect("it fits").is_ok());
     }
 
     #[test]

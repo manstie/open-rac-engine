@@ -41,7 +41,7 @@ fn ground(step: bool) -> ParryWorld {
 }
 
 fn stinger() -> (EnemyDef, Grunt, Sting) {
-    let def = Bestiary::default().stinger;
+    let def = *Bestiary::default().stinger;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };

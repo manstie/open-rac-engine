@@ -934,7 +934,7 @@ pub struct EnemySpawn {
     /// The group it belongs to, waiting for a dropship or a boss to bring it in; a dropship's
     /// is the group it brings, a boss's its first wave (the next number is its second).
     pub group: Option<u8>,
-    /// The group one of which comes in for it when it dies (a drone's).
+    /// Its squad: the group one of which comes in for it when it dies (a drone's).
     pub calls: Option<u8>,
 }
 
@@ -1263,6 +1263,31 @@ pub fn enemy_spawns() -> Vec<EnemySpawn> {
                 at(74.0, -132.0),
             ],
         ),
+        // West of the drones' ground, six of Qwark's Hideout's gnomes, under the ground until
+        // a hero comes near one; then all of them spring up.
+        gnome("gnome 1", -28.0, -133.0),
+        gnome("gnome 2", -25.5, -135.0),
+        gnome("gnome 3", -26.5, -138.0),
+        gnome("gnome 4", -29.5, -138.0),
+        gnome("gnome 5", -30.5, -135.0),
+        gnome("gnome 6", -28.0, -136.0),
+        // Between Marcadia's bruisers and the arcers, three of Qwark's Hideout's hover guards,
+        // taking turns to fire: two go to a place of their own first, the last point of their
+        // patrol. Another comes in for one that dies.
+        guard("guard 1", at(25.0, -133.0), vec![at(22.0, -127.0)], false),
+        guard("guard 2", at(30.0, -131.0), Vec::new(), false),
+        guard(
+            "guard 3",
+            at(35.0, -134.0),
+            vec![at(38.0, -130.0), at(37.0, -125.0)],
+            false,
+        ),
+        guard(
+            "guard reserve",
+            at(30.0, -138.0),
+            vec![at(30.0, -126.0)],
+            true,
+        ),
         // South-east, in the open, Florana's boss before his perch, the first point of his
         // patrol: his first wave (his group) and his second (the next number) wait round it
         // until he calls them, fewer than the game's four and twelve.
@@ -1364,6 +1389,32 @@ fn wave(name: &str, kind: EnemyKind, group: u8, x: f32, z: f32) -> EnemySpawn {
         patrol: Vec::new(),
         group: Some(group),
         calls: None,
+    }
+}
+
+/// A gnome of squad 5.
+fn gnome(name: &str, x: f32, z: f32) -> EnemySpawn {
+    EnemySpawn {
+        name: name.into(),
+        kind: EnemyKind::Gnome,
+        position: Vec3::new(x, 0.0, z),
+        yaw: PI,
+        patrol: Vec::new(),
+        group: None,
+        calls: Some(5),
+    }
+}
+
+/// A hover guard of squad 6, in play or waiting to come in for one that dies.
+fn guard(name: &str, home: Vec3, patrol: Vec<Vec3>, reserve: bool) -> EnemySpawn {
+    EnemySpawn {
+        name: name.into(),
+        kind: EnemyKind::Guard,
+        position: home,
+        yaw: PI,
+        patrol,
+        group: reserve.then_some(6),
+        calls: Some(6),
     }
 }
 

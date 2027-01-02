@@ -647,7 +647,7 @@ fn app(ahead: f32) -> (App, Entity, Entity) {
             Bolts::default(),
         ))
         .id();
-    let def = Bestiary::default().charger;
+    let def = *Bestiary::default().charger;
     let enemy = app
         .world_mut()
         .spawn(enemy_bundle(
@@ -686,7 +686,7 @@ fn in_an_app_the_wrench_makes_a_charger_reel() {
         reeled |= state(&app, enemy) == EnemyState::Hurt;
     }
     assert!(reeled);
-    let def = Bestiary::default().charger;
+    let def = *Bestiary::default().charger;
     assert_eq!(
         app.world().get::<Hitpoints>(enemy).unwrap().current,
         def.hitpoints - 1.0
@@ -730,7 +730,7 @@ fn in_an_app_a_charger_hurts_the_hero_and_dies_into_drops_he_collects() {
     assert!(bolts >= table.bolts.0 * table.bolt_value, "{bolts}");
 
     // It comes back.
-    let def = Bestiary::default().charger;
+    let def = *Bestiary::default().charger;
     for _ in 0..def.death_ticks + def.respawn_ticks {
         app.update();
     }
@@ -766,7 +766,7 @@ fn in_an_app_a_frozen_charger_dies_with_no_drops() {
 #[test]
 fn in_an_app_an_infected_charger_kills_another_into_its_drops() {
     let (mut app, hero, infected) = app(30.0);
-    let def = Bestiary::default().charger;
+    let def = *Bestiary::default().charger;
     let other = app
         .world_mut()
         .spawn(enemy_bundle(

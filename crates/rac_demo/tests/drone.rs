@@ -307,7 +307,7 @@ fn in_an_app_the_first_waiting_comes_in_as_one_dies() {
     let profile = HeroProfile::uya();
     app.world_mut()
         .spawn(hero_bundle(0, Vec3::ZERO, 0.0, -20.0, &profile));
-    let def = Bestiary::default().drone;
+    let def = *Bestiary::default().drone;
     let mut spawn = |z: f32, group| {
         app.world_mut()
             .spawn(enemy_bundle(

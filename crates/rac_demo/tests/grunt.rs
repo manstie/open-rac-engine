@@ -37,7 +37,7 @@ fn hero(x: f32, z: f32) -> HeroView {
 }
 
 fn grunt() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().grunt;
+    let def = *Bestiary::default().grunt;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the grunt follows its class's rules");
     };
@@ -226,7 +226,7 @@ fn a_kill_throws_it_away_from_the_push_in_a_death_sequence_and_it_comes_back() {
 
 #[test]
 fn a_hit_below_a_kill_throws_it_by_its_models_launch_and_it_brakes_as_it_lands() {
-    let def = Bestiary::default().gunner;
+    let def = *Bestiary::default().gunner;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };
@@ -301,7 +301,7 @@ fn two_runs_from_the_same_seed_are_the_same() {
 }
 
 fn gunner() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().gunner;
+    let def = *Bestiary::default().gunner;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the gunner follows its class's rules");
     };
@@ -410,7 +410,7 @@ fn without_its_gun_the_gunner_lunges_steps_back_and_hops_back() {
 }
 
 fn beamer() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().beamer;
+    let def = *Bestiary::default().beamer;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the beamer follows its class's rules");
     };
@@ -513,7 +513,7 @@ fn the_beamer_hurts_what_is_at_its_feet_once_a_step() {
 }
 
 fn flyer() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().flyer;
+    let def = *Bestiary::default().flyer;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the flyer follows its class's rules");
     };
@@ -777,7 +777,7 @@ fn the_beamer_giving_up_walks_home_and_stands() {
 }
 
 fn gunboat() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().gunboat;
+    let def = *Bestiary::default().gunboat;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the gunboat follows its class's rules");
     };
@@ -950,7 +950,7 @@ fn on_its_route_the_gunboat_faces_across_it_and_slides_along_it_toward_him() {
 }
 
 fn picket() -> (EnemyDef, Grunt) {
-    let def = Bestiary::default().picket;
+    let def = *Bestiary::default().picket;
     let Attack::Grunt(rules) = def.attack else {
         panic!("the picket follows its class's rules");
     };

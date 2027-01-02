@@ -43,7 +43,7 @@ fn low_wall() -> ParryWorld {
 }
 
 fn trooper() -> (EnemyDef, Grunt, Trooper) {
-    let def = Bestiary::default().trooper;
+    let def = *Bestiary::default().trooper;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };
@@ -331,7 +331,7 @@ fn two_runs_from_the_same_seed_are_the_same() {
 
 /// One that flies, from `at` along `route`.
 fn flyer(at: Vec3, seed: u64, route: Vec<Vec3>) -> (Run, Grunt, Trooper, Jet) {
-    let def = Bestiary::default().trooper_flying;
+    let def = *Bestiary::default().trooper_flying;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };

@@ -3571,4 +3571,291 @@
         respawn_ticks: 1800, // the demo's
         drops: (bolts: (15, 20), bolt_value: 10, nanotech_chance: 1.0, nanotech: 2), // [placeholder]
     ),
+    gnome: (
+        // Class 0x1C13 (7187), update 0x3BEBB0 in Qwark's Hideout's image; its numbers there
+        // (level 19), the most common of its 60's (pvars, its set-up, 0x3C0500, and its
+        // constants, 0x1DE840 to 0x1DE8BC).
+        radius: 0.2,
+        height: 1.0, // [placeholder: from its model's size]
+        hitpoints: 1.0, // pvar +0x30
+        kill_xp: 10, // [placeholder: the class's XP isn't read]
+        senses: (sight: 16.0, sight_degrees: 180.0, hearing: 0.0, lose: 16.0, leash: 32.0, calm_ticks: 0),
+        moves: (walk_speed: 0.75, run_speed: 2.25, accel: 15.0, turn_degrees_per_second: 540.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Pvars +0x424 and +0x42C, in its level areas [stand-in: anywhere], 3 u above or
+            // below.
+            calm_sight: 8.0,
+            sight: 16.0,
+            sight_height: 3.0,
+            search_every: 8,
+            notice_ticks: (0, 0), // unused: at once
+            give_up_one_in: 1, // at once
+            alerted_ticks: (0, 0), // unused: `alert_ticks`
+            hit_alert_ticks: (0, 0), // unused: any hit kills
+            // State 7 (pvar +0x43C).
+            wander: (
+                near: 8.0,
+                far: 8.0,
+                arrived: 0.25,
+                ticks: (360, 480),
+                walker: (accel: 7.5, speed: 0.75, turn_accel_degrees: 720.0, turn_degrees: 360.0, facing_degrees: 20.0, arrive: 0.0),
+                body_turn_accel_degrees: 720.0,
+                body_turn_degrees: 360.0,
+            ),
+            // State 9: 1.5 u/s, 10 u/s² and its turn, times its run's rate.
+            chase: (accel: 15.0, speed: 2.25, turn_accel_degrees: 1080.0, turn_degrees: 540.0, facing_degrees: 20.0, arrive: 0.0),
+            // Its blades (0x3C0920): where they are, `gnome.cuts`.
+            swing: (
+                range: 0.0, // unused
+                face_degrees: 0.0, // unused
+                hit_ticks: (0, 0), // unused
+                radius: 0.47,
+                ahead: 0.0, // unused
+                height: 0.0, // unused
+                hit: (damage: 25, knockback: 6.0, lift: 3.0), // pvar +0x44; the push, 1 [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused: `gnome.back`
+            taunt_one_in: 0,
+            // Its reaction block's; its model has no launches of its own.
+            react: (
+                small: 0.1,
+                big: 1.0,
+                across: 15.0,
+                up: 1.25,
+                rise_gravity: 15.0,
+                fall_gravity: 25.0,
+                drift: 1.0,
+                drift_ease: 2.0,
+            ),
+            gnome: Some((
+                buried: true, // as 23 of the 60
+                walks: false, // as 58
+                under: 2,
+                wait_ticks: (30, 90),
+                spring: 3,
+                spring_ticks: 20, // frame 10
+                spring_speed: 8.0, // 0.1333 u a frame
+                fall: 4,
+                fall_gravity: 5.0,
+                land: 5,
+                land_ticks: 16, // frame 28, of 20 to 30
+                run_rate: 1.5,
+                short: 0.75,
+                arrived: 0.25,
+                ready_ticks: 10,
+                // Its left blade's ball, between points 3 and 4, from frame 9 on; then its
+                // right's, between 1 and 2, from frame 20 to 40 of its frames 16 to 47.
+                cuts: (
+                    (
+                        sequence: 12,
+                        blend: 6,
+                        path: (
+                            (18, (ahead: -0.38, across: 0.18, height: 0.71)),
+                            (20, (ahead: 0.05, across: 0.36, height: 0.74)),
+                            (22, (ahead: 0.59, across: 0.29, height: 0.64)),
+                            (24, (ahead: 0.71, across: -0.22, height: 0.23)),
+                            (26, (ahead: 0.59, across: -0.38, height: 0.23)),
+                            (30, (ahead: 0.40, across: -0.51, height: 0.21)),
+                        ),
+                        over: 35,
+                    ),
+                    (
+                        sequence: 13,
+                        blend: 0,
+                        path: (
+                            (8, (ahead: -0.34, across: -0.06, height: 0.66)),
+                            (16, (ahead: -0.01, across: -0.51, height: 0.52)),
+                            (20, (ahead: 0.41, across: -0.42, height: 0.38)),
+                            (24, (ahead: 0.58, across: 0.63, height: 0.17)),
+                            (36, (ahead: 0.65, across: 0.49, height: 0.22)),
+                            (48, (ahead: 0.44, across: 0.41, height: 0.20)),
+                        ),
+                        over: 48,
+                    ),
+                ),
+                near: 2.0,
+                // Frames 6, 20 and 28; then 6, 23 and 42.
+                back: (sequence: 14, off: 12, lands: 40, over: 56, speed: 4.5, up: 4.5),
+                left: (sequence: 8, off: 12, lands: 46, over: 84, speed: 4.5, up: 4.5),
+                right: (sequence: 7, off: 12, lands: 46, over: 84, speed: 4.5, up: 4.5),
+                hop_gravity: 19.6,
+                room: 1.0,
+                dance: 15,
+                dance_ticks: 140, // frame 70
+                dance_wait: (15, 60),
+                alert_ticks: 600,
+                idle_ticks: (180, 360),
+                alert_idle_ticks: (60, 180),
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1C13's 19 sequences and their ticks: 6, 11 and 16 unused.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 9,
+                run: 10,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (17, 18),
+                taunt: 0, // unused
+                hit: 0, // unused
+                swing: 0, // unused
+                ticks: [82, 166, 4, 22, 20, 22, 4, 94, 100, 78, 30, 80, 35, 64, 60, 150, 52, 74, 100],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 75, // sequence 17, or most of 18
+        respawn_ticks: 900, // the demo's
+        drops: (bolts: (1, 2), bolt_value: 5, nanotech_chance: 0.1, nanotech: 1), // [placeholder]
+    ),
+    guard: (
+        // Class 0x1AB8 (6840), update 0x3AE060 in Qwark's Hideout's image; its numbers there
+        // (level 19), the most common of its 45's (pvars, its set-up, 0x3AFAE0, and its
+        // code's constants). A robot Captain Qwark on a jet, a gun for each hand.
+        radius: 1.0,
+        height: 3.0, // [placeholder: from its model's size]
+        hitpoints: 108.0, // pvar +0x30
+        kill_xp: 100, // [placeholder: the class's XP isn't read]
+        senses: (sight: 32.0, sight_degrees: 180.0, hearing: 0.0, lose: 32.0, leash: 64.0, calm_ticks: 0),
+        moves: (walk_speed: 7.5, run_speed: 7.5, accel: 15.0, turn_degrees_per_second: 720.0, wait_ticks: (0, 0)),
+        attack: Grunt((
+            // Pvars +0x354 and +0x35C, in its level areas [stand-in: anywhere], 10 u above or
+            // below; its wider sight is 48 for most, and 32 for 3, which suits the demo's
+            // ground better.
+            calm_sight: 16.0,
+            sight: 32.0,
+            sight_height: 10.0,
+            search_every: 8,
+            notice_ticks: (0, 0), // unused: at once
+            give_up_one_in: 1, // at once
+            alerted_ticks: (0, 0), // unused: `alert_ticks`
+            hit_alert_ticks: (0, 0), // unused
+            wander: ( // unused
+                near: 0.0,
+                far: 0.0,
+                arrived: 1.0,
+                ticks: (0, 0),
+                walker: (accel: 15.0, speed: 7.5, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 95.0, arrive: 0.0),
+                body_turn_accel_degrees: 1440.0,
+                body_turn_degrees: 720.0,
+            ),
+            chase: (accel: 15.0, speed: 7.5, turn_accel_degrees: 1440.0, turn_degrees: 720.0, facing_degrees: 95.0, arrive: 0.0),
+            // State 0x19: where its ball is, `guard.swipe`.
+            swing: (
+                range: 0.0, // unused: `guard.near`
+                face_degrees: 0.0, // unused
+                hit_ticks: (26, 31), // frames 13 to 15 of sequence 7
+                radius: 1.4,
+                ahead: 0.0, // unused
+                height: 0.0, // unused
+                hit: (damage: 40, knockback: 12.0, lift: 4.0), // pvar +0x45; the push, 2.4 [placeholder]
+            ),
+            hop: (ticks: (0, 0), back_speed: 0.0, height: 0.0), // unused
+            taunt_one_in: 0,
+            // Its reaction block's, and its model's launches: sequence 12's, none, and 13's.
+            react: (
+                small: 0.3,
+                big: 2.0,
+                across: 15.0,
+                up: 1.0,
+                rise_gravity: 27.0,
+                fall_gravity: 58.0,
+                drift: 1.0,
+                drift_ease: 7.0,
+                hit_launch: Some((across: 0.0, up: 0.0, rise_gravity: 27.0, fall_gravity: 58.0, drift_ease: 7.0)),
+                big_hit_launch: Some((across: 0.0, up: 2.0, rise_gravity: 27.0, fall_gravity: 58.0, drift_ease: 7.0)),
+            ),
+            guard: Some((
+                starts: Idle, // 10 of the 45 start asleep, 5 under the ground
+                places: 0, // as 41 of them
+                keeps: true, // pvar +0x374, 43 of them
+                look_one_in: 300,
+                asleep: 2,
+                wake: 3,
+                wake_rate: 0.75,
+                pop: (depth: 4.0, accel: 18.3, ticks: 27, up: 15.0, down: 25.0, leap: 4, land: 5),
+                turn: (gain: 0.004266, damping: 0.002133, top_degrees: 1440.0),
+                quick: (gain: 0.01396, damping: 0.004266, top_degrees: 1440.0),
+                arrived: 1.0,
+                aim: 8,
+                raised: 6,
+                line: 0.5,
+                lower_rate: 10.0,
+                fire: 9,
+                fire_rate: 2.0,
+                volleys: 3,
+                // Its point 3, its right gun, at frame 4 of sequence 9, and its point 2, its
+                // left, at 12 [disc: its model].
+                guns: (
+                    (8, (ahead: 1.62, across: 1.20, height: 1.85)),
+                    (24, (ahead: 1.38, across: -1.34, height: 1.92)),
+                ),
+                rest: 10,
+                cooldown: 180, // pvar +0x384
+                // Class 0x1DE0: 0.25 u a frame for 400, pvar +0x44's damage.
+                shot: (speed: 15.0, radius: 0.2, life_ticks: 400, hit: (damage: 40, knockback: 12.0, lift: 2.0)), // the push, 3.0 and 0.5 up [placeholder]
+                muzzle: 0.3,
+                stray_one_in: 4,
+                stray: (0.8, 1.2),
+                near: 4.0,
+                near_height: 1.5,
+                // 0.6 of the way out to its point 3, 0.3 u up.
+                swipe: (
+                    (26, (ahead: -1.23, across: 0.30, height: 1.77)),
+                    (27, (ahead: -0.32, across: 1.25, height: 1.74)),
+                    (28, (ahead: 2.69, across: 0.76, height: 0.78)),
+                    (29, (ahead: 3.24, across: -1.58, height: 0.85)),
+                    (30, (ahead: 1.52, across: -1.42, height: 1.29)),
+                    (31, (ahead: 1.18, across: -1.36, height: 1.46)),
+                ),
+                alert_ticks: 1200,
+                piece: 0.1333,
+                torso: (
+                    percent: 31,
+                    health: 0.1,
+                    middle: 0.7, // [placeholder: from its model's size]
+                    fall: 14,
+                    wait: 15,
+                    wait_rate: 2.0,
+                    go: 16,
+                    walker: (accel: 30.0, speed: 1.5, turn_accel_degrees: 20.0, turn_degrees: 288.0, facing_degrees: 95.0, arrive: 0.0),
+                    near: 2.8,
+                    line: 0.2,
+                    swipe: 17,
+                    // 0.7 of the way out to its point 2, through frames 9 to 13.
+                    path: (
+                        (18, (ahead: 3.02, across: -1.17, height: 0.60)),
+                        (19, (ahead: 3.15, across: -0.28, height: 0.43)),
+                        (20, (ahead: 2.87, across: 0.40, height: 0.38)),
+                        (22, (ahead: 2.33, across: 1.06, height: 0.42)),
+                        (24, (ahead: 2.06, across: 1.23, height: 0.44)),
+                        (27, (ahead: 1.70, across: 1.21, height: 0.45)),
+                    ),
+                    radius: 0.8,
+                    hit: (damage: 40, knockback: 12.0, lift: 4.0), // the push, 2.4 [placeholder]
+                ),
+            )),
+            size: (1.0, 1.0),
+            // Class 0x1AB8's 18 sequences and their ticks; 11 is its laugh.
+            sequences: (
+                stand: 0,
+                idle: (1, 1),
+                walk: 0, // on its way it plays its idle
+                run: 0,
+                land: 0, // unused
+                hop: 0, // unused
+                die: (14, 14), // it blows up at once
+                taunt: 11, // unused
+                hit: 12,
+                big_hit: Some(13),
+                swing: 7,
+                ticks: [60, 180, 4, 42, 42, 62, 58, 60, 60, 40, 80, 120, 60, 60, 62, 80, 80, 62],
+            ),
+        )),
+        hurt_ticks: 0,
+        death_ticks: 0, // it blows up at once
+        bursts: true,
+        respawn_ticks: 1800, // the demo's
+        drops: (bolts: (8, 12), bolt_value: 10, nanotech_chance: 0.5, nanotech: 1), // [placeholder]
+    ),
 )

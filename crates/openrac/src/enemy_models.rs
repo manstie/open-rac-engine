@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use rac_demo::enemy::HeldUntil;
 use rac_demo::enemy::RiderModel;
 use rac_demo::enemy::def::EnemyKind;
-use rac_demo::{ArmModel, EnemyModel, EnemyModels, HeldModel};
+use rac_demo::{ArmModel, EnemyModel, EnemyModels, HeldModel, ModelPart};
 use rac_formats::level::Core;
 use rac_formats::moby::PacketKind;
 use rac_rig::{MobySkeleton, Surface};
@@ -20,8 +20,8 @@ use crate::hero_model::{Builder, ImportError, ImportPaint, add_skinned, material
 use crate::shot_models::{DiscSkeleton, plain_mesh, read_class};
 
 /// Each kind of enemy that follows a UYA class, the level whose core has it (Veldin 1,
-/// Florana 2, Marcadia 4, Obani Gemini 11, Koros 14, Metropolis 16, the Crash Site 17, the
-/// Aquatos sewers 28), and the class whose model it wears (`docs/research/enemies.md`): the
+/// Florana 2, Marcadia 4, Obani Gemini 11, Koros 14, Metropolis 16, the Crash Site 17,
+/// Qwark's Hideout 19, the Aquatos sewers 28), and the class whose model it wears (`docs/research/enemies.md`): the
 /// beamer, class 0x18A2, wears 0x1F02's, as Veldin's variant does (`moby_set_class`).
 pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Grunt, 1, 0x16BD),
@@ -55,7 +55,13 @@ pub const UYA_ENEMY_CLASSES: &[(EnemyKind, usize, u32)] = &[
     (EnemyKind::Marauder, 16, 0x1B39),
     (EnemyKind::Arcer, 11, 0x1BF6),
     (EnemyKind::Strider, 14, 0x1699),
+    (EnemyKind::Gnome, 19, 0x1C13),
+    (EnemyKind::Guard, 19, 0x1AB8),
 ];
+
+/// The kinds that lose parts of their model, its bangles, as their brain goes on
+/// (`hover_guard_lose_piece`).
+const IN_PIECES: &[EnemyKind] = &[EnemyKind::Guard];
 
 /// What a kind holds: another class's model on one of its model's points, how many times its
 /// size, and until when (Veldin's gunner's gun, class 0x1AA2 on its point 1, `gunner_init`;
@@ -118,6 +124,8 @@ pub struct DiscEnemy {
     pub waist: Option<usize>,
     /// A top half's arms.
     pub arms: Vec<ArmModel>,
+    /// The bangles it can lose, by slot.
+    pub pieces: Vec<(u8, Vec<Surface>, Vec<ImportPaint>)>,
 }
 
 /// A class's model held on a joint of the enemy's, at rest.
@@ -191,6 +199,24 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         usize::from,
     );
     let (surfaces, paints) = builder.finish();
+    let mut pieces = Vec::new();
+    if IN_PIECES.contains(&kind) {
+        // Its brain's mask has 16 bits.
+        for bangle in core.moby_bangles(class)?.iter().filter(|it| it.slot < 16) {
+            let mesh = bangle.mesh(PacketKind::High)?;
+            let mut builder = Builder::default();
+            add_skinned(
+                &mut builder,
+                &mesh,
+                &metal,
+                &textures,
+                moby.unit(),
+                usize::from,
+            );
+            let (surfaces, paints) = builder.finish();
+            pieces.push((bangle.slot as u8, surfaces, paints));
+        }
+    }
     let mut held = Vec::new();
     for &(_, point, class, size, until) in HELD.iter().filter(|(of, ..)| *of == kind) {
         // A class without the point holds nothing there.
@@ -231,6 +257,7 @@ fn read_enemy(core: &Core, kind: EnemyKind, class: u32) -> Result<DiscEnemy, Imp
         top: None,
         waist,
         arms: Vec::new(),
+        pieces,
         skeleton: DiscSkeleton {
             parents: moby.joints.iter().map(|joint| joint.parent).collect(),
             binds: binds(&moby),
@@ -279,19 +306,26 @@ fn build(
     // A class without joints (the flocks' pods) is drawn as one rigid piece: a skin
     // with nothing to bind it to would take the skinned pipeline without its bindings.
     let rigid = enemy.skeleton.parents.is_empty();
-    let parts = enemy
-        .surfaces
-        .iter()
-        .zip(enemy.paints)
-        .map(|(surface, paint)| {
-            let paint = material(paint, images);
-            let mesh = if rigid {
-                plain_mesh(surface)
-            } else {
-                surface.skinned_mesh()
-            };
-            (meshes.add(mesh), materials.add(paint))
-        })
+    let mut skinned = |surfaces: &[Surface], paints: Vec<ImportPaint>| -> Vec<ModelPart> {
+        surfaces
+            .iter()
+            .zip(paints)
+            .map(|(surface, paint)| {
+                let paint = material(paint, images);
+                let mesh = if rigid {
+                    plain_mesh(surface)
+                } else {
+                    surface.skinned_mesh()
+                };
+                (meshes.add(mesh), materials.add(paint))
+            })
+            .collect()
+    };
+    let parts = skinned(&enemy.surfaces, enemy.paints);
+    let pieces = enemy
+        .pieces
+        .into_iter()
+        .map(|(slot, surfaces, paints)| (slot, skinned(&surfaces, paints)))
         .collect();
     let held = enemy
         .held
@@ -330,6 +364,7 @@ fn build(
         thrown,
         waist: enemy.waist,
         arms: enemy.arms,
+        pieces,
     }
 }
 
@@ -867,5 +902,58 @@ mod tests {
         };
         assert_eq!(reaches(marauder.raise, 3), marauder.raise_from as f32);
         assert_eq!(reaches(marauder.fire, 12), marauder.fire_from as f32);
+
+        // Qwark's Hideout's gnome: each blade's ball midway between two of its points, through
+        // its cuts.
+        let hideout = Core::read_uya(&mut disc, 19).expect("Qwark's Hideout");
+        let gnome = rules(EnemyKind::Gnome).gnome.expect("a gnome");
+        for (cut, [a, b]) in gnome.cuts.iter().zip([[3, 4], [1, 2]]) {
+            let [a, b] = [a, b].map(|on| through(&hideout, &mut assets, 0x1C13, on, cut.sequence));
+            for (ticks, kit) in &cut.path {
+                // Past its last key it holds.
+                let on = (*ticks as usize).min(a.len() - 1);
+                let ball = (a[on].1.translation + b[on].1.translation) / 2.0;
+                let what = format!("the gnome's blade in {} at {ticks}", cut.sequence);
+                check(&what, ball, point(kit), 0.1);
+            }
+        }
+        // Its hover guard: its guns, points 3 and 2, as each fires; its swipe's ball, 0.6 of
+        // the way out to point 3 and 0.3 u up; and its torso's swipe's, 0.7 of the way to
+        // point 2.
+        let guard = rules(EnemyKind::Guard).guard.expect("a guard");
+        for ((ticks, kit), on) in guard.guns.iter().zip([3, 2]) {
+            let at = through(&hideout, &mut assets, 0x1AB8, on, guard.fire)[*ticks as usize].1;
+            let what = format!("the guard's gun {on}");
+            check(&what, at.translation, point(kit), 0.05);
+        }
+        let swing = rules(EnemyKind::Guard).sequences.swing;
+        let swipe = through(&hideout, &mut assets, 0x1AB8, 3, swing);
+        for (ticks, kit) in &guard.swipe {
+            let ball = swipe[*ticks as usize].1.translation * 0.6 + Vec3::Y * 0.3;
+            check(
+                &format!("the guard's swipe at {ticks}"),
+                ball,
+                point(kit),
+                0.05,
+            );
+        }
+        let claw = through(&hideout, &mut assets, 0x1AB8, 2, guard.torso.swipe);
+        for (ticks, kit) in &guard.torso.path {
+            let ball = claw[*ticks as usize].1.translation * 0.7;
+            check(
+                &format!("the torso's swipe at {ticks}"),
+                ball,
+                point(kit),
+                0.05,
+            );
+        }
+        // Its body is whole with every bangle but the one under its first piece.
+        let pieces = read_enemy(&hideout, EnemyKind::Guard, 0x1AB8)
+            .expect("the guard")
+            .pieces;
+        let slots = pieces
+            .iter()
+            .fold(0u16, |mask, (slot, ..)| mask | 1 << slot);
+        assert_eq!(slots, 0x1FFF, "{slots:#x}");
     }
 }

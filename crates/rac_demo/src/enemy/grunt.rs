@@ -151,6 +151,14 @@ pub struct Grunt {
     /// grunt's states ([`super::strider`]).
     #[serde(default)]
     pub strider: Option<super::strider::Strider>,
+    /// Qwark's Hideout's gnome: up out of the ground, cutting and hopping, what it does is
+    /// the gnome's, not the grunt's states ([`super::gnome`]).
+    #[serde(default)]
+    pub gnome: Option<super::gnome::Gnome>,
+    /// Qwark's Hideout's hover guard: taking turns to fire, and going on as a torso, what it
+    /// does is the guard's, not the grunt's states ([`super::guard`]).
+    #[serde(default)]
+    pub guard: Option<super::guard::Guard>,
     /// Florana's boss: what it does is the boss's, not the grunt's states
     /// ([`super::boss`]).
     #[serde(default)]
@@ -288,6 +296,25 @@ impl Point {
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         enemy.position + (ahead * self.ahead + right * self.across + Vec3::Y * self.height) * size
     }
+}
+
+/// Where a ball on its `path` is, by ticks into its sequence: none before the path's first
+/// tick, and where it ends from its last on.
+pub(super) fn along(path: &[(u32, Point)], ticks: u32) -> Option<Point> {
+    let (first, last) = (path.first()?, path.last()?);
+    if ticks < first.0 {
+        return None;
+    }
+    let between = path.windows(2).find(|pair| ticks < pair[1].0);
+    Some(between.map_or(last.1, |pair| {
+        let [(from, a), (to, b)] = [pair[0], pair[1]];
+        let share = (ticks - from) as f32 / (to - from) as f32;
+        Point {
+            ahead: a.ahead.lerp(b.ahead, share),
+            across: a.across.lerp(b.across, share),
+            height: a.height.lerp(b.height, share),
+        }
+    }))
 }
 
 /// A move through some of a sequence's ticks (after its blend): along its facing at
@@ -615,6 +642,12 @@ pub enum GruntState {
     Brace,
     Launch,
     Settle,
+    /// The hover guard's, as a torso: 0x1E, falling; 0x1F, waiting for prey; 0x20, dragging
+    /// itself at it; and 0x21, swiping with one hand.
+    TorsoFall,
+    TorsoWait,
+    TorsoCrawl,
+    Claw,
 }
 
 /// What it has noticed (its +0x95).
@@ -716,6 +749,9 @@ pub struct GruntMind {
     /// The strider's errand, spot and guns.
     #[serde(default)]
     pub strider: Option<super::strider::StriderMind>,
+    /// The hover guard's pieces, place and turn.
+    #[serde(default)]
+    pub guard: Option<super::guard::GuardMind>,
 }
 
 fn full() -> f32 {
@@ -769,6 +805,7 @@ impl GruntMind {
             marauder: rules.marauder.as_ref().map(MarauderMind::new),
             back: false,
             strider: None,
+            guard: None,
         };
         mind.enter_mode(GruntMode::Calm);
         // A dropship, its cargo and a boss's waves start out of play.
@@ -812,13 +849,17 @@ impl GruntMind {
             super::arcer::start(enemy, mind, rules, arcer, rng);
         } else if let Some(strider) = &rules.strider {
             super::strider::start(enemy, mind, rules, strider);
+        } else if let Some(gnome) = &rules.gnome {
+            super::gnome::start(mind, rules, gnome, rng);
+        } else if let Some(guard) = &rules.guard {
+            super::guard::start(mind, rules, guard, rng);
         }
     }
 
     /// The shared state its looks and the others read.
     pub fn shared_state(&self) -> EnemyState {
         match self.state {
-            GruntState::Stand | GruntState::Sit => EnemyState::Idle,
+            GruntState::Stand | GruntState::Sit | GruntState::TorsoWait => EnemyState::Idle,
             GruntState::Wander | GruntState::Home | GruntState::Fly | GruntState::Unload => {
                 EnemyState::Patrol
             }
@@ -840,7 +881,9 @@ impl GruntMind {
             | GruntState::Retreat
             | GruntState::Leap
             | GruntState::Perch
-            | GruntState::Drop => EnemyState::Aggro,
+            | GruntState::Drop
+            | GruntState::TorsoFall
+            | GruntState::TorsoCrawl => EnemyState::Aggro,
             GruntState::Swing
             | GruntState::Aim
             | GruntState::Aimed
@@ -851,7 +894,8 @@ impl GruntMind {
             | GruntState::Throw
             | GruntState::Brace
             | GruntState::Launch
-            | GruntState::Settle => EnemyState::Attack,
+            | GruntState::Settle
+            | GruntState::Claw => EnemyState::Attack,
             GruntState::React => EnemyState::Hurt,
             GruntState::Dead => EnemyState::Dead,
         }
@@ -917,6 +961,12 @@ pub fn struck(enemy: &mut EnemyMotion, def: &EnemyDef, rules: &Grunt, damage: f3
     };
     if let Some(boss) = &mut mind.boss {
         boss.taken += damage;
+    }
+    // A hover guard loses its pieces; nothing stops its torso.
+    if let (Some(guard), Some(own)) = (&rules.guard, &mut mind.guard)
+        && super::guard::struck(own, guard, damage, most)
+    {
+        return;
     }
     // No hit moves a marauder on its jetpack but the one that knocks it off, straight back.
     if let (Some(rules_of), Some(own)) = (&rules.marauder, &mut mind.marauder)
@@ -1188,6 +1238,14 @@ pub fn step(
         let state = mind.state;
         super::strider::think(enemy, &mut mind, rules, strider, around, rng, &mut outcome);
         state
+    } else if let Some(gnome) = &rules.gnome {
+        let state = mind.state;
+        super::gnome::think(enemy, &mut mind, rules, gnome, around, rng, &mut outcome);
+        state
+    } else if let Some(guard) = &rules.guard {
+        let state = mind.state;
+        super::guard::think(enemy, &mut mind, rules, guard, around, rng, &mut outcome);
+        state
     } else if let Some(boss) = &rules.boss {
         let state = mind.state;
         super::boss::think(
@@ -1244,6 +1302,7 @@ pub fn step(
     } else if mind.state == GruntState::React {
         fly(enemy, &mut mind, def, rules, around);
     } else if rules.trooper.is_some_and(|trooper| trooper.jet.is_some())
+        || ((rules.gnome.is_some() || rules.guard.is_some()) && mind.state == GruntState::Rise)
         || mind.marauder.is_some_and(|own| own.flies)
         || matches!(
             mind.state,
@@ -1334,6 +1393,8 @@ pub fn wake(enemy: &mut EnemyMotion, rules: &Grunt, rng: &mut SimRng) -> bool {
         mind.start(rules, enemy, rng);
         if let Some(drone) = &rules.drone {
             super::drone::relieve(&mut mind, drone);
+        } else if let Some(guard) = &rules.guard {
+            super::guard::relieve(&mut mind, rules, guard);
         }
         enemy.state = mind.shared_state();
         enemy.ticks = 0;
@@ -1835,7 +1896,11 @@ fn act(
         | GruntState::Drop
         | GruntState::Brace
         | GruntState::Launch
-        | GruntState::Settle => {}
+        | GruntState::Settle
+        | GruntState::TorsoFall
+        | GruntState::TorsoWait
+        | GruntState::TorsoCrawl
+        | GruntState::Claw => {}
     }
 }
 

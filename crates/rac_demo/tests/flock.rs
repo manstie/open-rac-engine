@@ -43,7 +43,7 @@ fn path() -> Vec<Vec3> {
 }
 
 fn pod() -> (EnemyDef, Flock) {
-    let def = Bestiary::default().pod;
+    let def = *Bestiary::default().pod;
     let flock = *def.flock().expect("one of a flock");
     (def, flock)
 }

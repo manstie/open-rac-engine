@@ -117,7 +117,9 @@ pub struct EnemyMotion {
     /// The group it belongs to, for a dropship to bring in: it starts waiting, hidden, and
     /// waits again each time it comes back.
     pub group: Option<u8>,
-    /// The group one of which, still waiting, comes in when it dies (the drone's).
+    /// Its squad. One of the group of that number, still waiting, comes in when it dies (the
+    /// drone's); and some kinds share what they see with it, and take turns to fire (the
+    /// gnome, the hover guard).
     pub calls: Option<u8>,
 }
 
@@ -281,10 +283,16 @@ pub struct EnemyView {
     pub waiting: Option<u8>,
     /// The group it belongs to, waiting or in play.
     pub group: Option<u8>,
+    /// The squad it belongs to ([`EnemyMotion::calls`]).
+    pub squad: Option<u8>,
     /// It and the others push each other apart; a dropship flies clear of the crowd.
     pub crowds: bool,
     /// Of a kind that takes turns to fire (the bruiser): whether it is firing.
     pub volleying: Option<bool>,
+    /// It fights, or was hit or killed just now: its squad comes to it.
+    pub alarmed: bool,
+    /// It has its squad's turn to fire (the hover guard).
+    pub has_turn: bool,
 }
 
 impl EnemyView {
@@ -302,11 +310,26 @@ impl EnemyView {
                 .group
                 .filter(|_| enemy.state == EnemyState::Waiting && def.dropship().is_none()),
             group: enemy.group,
+            squad: enemy.calls,
             crowds: def.dropship().is_none(),
             volleying: def.bruiser().map(|_| {
                 let mind = enemy.grunt.as_ref();
                 mind.is_some_and(|mind| mind.state == super::grunt::GruntState::Fire)
             }),
+            alarmed: match enemy.state {
+                EnemyState::Dead => enemy.ticks <= 1,
+                _ => enemy.grunt.as_ref().is_some_and(|mind| match &mind.guard {
+                    // A torso is on its own.
+                    Some(guard) if guard.torso => false,
+                    Some(guard) if guard.hit => true,
+                    _ => mind.mode == super::grunt::GruntMode::Fighting,
+                }),
+            },
+            has_turn: def.guard().is_some()
+                && enemy.grunt.as_ref().is_some_and(|mind| {
+                    use super::grunt::GruntState::{Brace, Fire, Lower};
+                    matches!(mind.state, Brace | Fire | Lower)
+                }),
         }
     }
 
@@ -481,6 +504,21 @@ pub fn afflict(enemy: &mut EnemyMotion, def: &EnemyDef, affliction: Affliction) 
     if matches!(enemy.state, EnemyState::Aggro | EnemyState::Attack) {
         enemy.enter(EnemyState::Patrol);
     }
+}
+
+/// Its hit points ran out, but it goes on as this (the hover guard).
+pub fn goes_on<'a>(enemy: &mut EnemyMotion, def: &'a EnemyDef) -> Option<&'a super::guard::Torso> {
+    let guard = def.guard()?;
+    if !enemy.is_alive() || enemy.duck {
+        return None;
+    }
+    super::guard::goes_on(enemy.grunt.as_mut()?, guard)
+}
+
+/// Whether it is what went on of one killed before.
+pub fn went_on(enemy: &EnemyMotion) -> bool {
+    let mind = enemy.grunt.as_ref();
+    mind.is_some_and(|mind| mind.guard.is_some_and(|guard| guard.torso))
 }
 
 /// Its hit points ran out: it dies where it stands, keeping the last hit's push. Returns
@@ -812,6 +850,19 @@ fn target<'a>(enemy: &EnemyMotion, around: &'a Surroundings) -> Option<&'a HeroV
         .heroes
         .iter()
         .find(|hero| hero.player == player && hero.alive)
+}
+
+/// The others of its squad ([`EnemyMotion::calls`]).
+pub(super) fn mates<'a>(
+    enemy: &EnemyMotion,
+    around: &'a Surroundings,
+) -> impl Iterator<Item = &'a EnemyView> {
+    let squad = enemy.calls;
+    let others = around
+        .enemies
+        .iter()
+        .filter(move |other| other.entity != around.me);
+    others.filter(move |other| squad.is_some() && other.squad == squad)
 }
 
 /// What it is after: its foe while it has one, else its hero.

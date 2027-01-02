@@ -68,6 +68,13 @@ pub(crate) struct JetpackLook {
     owner: Entity,
 }
 
+/// A part its enemy can lose, by its bit in the mask of those that show.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct PieceLook {
+    owner: Entity,
+    slot: u8,
+}
+
 /// A beam's cylinder, a child of its [`EnemyShot`].
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct BeamLook;
@@ -256,7 +263,13 @@ pub struct EnemyModel {
     /// The arms its brain aims, right and left, for a top half that has them (the strider's
     /// turret).
     pub arms: Vec<ArmModel>,
+    /// The parts it can lose, by their bit in its brain's mask (the hover guard's bangles,
+    /// [`super::guard::GuardMind::shown`]), skinned as `parts`.
+    pub pieces: Vec<(u8, Vec<ModelPart>)>,
 }
+
+/// A mesh and its material.
+pub type ModelPart = (Handle<Mesh>, Handle<StandardMaterial>);
 
 /// An arm aimed from its shoulder.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -353,7 +366,12 @@ fn spawn_model(
         .spawn((Transform::default(), Visibility::default(), ChildOf(parent)))
         .id();
     let joints = model.moby.spawn_joints(commands, origin);
-    for (mesh, material) in &model.parts {
+    let kept = model.parts.iter().map(|part| (part, None));
+    let pieces = model
+        .pieces
+        .iter()
+        .flat_map(|(slot, parts)| parts.iter().map(|part| (part, Some(*slot))));
+    for ((mesh, material), slot) in kept.chain(pieces) {
         let part = commands
             .spawn((
                 Mesh3d(mesh.clone()),
@@ -372,6 +390,11 @@ fn spawn_model(
                 },
                 DynamicSkinnedMeshBounds,
             ));
+        }
+        if let Some(slot) = slot {
+            commands
+                .entity(part)
+                .insert((PieceLook { owner, slot }, Visibility::default()));
         }
     }
     for held in &model.held {
@@ -512,12 +535,14 @@ pub(crate) fn dress(
             | EnemyKind::Lurker
             | EnemyKind::Sparker
             | EnemyKind::SparkerFlying
+            | EnemyKind::Gnome
             | EnemyKind::Boss
             | EnemyKind::Dropper => &looks.charger,
             EnemyKind::Shooter
             | EnemyKind::Gunner
             | EnemyKind::Bruiser
             | EnemyKind::Drone
+            | EnemyKind::Guard
             | EnemyKind::Marauder
             | EnemyKind::Arcer
             | EnemyKind::Strider
@@ -652,6 +677,26 @@ pub(crate) fn wear_jetpacks(
             mind.is_none_or(|mind| mind.marauder.is_some_and(|own| own.flies))
         });
         visibility.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// Shows each hover guard's pieces while it has them.
+pub(crate) fn show_pieces(
+    enemies: Query<&EnemyBody>,
+    mut pieces: Query<(&PieceLook, &mut Visibility)>,
+) {
+    for (look, mut visibility) in &mut pieces {
+        let shown = enemies.get(look.owner).ok().and_then(|body| {
+            let mind = body.0.grunt.as_ref()?;
+            Some(mind.guard?.shown())
+        });
+        // Before its first tick it is whole.
+        let shown = shown.unwrap_or(super::guard::WHOLE);
+        visibility.set_if_neq(if shown & (1 << look.slot) != 0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden

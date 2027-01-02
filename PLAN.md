@@ -82,8 +82,9 @@ plugins for game mash-ups, with a demo app around it.
    plant and boss, the Aquatos sewers' five (crawlers, lurker, dropper), the Crash
    Site's heavy (0x1C08), sparker (0x1BDC) and trooper (0x1625, on foot and flying),
    Marcadia's bruiser (0x16E5), Koros's drone (0x16CA), Obani Gemini's flying sparker
-   (0x1B6C) and arcer (0x1BF6), Metropolis's marauder (0x1B39) and Koros's strider
-   (0x1699); next Obani Gemini's 0x1BED (RE.11).
+   (0x1B6C) and arcer (0x1BF6), Metropolis's marauder (0x1B39), Koros's strider (0x1699),
+   and Qwark's Hideout's gnome (0x1C13) and hover guard (0x1AB8). Next, the most placed of
+   what `enemies.md`'s "What is left to read" lists: 0x1A85 on Annihilation Nation (level 7).
 7. At lower priority: RE.3's moves read in code but untraced (lock-on first), the rest of
    RE.2, and the disc layer's P2.3 and P2.4.
 
@@ -593,9 +594,12 @@ The reverse-engineering track (RE) runs alongside the kit's work.
     `moby_point_position` take a class's point numbers, not its joints', and a model's
     `.glb` (`openrac-tool moby --glb`) faces +z, so its right is −x. The disc points test
     caught the second; give every class measured from a `.glb` a check there.
-  - Next step: two small unread ones: 0x1BED (4 on level 11; 0x3A75F8 in `uya-gemini`) and
-    0x1BA0 (2 at the Command Center). For any other class check that it looks for prey
-    first, as the count alone also finds scenery (0x1BAE, breakable cover).
+  - 0x1BED and 0x1BA0 gave nothing new: the first is a harmless satellite, the second the
+    grunt in another model (`enemies.md`). What is left is in `enemies.md`, "What is left to
+    read", found from the discs' pvars without an image of each level.
+  - Done: Qwark's Hideout's two (`enemies.md`, "Qwark's Hideout's enemies"; addresses in
+    `re/SCUS-97353/symbols-hideout.toml`): class 7187 (0x1C13), the gnome, 60 on level 19, and
+    class 6840 (0x1AB8), the hover guard, 45. Not read: the gnomes' spawner. Not traced.
 
 ### Phase 1: The hero kit and its demo (G1, G3, G4)
 
@@ -1307,6 +1311,35 @@ Crates: `rac_sim`, `rac_input`, `rac_hero`, `rac_rig`, `rac_combat`, `rac_net` a
     and kills them (50 to their 10 health); the other's missiles go up, mark the ground
     round them and come down. A missile's hit, its flinch, its missiles after that and its
     death are tested but weren't seen.
+  - Done: class 7187, Qwark's Hideout's gnome (`EnemyKind::Gnome`, `grunt.gnome`,
+    `enemy/gnome.rs`): under the ground until one of its squad sees prey, then the whole
+    squad springs up, runs at them, cuts with one blade and then the other, hops back and
+    round, and dances over a dead hero; any hit kills one. A squad is those that share
+    `EnemyMotion::calls` (`brain::mates`). Six lie west of the drones. Tests:
+    `rac_demo/tests/gnome.rs`; the disc points test checks its blades. Seen on Xvfb with
+    them moved near the start for one run: they spring up, run in and cut. Its hops, dance
+    and death are tested but weren't picked out there.
+  - Done: class 6840, its hover guard (`EnemyKind::Guard`, `grunt.guard`,
+    `enemy/guard.rs`): a robot Captain Qwark on a jet that goes to its place, fires six shots
+    when its squad's turn comes to it, swipes at prey close by, loses a piece for each part
+    of its health, and about one time in three goes on once killed as a torso dragging
+    itself along (`brain::goes_on`, before the kill counts). Three of a squad and a reserve
+    are between the bruisers and the arcers. Tests: `rac_demo/tests/guard.rs`; the disc points
+    test checks its guns and both swipes. Seen on Xvfb with two moved near the start beside a
+    ranger, their health cut and their hits all but harmless, for three runs: they fire, go to
+    pieces under the ranger's shots, and the torso falls, crawls to the hero and swipes. Its
+    own swipe, waking, coming up from the ground and its reserve are tested but weren't seen.
+  - I took what is left of it for a head that bites until it was seen: bangles and a ball on
+    a point don't say what a part is. Look at a class's model whole, bangles and all, before
+    naming its moves.
+  - Parsing `enemies.ron` had come to need over 1.5 MB of stack, more than Windows gives a
+    main thread (1 MiB), as the bestiary held 35 definitions of 5.7 KB by value; it
+    overflowed a test's thread. Each is boxed now, and a test parses them all on 512 KiB.
+  - Not done for the gnome: level areas (stand-in sights), coming back through its spawner,
+    going for a given moby, the mirrored ones, the earth it throws up, sounds.
+  - Not done for the hover guard: level areas (stand-in sights), going back and forth on a
+    path, going round what is in its way, its laugh, class 0x1CB7's breaking, its lean, its
+    pieces' flight, its explosion's and its shot's look (class 0x1DE0), its glow, sounds.
   - Not done for the strider: level areas (stand-in sights), its path's gaps and its jets,
     the one hidden until its group's alert, the camera's part in picking its spots, its
     muzzles following its arms, its missiles' and marks' own looks, its lights and smoke,
@@ -1603,6 +1636,11 @@ Crates: `rac_formats` and `rac_audio`, read by `openrac`.
     (0x169B) on their point 0, both at twice their class's scale; the turret's arms turn
     from its points 5 and 6 to where it aims (`ARMS`, `EnemyModel::arms`). Seen on Xvfb: a
     red two-legged robot, two rocket pods on its shoulders and a gun for each hand.
+  - Done: class 7187's and class 6840's models (0x1C13 and 0x1AB8) from Qwark's Hideout's
+    core (level 19). The guard's bangles are parts the kit shows by its brain's mask
+    (`IN_PIECES`, `EnemyModel::pieces`). Seen on Xvfb: garden gnomes in red hats, a long blade
+    on each hand; and a robot Captain Qwark on a jet, down to a grey frame as his suit comes
+    off.
   - Done: class 5834's model (0x16CA) from Koros's core (level 14). Seen on Xvfb: a grey
     legless robot, three-eyed, its gun red, floating over its shadow.
   - Done: class 5805's model and its blade's (0x16AD and 0x175C) from Florana's core (level

@@ -690,8 +690,11 @@ mod tests {
             ally: false,
             waiting: None,
             group: None,
+            squad: None,
             crowds: true,
             volleying: None,
+            alarmed: false,
+            has_turn: false,
         };
         let enemies = [body(shooter, 0.0), body(foe, -6.0)];
         let hero = HeroView {

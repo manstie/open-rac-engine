@@ -206,7 +206,7 @@ fn a_stray_bolt_does_no_damage_and_only_draws_its_target() {
         .collect();
     assert!(!shots.is_empty() && shots.iter().all(|shot| shot.hit.damage == 0));
 
-    let def = Bestiary::default().charger;
+    let def = *Bestiary::default().charger;
     let mut enemy = EnemyMotion::new(Vec3::ZERO, 0.0, Vec::new());
     let state = enemy.state;
     brain::struck_by(&mut enemy, &def, ME, 0.0, Vec3::ZERO);

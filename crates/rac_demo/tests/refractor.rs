@@ -46,7 +46,7 @@ fn yard(ahead: f32, refractor: bool) -> (App, Entity, Entity) {
         .world_mut()
         .spawn((hero_bundle(0, Vec3::ZERO, 0.0, -20.0, &profile), arsenal))
         .id();
-    let def = Bestiary::default().beamer;
+    let def = *Bestiary::default().beamer;
     let enemy = app
         .world_mut()
         .spawn(enemy_bundle(

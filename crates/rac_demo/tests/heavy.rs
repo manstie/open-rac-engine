@@ -39,11 +39,11 @@ fn rules(def: EnemyDef) -> (EnemyDef, Grunt) {
 }
 
 fn heavy() -> (EnemyDef, Grunt) {
-    rules(Bestiary::default().heavy)
+    rules(*Bestiary::default().heavy)
 }
 
 fn rooted() -> (EnemyDef, Grunt) {
-    rules(Bestiary::default().heavy_rooted)
+    rules(*Bestiary::default().heavy_rooted)
 }
 
 fn tick(

@@ -32,7 +32,7 @@ fn ground() -> ParryWorld {
 }
 
 fn plant() -> (EnemyDef, Grunt, Plant) {
-    let def = Bestiary::default().plant;
+    let def = *Bestiary::default().plant;
     let Attack::Grunt(rules) = def.attack else {
         panic!("it follows its class's rules");
     };
